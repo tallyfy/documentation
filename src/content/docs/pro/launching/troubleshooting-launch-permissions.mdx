@@ -13,7 +13,7 @@ title: Troubleshooting permissions
 
 ## How to fix common process launch problems
 
-Standard members need explicit launch permission to start processes. Administrators and template owners can always launch. Here's how to fix the most common issues.
+Standard members need explicit launch permission to start processes. Administrators and template owners can always launch.
 
 ### Why can't a Standard member launch a process?
 
@@ -35,28 +35,23 @@ You can't launch a draft template. If dual versioning's enabled, the template mu
 
 **Problem**: When a process is launched, the launcher appears as an assignee on steps that have no one assigned.
 
-**Cause**: **Whoever launches** is in those steps' assignee pickers (it saves the `assign_run_starter` setting). It only fills steps with nobody assigned, so steps that already have a member or group assigned aren't affected. The launch screen works differently: it adds the person launching to every step with no member, group or filled-in job title, steps assigned only to guests included, even when **Whoever launches** isn't in the picker.
+**Cause**: **Whoever launches** is in those steps' assignee pickers (it saves the `assign_run_starter` setting). It only fills steps with nobody assigned, so a step that already has a member or group, or a job title someone filled at launch, isn't affected. On the launch screen, guests don't count, so a step assigned only to guests, including a guest entered at launch, gets the launcher added beside them. A launch through the API or a public kick-off form leaves a guest-only step with just its guests.
 
 **Solution**:
 1. Edit the template.
 2. For each affected step, open its assignee picker and take **Whoever launches** out.
-3. That stops it for a launch that doesn't use the launch screen, such as one through the API. A launch from the launch screen still adds the launcher to a step with no member or group, so give the step a member or a group if it mustn't go to the person launching.
 
 ### Why do Magic Links fail with kick-off forms?
 
-**Problem**: A Magic Link doesn't launch the process when the template has required kick-off form fields.
+**Problem**: The template has required kick-off fields, and opening its Magic Link shows the kick-off form instead of starting the process.
 
-**Cause**: Magic Links can pass kick-off field values through the `ko_fields` URL parameter. If required fields aren't included or are empty, Tallyfy blocks the launch and shows the form instead.
+**Cause**: Magic Links can pass kick-off field values through the `ko_fields` URL parameter. If required fields aren't included or are empty, Tallyfy blocks the launch.
 
-**Solutions**:
-1. **Pass all required values** in the Magic Link's `ko_fields` parameter
-2. **Make fields optional** if they don't need to be required
-3. **Use public kick-off forms** for external users who need to fill out fields manually
-4. **Use middleware** like Power Automate or Zapier to supply all required values programmatically
+**Solutions**: Put every required value in the Magic Link's `ko_fields` parameter. If a field doesn't need an answer before launch, make it optional. For people outside your organization who have to fill in the fields themselves, use a public kick-off form. And when the values live in another system, middleware such as Power Automate or Zapier can supply all of them for you.
 
 ### Why can't I map dropdown fields in Power Automate?
 
-**Problem**: Dropdown field values from Tallyfy don't map correctly to other systems.
+**Problem**: A flow passes a Tallyfy dropdown answer to another system, and that system doesn't get the plain text of the option someone picked.
 
 **Cause**: Tallyfy dropdown fields return JSON objects with three properties (`id`, `text`, `value`) - not plain text strings.
 
@@ -78,21 +73,17 @@ if(empty(body('Parse_JSON')?['dropdownField']), '', body('Parse_JSON')?['dropdow
 
 **Cause**: The authenticated API user must have `process_launch` permission for the specific template. Admin users and template owners are exempt.
 
-**Solutions**:
-1. **Use Administrator credentials** for full launch access across all templates
-2. **Grant launch permission** to the specific user if they're a Standard member
-3. **Verify template restrictions** - the template might be limited to specific members only
-4. **Test manually first** - try launching with the same user account in Tallyfy's UI to confirm permissions
+**Solutions**: Start by signing in to Tallyfy as the same user and launching the template by hand, which confirms what that account is allowed to do. If it's a Standard member, grant it launch permission. The template might also be limited to specific members only. Administrator credentials can launch from every template.
 
-### Checklist for avoiding launch issues
+### What should I check before rolling out a template?
 
 | Area | What to check |
 |------|--------------|
-| Permissions | Set launch permissions when creating templates. Test with Standard member accounts before rollout. |
-| Assignments | Decide whether **Whoever launches** should be in each step's assignee picker. It only affects steps with nobody assigned. The launch screen also adds the launcher to every step with no member or group, whatever the picker says. |
-| Magic Links | Include all required kick-off field values in `ko_fields`. Test with sample data first. |
+| Permissions | Set who can launch when you create the template, then try a launch from a Standard member's account before rollout. |
+| Assignments | Decide whether **Whoever launches** should be in each step's assignee picker. It only affects steps with no member, group or filled-in job title. From the launch screen, that includes guest-only steps. |
+| Magic Links | Put every required kick-off field value in `ko_fields`, and try the link with sample data before you send it out. |
 | API setup | Confirm the API user has launch permission. Use Parse JSON for dropdown fields in Power Automate. |
-| Draft state | Publish the template before trying to launch. You can't launch draft templates. |
+| Draft state | Publish the template before anyone tries to launch it. |
 
 import { CardGrid, LinkTitleCard } from "~/components";
 
