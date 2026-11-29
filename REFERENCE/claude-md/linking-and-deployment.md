@@ -29,6 +29,10 @@
 2. Pipeline processes content. **On `staging`**: IDs, snippets, related articles, lastUpdated dates are all auto-regenerated. **On `main`**: only validation + Answers upload + deleted-file cleanup + sync run; the 3 regen jobs early-exit (see tallyfy/documentation#56).
    Dated 2026-11-06 (#464): the `repo-screenshots` job also runs on both. On `staging` it uploads screenshots committed under `screenshots/launchbrightly/` and commits their inventory rows; on `main` it only checks them.
    Dated 2026-11-06 (#464): a `push-gate` job runs first in both workflows and stops the run, with one issue, when a GitHub App other than github-actions[bot] and tallyfy-workhorse[bot] put commits on the branch outside a merged pull request. See "The push gate" in `asset-management.md`.
+   Dated 2026-11-17 (#548): one exception passes, LaunchBrightly's merge of its own pull request #N into `staging` when the newest `pr-validate.yml` run on its head that has the job "LaunchBrightly PR guard (#N into staging)" shows that job passed. Everything else above still stops the run, and three things now stop that passed before: on `staging`, a person's merge of a LaunchBrightly pull request whose guard has not passed, and a person's merge whose pull request cannot be found; and any push or merge whose maker the gate cannot read. See "The push gate" in `asset-management.md`.
+   Dated 2026-11-18 (#555): a person's merge of a LaunchBrightly pull request is held to its guard when GitHub makes the merge, or when the head pushed straight to `staging` names an app other than the two allowed; earlier commits of such a push that name such an app still stop, as a merge commit's do. Commits that name no such app, pushed straight to `staging` by a person, are a person's push, which the gate trusts as before.
+   Dated 2026-11-19 (#560): every pull request LaunchBrightly opened that reaches `staging` is held to its guard, whatever its commits name: a merged one by its merge commit, and an unmerged one whose head is on `staging` stops the run until GitHub marks it merged. So a person's command-line push of one of their pull request heads is held to its guard even when its commits name no app. Measured that day: GitHub records such a push as the pull request's merge, with the pushed head, or a pushed local merge commit, as its merge commit, and the activity API logs a push.
+   Dated 2026-11-19 (#563): that check reads the open pull requests first and then the closed ones, fresh, so one GitHub marks merged between the two reads is still judged by its guard. One of theirs closed without merging whose head is on `staging` stops the run as before, now saying so; a re-run does not clear it, a person accepts it on the gate's issue.
 3. Sync job rsyncs `src/content/docs/` to `support-docs` on the mapped branch
 4. Cloudflare Pages auto-builds and deploys `support-docs`
 5. Cloudflare Workers strip `/products` prefix and proxy to the Pages deployment
@@ -48,6 +52,17 @@ Dated 2026-10-03 (owner decision 218): those three now reconcile the whole tree 
 - Before you copy a line or a block, check every page it links to: each must exist on your branch (`main` once the ship is in) and have the same `title` and `description` there as on `staging`, because the generator builds a card's header from the title and its teaser from the description, and checks links only against `staging`. If a linked page fails, leave that card or block as it is on `main` and say so in the pull request.
 - Check it adds no conflict to the next full promotion. Make the card copy its own last commit. Run `git merge-tree --write-tree --name-only <base> origin/staging` and the same with your branch in place of `<base>`; your branch must list no conflicted path that `<base>` doesn't (losing one is fine). In the ship's own pull request, `<base>` is your branch without the card commit, because the ship itself can add conflicted paths (#488 took `main` from 5 to 7). In a main-only pull request, `<base>` is `origin/main`. Teaser-only edits inside a block staging rebuilt add a path, which is how #493's first head was caught; if yours adds one, copy that file's whole block instead, or leave that file.
 - Do it in the ship's own pull request. A separate main-only pull request, as #493 was, is only for cards that an earlier ship already left stale.
+
+**A subset ship also carries the date of each page it changes (#492).** The pipeline never rewrites `lastUpdated` on `main` (#56), and a subset ship cherry-picks a page's content without the commit in which staging's date job moved its date, so tallyfy.com kept showing the old date. Measured 2026-11-09 on the 21 pull requests merged into `main` since 2026-10-28: 167 of the 168 page changes they made left the page's date behind. So, on the promotion branch, after the cherry-picks and any card copy, run:
+
+```bash
+python scripts/update-last-modified.py --promotion-base origin/main
+```
+
+- It rewrites only the `lastUpdated` line, and only on pages whose content the branch changes. The date is that page's newest authored change in the branch's own history, by the same rule as staging's date job with the Related articles block left out. A cherry-pick keeps its commit's author date, so the page gets the staging change's own date, the one staging.tallyfy.com shows. A page that only a card copy, a rewrap or a date edit touched keeps its date, and so does every page the branch doesn't change. A page that already shows a later date keeps it, so shipping an older staging change after a newer one never moves a date back.
+- Commit the result on its own. The `promotion-dates` job in `pr-validate.yml` runs the same command with `--check` on every pull request into `main`, and fails while a changed page lacks its date. It reads the pull request's own commits, so build the branch with `git cherry-pick`: a page copied with `git checkout origin/staging -- <file>` gets the date of the commit that copied it.
+- A full promotion needs nothing. The merge brings staging's dates, and the check passes.
+- The cost: a page that staging edits again before the next full promotion, or before `main` is merged back into `staging` as #460 did, then conflicts on its `lastUpdated` line, because both branches changed it. Take staging's side, as step 3 below says. A merge back soon after the ship avoids the conflict.
 
 ```bash
 # 1. Ensure staging is clean and pipeline has passed
@@ -187,6 +202,10 @@ issue (#88, #118).
 - Check it locally before pushing: `python3 scripts/promotion-hold-check.py --self-test`. The
   same self-test runs in CI on every promotion, so the gate proves it can go red rather than
   only ever being seen passing.
+- An edit to a page `main` already has cannot be held, so content that waits on a launch is
+  tracked by a pinned issue instead. Before any promotion or subset ship, read the repo's pinned
+  issues and leave out every commit they name. Dated 2026-11-14: #537 names squash commit
+  9acbec4de4 (#540, next app version pages), held until the new app launches.
 
 #### Verifying deployment
 - Staging: `curl -s https://staging.tallyfy.com/products/pro/ | head -50`

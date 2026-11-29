@@ -2,7 +2,7 @@
 
 > **NEVER use auto memory** (`~/.claude/projects/*/memory/`) — store all knowledge in this repo's CLAUDE.md file.
 
-> **Codex and other agents read this file too.** `AGENTS.md` is a link to it, and each folder in `.claude/skills/` has a matching relative link in `.agents/skills/`, which is where Codex looks for skills. When you add a skill, add its link as well: `ln -s ../../.claude/skills/<name> .agents/skills/<name>`.
+> **Codex and other agents read this file too.** `AGENTS.md` is a link to it, and each folder in `.skills/` has a matching relative link in `.agents/skills/`, which is where Codex looks for skills. When you add a skill, add its link as well: `ln -s ../../.skills/<name> .agents/skills/<name>`. Claude Code sees these skills only through links in `~/.claude/skills/`, which git does not carry, and a machine runs their pinned copy: `.skills/README.md` has the one-time link commands.
 
 > **AI task reliability cross-links (2026-05):** three doc pages carry a one-line curious-reader callout to the public marketing tool `https://tallyfy.com/tools/ai-task-reliability/` (and the post `/ai-tasks-not-jobs/`): `pro/tracking-and-tasks/tasks/index.mdx`, `pro/documenting/templates/automations/index.mdx`, `pro/integrations/computer-ai-agents/index.mdx`. They are plain root-relative links, no embed. Leave them unless the tool URL changes.
 
@@ -224,6 +224,7 @@ python scripts/answers-connector.py --dir [docs dir] --collection_name tyfy --an
 python3 scripts/update-documentation-structure.py         # Rewrite the file counts in DOCUMENTATION_STRUCTURE.md and this file (--check to report only)
 # Dated 2026-10-21 (#384): the count lines moved to REFERENCE/claude-md/project.md, so the script now rewrites that file, not this one.
 python scripts/update-last-modified.py --dir [directory]  # Update lastUpdated dates from Git history
+python scripts/update-last-modified.py --promotion-base origin/main [--check]  # On a promotion branch into main: give each page it changes the date of that change (#492)
 ```
 
 ## LOCAL PRE-COMMIT CHECKS
@@ -395,6 +396,7 @@ edit it there, not here.
 - State expected outcomes
 
 ### Images & Screenshots
+- **Who makes them**: LaunchBrightly manages product screenshots going forward, so don't hand-capture new ones. Which shots it makes: `REFERENCE/claude-md/asset-management.md`, "What LaunchBrightly makes" (#542). How its images arrive: the same file, "Screenshots committed to this repository (LaunchBrightly)" (#539).
 - **When to use**: Only when adding clarity
 - **Requirements**:
   - Descriptive alt text
