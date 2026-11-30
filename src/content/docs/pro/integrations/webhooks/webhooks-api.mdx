@@ -1,0 +1,315 @@
+---
+about_tallyfy: true
+description: Tallyfy's webhooks API lets administrators list every webhook in an organization,
+  add organization-wide webhooks, choose which events step and template webhooks send,
+  read 90 days of delivery history, send a test delivery, and get the secret that signs
+  every webhook.
+id: '00000000000000000000000000000000'
+sidebar:
+  order: 4
+title: Webhooks API
+---
+
+## How do I manage webhooks through the API?
+
+Tallyfy's webhooks API lets an administrator see every webhook in the organization, add webhooks that cover the whole organization, choose which events each webhook sends, check whether each delivery worked, and send a test. There's no screen for any of this yet, so the API is how you do it for now.
+
+Step and template webhook addresses are still set in the template editor, as [Set up webhooks](/products/pro/integrations/webhooks/how-to-set-up-webhooks-in-tallyfy/) explains. This page covers everything around them.
+
+## Which calls are there, and who can make them?
+
+Every path below starts with `https://go.tallyfy.com/api/organizations/{org_id}/`.
+
+| Method and path | Who can call it | What it does |
+|---|---|---|
+| `GET webhooks/events` | Any member | Lists every event and which kinds of webhook may choose it |
+| `GET webhooks` | Administrators | Lists every webhook in the organization, with its last delivery |
+| `POST webhooks` | Administrators | Adds an organization-wide webhook |
+| `PUT webhooks/{webhook_id}` | Administrators | Changes an organization-wide webhook |
+| `DELETE webhooks/{webhook_id}` | Administrators | Removes an organization-wide webhook |
+| `GET webhooks/deliveries` | Administrators | Lists delivery attempts from the last 90 days |
+| `POST webhooks/test` | Administrators | Sends a test event to any address |
+| `POST webhooks/{webhook_id}/test` | Administrators | Sends a test event to one webhook |
+| `PUT checklists/{checklist_id}/steps/{step_id}/webhook-events` | Anyone who can edit the template | Chooses the events and form fields for a step webhook |
+| `PUT checklists/{checklist_id}/webhook-events` | Anyone who can edit the template | Chooses the events for a template webhook |
+| `GET webhook-signing-secret` | Administrators | Gets the secret that signs every webhook |
+| `POST webhook-signing-secret/rotate` | Administrators | Replaces that secret with a new one |
+
+A member who isn't an administrator gets `403` from the administrator calls. A wrong or expired token gets `401`.
+
+### Required headers
+
+Every request needs these three headers:
+
+```
+Authorization: Bearer YOUR_ACCESS_TOKEN
+Accept: application/json
+X-Tallyfy-Client: APIClient
+```
+
+Add `Content-Type: application/json` to any `POST` or `PUT` that sends a body. Replace `{org_id}` with your [organization ID](/products/pro/miscellaneous/how-to-find-your-tallyfy-ids/). [Get & use a personal access token](/products/pro/integrations/open-api/code-samples/authentication/personal-access-token/) shows where the token comes from.
+
+## Which events can a webhook send?
+
+Ask the catalogue. Each entry gives the event's name, a short label, the group it belongs to, and the kinds of webhook that may choose it.
+
+```bash
+curl "https://go.tallyfy.com/api/organizations/{org_id}/webhooks/events" \
+  -H "Authorization: Bearer YOUR_ACCESS_TOKEN" \
+  -H "Accept: application/json" \
+  -H "X-Tallyfy-Client: APIClient"
+```
+
+[Webhook payload structure](/products/pro/integrations/webhooks/webhook-payload-structure/#the-event-field) describes each event and shows an example body for it.
+
+## How do I see every webhook in the organization?
+
+Call `GET webhooks`. It lists every webhook the organization has, wherever it was set up:
+
+- Organization-wide webhooks.
+- Template webhooks and step webhooks.
+- Webhooks fired by an [automation](/products/pro/documenting/templates/automations/actions/#webhook-actions).
+- Watches on a task, a process or a member that send to a web address instead of email.
+
+```bash
+curl "https://go.tallyfy.com/api/organizations/{org_id}/webhooks?failing=true" \
+  -H "Authorization: Bearer YOUR_ACCESS_TOKEN" \
+  -H "Accept: application/json" \
+  -H "X-Tallyfy-Client: APIClient"
+```
+
+Each row carries:
+
+- `id`, made of the kind of webhook and its own ID, joined by a colon.
+- The URL and its host.
+- The events it sends and, for a step webhook, the form fields it watches.
+- The template and step it belongs to, by name and ID, where it has one.
+- Its owner and when it was last changed (`updated_at`).
+- `last_delivery`, with the time, the outcome, the HTTP status and any error.
+- `consecutive_failures`, the number of deliveries in a row that have failed.
+
+Narrow the list with `source` (one kind of webhook), `template_id`, `failing` (only webhooks whose last delivery failed) and `q` (a search). The list is paged.
+
+## How do I add an organization-wide webhook?
+
+Send its address, the events you want and a label you'll recognize. This one tells a chat bridge about every new task and every change of assignee, which is what you'd use to message people when work becomes theirs.
+
+```bash
+curl -X POST "https://go.tallyfy.com/api/organizations/{org_id}/webhooks" \
+  -H "Authorization: Bearer YOUR_ACCESS_TOKEN" \
+  -H "Accept: application/json" \
+  -H "X-Tallyfy-Client: APIClient" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "url": "https://hooks.example.com/tallyfy",
+    "events": ["task.created", "task.assignees_changed"],
+    "label": "WhatsApp bridge"
+  }'
+```
+
+The response is `201 Created`, and its `Location` header points at the new webhook.
+
+A few rules apply:
+
+- **It belongs to you.** An organization-wide webhook is owned by the administrator who created it, and the list shows that owner.
+- **The address must be public.** Tallyfy checks the URL when you save it and refuses an address on a private network, such as `localhost` or `10.0.0.5`.
+- **`["*"]` means every event.** Use it when you'd rather filter on your side.
+
+Organization-wide webhooks are watches on the whole organization. You can still add one the older way, through `add-watcher` with `object_type` set to `Organization`, `notification_type` set to `webhook` and `frequency` set to `electric`. That call now accepts `events` and `label` too. A watch with no `events` gets the seven events it always got, so nothing changes for a webhook you set up before.
+
+## How do I change or remove an organization-wide webhook?
+
+Use its `id` from the list. `PUT` takes the same fields as `POST`.
+
+```bash
+curl -X PUT "https://go.tallyfy.com/api/organizations/{org_id}/webhooks/{webhook_id}" \
+  -H "Authorization: Bearer YOUR_ACCESS_TOKEN" \
+  -H "Accept: application/json" \
+  -H "X-Tallyfy-Client: APIClient" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "events": ["task.created", "task.assignees_changed", "task.deadline_changed"]
+  }'
+```
+
+```bash
+curl -X DELETE "https://go.tallyfy.com/api/organizations/{org_id}/webhooks/{webhook_id}" \
+  -H "Authorization: Bearer YOUR_ACCESS_TOKEN" \
+  -H "Accept: application/json" \
+  -H "X-Tallyfy-Client: APIClient"
+```
+
+These two calls only change organization-wide webhooks. Change a step or template webhook's address in the template editor, and its events with the calls in the next section.
+
+## How do I choose events for a step or template webhook?
+
+Anyone who can edit the template can choose them. A step webhook can also be limited to certain form fields, which only matters for `task.form_fields_updated`.
+
+```bash
+curl -X PUT "https://go.tallyfy.com/api/organizations/{org_id}/checklists/{checklist_id}/steps/{step_id}/webhook-events" \
+  -H "Authorization: Bearer YOUR_ACCESS_TOKEN" \
+  -H "Accept: application/json" \
+  -H "X-Tallyfy-Client: APIClient" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "events": ["task.created", "task.form_fields_updated"],
+    "field_ids": ["FORM_FIELD_ID_1", "FORM_FIELD_ID_2"]
+  }'
+```
+
+```bash
+curl -X PUT "https://go.tallyfy.com/api/organizations/{org_id}/checklists/{checklist_id}/webhook-events" \
+  -H "Authorization: Bearer YOUR_ACCESS_TOKEN" \
+  -H "Accept: application/json" \
+  -H "X-Tallyfy-Client: APIClient" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "events": ["process.launched", "process.archived", "task.deadline_changed"]
+  }'
+```
+
+If you never choose, nothing changes. An empty setting (`null`) keeps the behavior Tallyfy has always had:
+
+| Setting | `null` means |
+|---|---|
+| Step webhook `events` | `task.completed` only |
+| Step webhook `field_ids` | Every form field on the step |
+| Template webhook `events` | `process.launched`, `process.completed` and `task.completed` |
+| Organization-wide webhook `events` | The seven events organization-wide webhooks have always had |
+| Task, process or member watch `events` | The events that kind of watch has always had |
+
+A few more things to know:
+
+- **Choices are copied at launch.** A task takes its step's events and form fields when the process launches, the same way it takes the webhook address. Processes that are already running keep what they had.
+- **A step's own address wins.** Task events reach a template webhook only for tasks whose step has no webhook address of its own.
+- **Copies keep the choices.** A new template version, a duplicated template and an imported template all carry the same events and form fields.
+- **Saving in the template editor doesn't touch them.** The editor's own save leaves the events and form fields as they are. Step, template and task responses show them, but only these two calls change them.
+
+## How do I check whether a webhook was delivered?
+
+Read the delivery history. Every attempt is one row, so a delivery that needed a retry shows as two or three rows. Tallyfy keeps rows for 90 days.
+
+```bash
+curl "https://go.tallyfy.com/api/organizations/{org_id}/webhooks/deliveries?task_id={task_id}" \
+  -H "Authorization: Bearer YOUR_ACCESS_TOKEN" \
+  -H "Accept: application/json" \
+  -H "X-Tallyfy-Client: APIClient"
+```
+
+Filter by `source` and `source_id` (one webhook), `task_id`, `run_id` (one process), `event`, `outcome`, and a time range with `from` and `to`. The list comes back a page at a time, and each page gives you a cursor for the next.
+
+Each row has the event and its `event_id`, the host it went to, the HTTP status, the outcome, any error, the attempt number, how long it took in milliseconds (`duration_ms`), the task, process, template and step it was about, and when it happened.
+
+The [System log](/products/pro/settings/org-settings/system-log/) records the same deliveries for 18 months, but it has no filter for one task or one webhook.
+
+## How do I send a test?
+
+Send a test to any public address before you save it, or to a webhook that already exists.
+
+```bash
+curl -X POST "https://go.tallyfy.com/api/organizations/{org_id}/webhooks/test" \
+  -H "Authorization: Bearer YOUR_ACCESS_TOKEN" \
+  -H "Accept: application/json" \
+  -H "X-Tallyfy-Client: APIClient" \
+  -H "Content-Type: application/json" \
+  -d '{ "url": "https://hooks.example.com/tallyfy" }'
+```
+
+```bash
+curl -X POST "https://go.tallyfy.com/api/organizations/{org_id}/webhooks/{webhook_id}/test" \
+  -H "Authorization: Bearer YOUR_ACCESS_TOKEN" \
+  -H "Accept: application/json" \
+  -H "X-Tallyfy-Client: APIClient"
+```
+
+Tallyfy sends a signed `webhook.test` event straight away and tells you the outcome in the response. The attempt also shows up in the delivery history. You can send 10 tests a minute.
+
+## How do I check that a webhook came from Tallyfy?
+
+Check its signature. Tallyfy signs each webhook with a secret that belongs to your organization, and an administrator can read that secret.
+
+```bash
+curl "https://go.tallyfy.com/api/organizations/{org_id}/webhook-signing-secret" \
+  -H "Authorization: Bearer YOUR_ACCESS_TOKEN" \
+  -H "Accept: application/json" \
+  -H "X-Tallyfy-Client: APIClient"
+```
+
+The response holds `webhook_signing_secret`, a string of 64 characters. Store it the way you'd store a password. If it leaks, replace it:
+
+```bash
+curl -X POST "https://go.tallyfy.com/api/organizations/{org_id}/webhook-signing-secret/rotate" \
+  -H "Authorization: Bearer YOUR_ACCESS_TOKEN" \
+  -H "Accept: application/json" \
+  -H "X-Tallyfy-Client: APIClient"
+```
+
+Webhooks sent after a rotation use the new secret, so update every receiver straight away. Each of these two calls can be made 10 times a minute. A token from an AI app connected to Tallyfy through MCP can't make them.
+
+To check a webhook, your receiver:
+
+1. Reads the `X-Tallyfy-Timestamp` and `X-Tallyfy-Signature` headers.
+2. Joins the timestamp, a dot and the raw request body, unchanged from how it arrived.
+3. Makes an HMAC-SHA256 of that with the secret, written as lowercase hex, and puts `sha256=` in front.
+4. Compares the result with `X-Tallyfy-Signature` using a constant-time compare.
+5. Rejects the webhook if the timestamp is more than a few minutes old.
+
+Use the secret as the plain string you were given. Don't decode it from hex first. Check the body before you parse it as JSON, because parsing and printing it again changes the bytes.
+
+```javascript
+const crypto = require('crypto');
+
+// rawBody is the request body as a string, unchanged from how it arrived
+function isFromTallyfy(rawBody, headers, secret) {
+  const timestamp = headers['x-tallyfy-timestamp'];
+  const signature = headers['x-tallyfy-signature'];
+  if (!timestamp || !signature) return false;
+
+  // Reject webhooks signed more than 5 minutes ago
+  if (Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) return false;
+
+  const expected = 'sha256=' + crypto
+    .createHmac('sha256', secret)
+    .update(timestamp + '.' + rawBody)
+    .digest('hex');
+
+  const a = Buffer.from(expected);
+  const b = Buffer.from(signature);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+```
+
+```python
+import hashlib
+import hmac
+import time
+
+# raw_body is the request body as bytes, unchanged from how it arrived
+def is_from_tallyfy(raw_body, headers, secret):
+    timestamp = headers.get("X-Tallyfy-Timestamp")
+    signature = headers.get("X-Tallyfy-Signature")
+    if not timestamp or not signature:
+        return False
+
+    # Reject webhooks signed more than 5 minutes ago
+    if abs(time.time() - int(timestamp)) > 300:
+        return False
+
+    message = timestamp.encode() + b"." + raw_body
+    expected = "sha256=" + hmac.new(secret.encode(), message, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, signature)
+```
+
+Tallyfy signs a webhook whenever it can read your organization's secret. If it can't, it still sends the webhook, without the two signature headers. So decide what your receiver does with an unsigned request, and log it either way.
+
+The `X-Tallyfy-orgID` header names the organization that sent the webhook, but it isn't a secret, so it proves nothing on its own. The signature is the check.
+
+import { CardGrid, LinkTitleCard } from "~/components";
+
+## Related articles
+<CardGrid>
+<LinkTitleCard header="<b>Webhooks > Webhook payload structure</b>" href="/products/pro/integrations/webhooks/webhook-payload-structure/" > Tallyfy webhook payloads deliver JSON data in two formats. Process-level payloads contain... </LinkTitleCard>
+<LinkTitleCard header="<b>Webhooks > Set up webhooks</b>" href="/products/pro/integrations/webhooks/how-to-set-up-webhooks-in-tallyfy/" > Tallyfy webhooks POST JSON data to external URLs when workflow events like step completions or... </LinkTitleCard>
+<LinkTitleCard header="<b>Integrations > Handling idempotency</b>" href="/products/pro/integrations/handling-idempotency-in-webhooks-and-api/" > Idempotency ensures that duplicate webhook events or retried API requests from Tallyfy don't cause... </LinkTitleCard>
+<LinkTitleCard header="<b>Org Settings > System log</b>" href="/products/pro/settings/org-settings/system-log/" > Tallyfy's System Log gives administrators one place to see webhook failures, email delivery... </LinkTitleCard>
+</CardGrid>

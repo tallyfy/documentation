@@ -34,7 +34,7 @@ Without deduplication, this creates duplicate records, repeated emails, and doub
 
 ### Template-level webhooks fire per task
 
-When you set a webhook URL on a [template](/products/pro/tracking-and-tasks/processes/), it fires on every task completion in any process launched from that template - not just once per process. A 10-task process means 10 webhook events. The same webhook URL also fires when the process is launched.
+When you set a webhook URL on a [template](/products/pro/tracking-and-tasks/processes/), it fires on every task completion in any process launched from that template - not just once per process. A 10-task process means 10 webhook events. The same webhook URL also fires when the process is launched and when it's completed. If you've chosen other events for the template, it fires for those instead.
 
 ### External systems sending duplicates
 
@@ -42,12 +42,21 @@ Your own systems can cause duplicates too - a helpdesk retries a failed request 
 
 ## Implementing idempotency strategies
 
-### Use unique identifiers from the payload
+### Deduplicate on event_id
 
-Tallyfy webhook payloads include unique IDs you can use for deduplication. A task completion webhook contains a nested structure with task details:
+Every Tallyfy webhook carries an `event_id`, at the top of the payload and in the `X-Tallyfy-Event-Id` header. Tallyfy builds it from the change itself: the organization, the event, the task or process it's about, and when the change happened. So:
+
+- A retry of the same change carries the same `event_id`.
+- If Tallyfy sends the same change twice by accident, both carry the same `event_id`.
+- Two different changes never share an `event_id`, even on the same task.
+
+Store each `event_id` you process, and skip any you've seen before. A task completion webhook looks like this:
 
 ```json
 {
+  "event": "task.completed",
+  "event_id": "5b1f0c8e-2d4a-5c6b-9e7f-0a1b2c3d4e5f",
+  "occurred_at": "2024-01-15T10:30:00Z",
   "this_task": {
     "id": "abc123",
     "title": "Review document",
@@ -65,7 +74,9 @@ Tallyfy webhook payloads include unique IDs you can use for deduplication. A tas
 }
 ```
 
-Use the task `id` combined with `completed_at` as your deduplication key. Check this combination before processing, and skip if you've seen it before.
+`occurred_at` is when the change happened, not when the webhook was sent, so a retry carries the same time too. Use it to put events in order.
+
+The `X-Tallyfy-Idempotency-Key` header is a hash of the whole body. It matches across retries only when nothing in the process changed between attempts, so `event_id` is the safer key.
 
 ### Build an event deduplication table
 
@@ -81,7 +92,7 @@ CREATE TABLE processed_events (
 ```
 
 Each time a webhook arrives:
-1. Build a unique event ID from `task_id + event_type + timestamp`
+1. Read `event_id` from the payload, or from the `X-Tallyfy-Event-Id` header
 2. Check if that ID exists in your table
 3. If new, process it and store the ID
 4. If it exists, log and skip
@@ -100,7 +111,7 @@ When duplicate API requests arrive, don't throw errors - work with them:
 
 ### Task completion webhooks
 
-Tasks can be reopened and recompleted. Decide your strategy up front:
+Tasks can be reopened and recompleted. Each completion is a new change with its own `event_id`, so deduplicating on `event_id` lets both through. Decide your strategy up front:
 
 - **First completion only** - Ignore subsequent completions for the same task ID
 - **Track all completions** - Store each completion separately with its timestamp
@@ -110,9 +121,10 @@ Tasks can be reopened and recompleted. Decide your strategy up front:
 
 A process with many tasks generates many webhooks. To handle the volume:
 
-1. **Batch processing** - Collect events and process in chunks every few minutes instead of one at a time
-2. **Use queues** - Push webhook events into a message queue so your system doesn't get overwhelmed
-3. **Filter by task** - Check the payload's `this_task.alias` or `this_task.position` and only process the tasks you care about
+1. **Choose fewer events** - Have the webhook send only the events you act on, through the [webhooks API](/products/pro/integrations/webhooks/webhooks-api/#how-do-i-choose-events-for-a-step-or-template-webhook)
+2. **Batch processing** - Collect events and process in chunks every few minutes instead of one at a time
+3. **Use queues** - Push webhook events into a message queue so your system doesn't get overwhelmed
+4. **Filter by task** - Check the payload's `this_task.alias` or `this_task.position` and only process the tasks you care about
 
 ### Preventing duplicate API calls to Tallyfy
 
@@ -128,8 +140,8 @@ Before sending write requests to Tallyfy's API, check the current state first:
 
 ```javascript
 async function processWebhook(payload) {
-  const task = payload.this_task;
-  const eventKey = `${task.id}-completed-${task.completed_at}`;
+  // The same change always carries the same event_id, retries included
+  const eventKey = payload.event_id;
 
   const existing = await db.query(
     'SELECT * FROM processed_events WHERE event_id = ?', [eventKey]
