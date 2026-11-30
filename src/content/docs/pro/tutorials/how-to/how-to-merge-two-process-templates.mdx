@@ -1,10 +1,11 @@
 ---
 about_tallyfy: true
-description: Merge two Tallyfy procedure templates by exporting both as documents
-  and using an AI tool to combine all steps and details. Then import the result back
-  into Tallyfy as a new template.
+description: Tallyfy has no button that merges two templates. When they're versions
+  of the same work, build one template with a kick-off question and show rules. When
+  one should start after the other, set a task to launch the second template once
+  someone completes it.
 id: 42b9820edef9daec8215ed8ab38d6ad3
-lastUpdated: 2026-03-22
+lastUpdated: 2026-11-30
 sidebar:
   order: 7
 title: Merge templates
@@ -12,45 +13,120 @@ title: Merge templates
 
 import { Steps } from '@astrojs/starlight/components';
 
-Tallyfy doesn't have a built-in feature to merge two [procedure templates](/products/pro/documenting/templates/) into one. But you can work around this by exporting both templates as documents, using an AI tool to combine them, and importing the result back into Tallyfy.
+Tallyfy has no button that merges two [templates](/products/pro/documenting/templates/) into one. When people ask to merge two templates, one of two things is usually going on, and each has a direct answer:
 
-## Prerequisites
+- **The two templates are versions of the same work.** For example, onboarding for small clients and onboarding for large clients. Build one template, ask which version applies on the [kick-off form](/products/pro/launching/triggers/kick-off-forms/), and use show rules so the extra steps appear only when they're needed.
+- **One template carries on where the other stops.** For example, sales hands a new client over to onboarding. Keep both templates, and set the hand-off task to launch the second template when someone completes it.
 
-- Two existing [procedure templates](/products/pro/documenting/templates/) in Tallyfy that you want to merge.
-- Access to an AI tool (e.g., ChatGPT, Google Gemini, Claude).
-- A way to convert the AI tool's output into a Word (`.docx`) or PDF (`.pdf`) file.
+Either way, every step keeps its own assignees, so a process that involves several people still sends each task to the right person.
 
-## Steps to merge two templates
+```d2
+direction: right
+
+one: "One template, show rules" {
+  style.fill: "#f2faf4"
+  style.stroke: "#225930"
+
+  kickoff: "Kick-off: client size?" {
+    style.fill: "#fff3cd"
+    style.stroke: "#225930"
+  }
+  shared: "Shared steps" {
+    style.fill: "#e1f7e6"
+    style.stroke: "#225930"
+  }
+  small: "Small client steps" {
+    style.fill: "#e1f7e6"
+    style.stroke: "#225930"
+  }
+  large: "Large client steps" {
+    style.fill: "#e1f7e6"
+    style.stroke: "#225930"
+  }
+
+  kickoff -> shared: {
+    style.stroke: "#225930"
+  }
+  shared -> small: "Show if small" {
+    style.stroke: "#225930"
+  }
+  shared -> large: "Show if large" {
+    style.stroke: "#225930"
+  }
+}
+
+two: "Task launches next template" {
+  style.fill: "#f2faf4"
+  style.stroke: "#225930"
+
+  sales: "Sales process" {
+    style.fill: "#e1f7e6"
+    style.stroke: "#225930"
+  }
+  handoff: "Hand-off task completed" {
+    style.fill: "#fff3cd"
+    style.stroke: "#225930"
+  }
+  onboarding: "Onboarding process starts" {
+    style.fill: "#e1f7e6"
+    style.stroke: "#225930"
+  }
+
+  sales -> handoff: {
+    style.stroke: "#225930"
+  }
+  handoff -> onboarding: "Launches" {
+    style.stroke: "#225930"
+    style.stroke-width: 2
+  }
+}
+```
+
+**Diagram description:** Two ways to handle two related templates. In the top panel, one template asks the client's size on its kick-off form, runs the shared steps, and shows the small client steps or the large client steps depending on the answer. In the bottom panel, a sales process runs until its hand-off task is completed, and completing that task launches a separate onboarding process.
+
+**What to notice:**
+- **Top: one process.** The kick-off answer decides which steps appear, so there's only one template to keep up to date.
+- **Bottom: two processes.** Each template stays separate, and the second one starts by itself when the hand-off task is done.
+
+## Make one template with a kick-off question
+
+Use this when the two templates share most of their steps.
 
 <Steps>
-
-1. **Export your existing templates**
-
-   Get the content of both templates out of Tallyfy by exporting them as PDFs, or by printing them to a Word document. See [Print, download, and export Tallyfy templates](/products/pro/documenting/templates/print-download-export-templates/) for details. You'll need one document for each template.
-
-2. **Use an AI tool to merge the documents**
-
-   Upload both documents to your AI tool and provide a prompt like this:
-
-   ```text
-   I use Tallyfy - which helps me create and run process templates. I have two process templates which I need you to combine into a single one. Both of the process templates are attached as documents. Make sure you keep all details within both without losing any details. You should start by identifying the commonalities first and then adding the differences between the first and second into the single output or result. The end result should be a set of process steps which combines both of these without losing the detail present within each one, including descriptions of how to do steps. I intend to import this final result into Tallyfy to create my template there.
-   ```
-
-   Review the AI's output carefully to make sure it accurately merged the steps and details from both templates.
-
-3. **Convert AI output to Word or PDF**
-
-   The AI tool will likely return the merged process as text or markdown. You'll need to convert this into a Word (`.docx`) or PDF (`.pdf`) file before importing. Use any online converter or word processor.
-
-4. **Upload the merged document as a new Tallyfy template**
-
-   Follow the "Create a template by uploading an existing document" instructions in [Create a template](/products/pro/documenting/templates/create-template/). Tallyfy's AI will analyze the uploaded document and convert it into a new template.
-
+1. Start from the template that has the most steps, and add the steps that only the other template has.
+2. On the kick-off form, add a question whose answer tells the versions apart, such as a dropdown called "Client size" with the options "Small" and "Large".
+3. For each step that applies to only one version, add an automation: IF the kick-off answer is that version, THEN show the step. A step that a show rule targets [starts hidden](/products/pro/documenting/templates/automations/actions/visibility-actions/#hiding-tasks-by-default-in-a-template) and appears once its condition is met.
+4. Launch a test process for each answer and check that the right steps appear.
+5. Archive the template you no longer need.
 </Steps>
 
-:::note[Review and refine]
-After importing, review the new template carefully. You may need to adjust steps, formatting, assignments, or add [automations](/products/pro/documenting/templates/automations/) - Tallyfy's AI interpretation of the uploaded document might not be perfect.
-:::
+[Conditional visibility](/products/pro/documenting/templates/automations/conditional-visibility-guide/) has more examples, including rules that join conditions with AND or OR.
+
+## Launch the second template from a task
+
+Use this when the second piece of work starts after a step in the first, often with different people.
+
+<Steps>
+1. Open the first template and click the step that finishes its part of the work.
+2. Go to the **Advanced** tab and switch on **Launch another process when this task is complete?**
+3. Under **Using which template?**, pick the second template.
+4. If you like, type a name for the new process. It can include answers from the first process's kick-off form.
+</Steps>
+
+When someone completes that task, Tallyfy launches a process from the second template. [Launch another process when a task completes](/products/pro/launching/launch-process-when-task-is-completed/) covers who launches it, how it's named, and when nothing launches.
+
+## Combine the steps by hand or with AI
+
+If neither answer fits and you want one template that holds every step from both, you'll need to build it. Copy the steps across in the template editor, or let an AI tool do the first draft:
+
+<Steps>
+1. Export both templates as PDFs, or print them to Word documents. See [Print, download, and export templates](/products/pro/documenting/templates/print-download-export-templates/).
+2. Give both documents to an AI tool such as ChatGPT, Gemini or Claude. Ask it to combine them into one list of steps, shared steps first, keeping every step's description.
+3. Save the result as a Word or PDF file, then follow "Create a template by uploading an existing document" in [Create a template](/products/pro/documenting/templates/create-template/).
+4. Review the new template before anyone launches it. Check the steps, the assignments and any [automations](/products/pro/documenting/templates/automations/).
+</Steps>
+
+If your AI assistant is connected to Tallyfy, it can read both templates and build the combined one for you. See [Merge and combine templates](/products/pro/integrations/byo-ai/use-cases/merge-and-combine-templates/).
 
 import { CardGrid, LinkTitleCard } from "~/components";
 
