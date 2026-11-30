@@ -140,9 +140,10 @@
    - **Any manual changes WILL BE OVERWRITTEN**
    - **DO NOT touch even if descriptions seem wrong or spacing is off**
    - **The ONLY exception**: When creating a NEW article that doesn't exist yet
+   - Dated 2026-11-07 (owner decision, #500): one more exception, on `main` only. A subset promotion that changes a page's `description` copies `staging`'s generated cards for that page onto `main`, because nothing regenerates cards on `main`. The steps and the conflict check are in `linking-and-deployment.md`, section "Deploying staging to production". On `staging`, never edit cards.
    
    - **For NEW articles ONLY**: Can include initial sample Related articles section
-   - **For EXISTING articles**: HANDS OFF - no exceptions, no edits, no fixes
+   - **For EXISTING articles**: HANDS OFF - no exceptions, no edits, no fixes (on `staging`; the one `main`-only exception is above)
    - **Required format**:
      ```markdown
      ## Related articles
@@ -185,7 +186,7 @@ The `documentation-pipeline.yml` runs on pushes to `staging` and `main`, but aut
 
 | Pipeline step | Runs on | Trigger | What it changes | Safe to edit manually? |
 |---|---|---|---|---|
-| `push-gate` | both branches, the first job of `generate-ids.yml` and of `documentation-pipeline.yml`, since 2026-11-06 (#464) | Every run | Nothing in files. It stops the run when a GitHub App bot other than github-actions[bot] and tallyfy-workhorse[bot] put commits on the branch outside a merged pull request, and opens one issue listing them; a person closing that issue as completed accepts them. Every job that holds a secret, an environment or a push waits for it. See "The push gate" in `asset-management.md` | N/A - its script is inline in both workflows and must stay identical |
+| `push-gate` | both branches, the first job of `generate-ids.yml` and of `documentation-pipeline.yml`, since 2026-11-06 (#464) | Every run | Nothing in files. It stops the run when a GitHub App bot other than github-actions[bot] and tallyfy-workhorse[bot] put commits on the branch outside a merged pull request, and opens one issue listing them; a person closing that issue as completed accepts them. Since #548 one exception passes: LaunchBrightly's merge of its own pull request #N into `staging` when the newest `pr-validate.yml` run on its head that has the job "LaunchBrightly PR guard (#N into staging)" shows that job passed. Three things now stop that passed before: on `staging`, a person's merge of a LaunchBrightly pull request whose guard has not passed, and a person's merge whose pull request cannot be found; and any push or merge whose maker the gate cannot read. Since #555 that person's merge means one GitHub makes, or a head pushed straight to `staging` that names an app other than the two allowed; commits that name no such app, pushed straight to `staging`, are a person's push. Since #560 every pull request of theirs that reaches `staging` is held to its guard whatever its commits name, that push of their pull request's head included. Every job that holds a secret, an environment or a push waits for it. See "The push gate" in `asset-management.md` | N/A - its script is inline in both workflows and must stay identical |
 | `generate-ids.yml` | both branches (push to either) | Every push: the whole tree, since 2026-10-03 (owner decision 218, #296); at most 50 pages per run | Adds an `id` to any page with none, an empty one, or the all-zero placeholder; never changes an existing id | No - auto-assigned |
 | `validate-markdown` | both branches | Every push | Nothing — just validates | N/A |
 | `repo-screenshots` | both branches (uploads on staging, checks on main), since 2026-11-06 (#464) | Every push, after `validate-markdown`; `generate-snippets` and `sync` wait for it | On staging: uploads new or changed images under `screenshots/launchbrightly/` to R2 and commits their rows in `documentation_assets.csv` as "Inventory repository screenshots". On main: checks only. See "Screenshots committed to this repository (LaunchBrightly)" in `asset-management.md` | Captions, yes. Leave the other columns of those rows to the job |

@@ -40,6 +40,11 @@ jobs:
   # token waits for this one, and it stops them when a bot other than github-actions[bot] and
   # tallyfy-workhorse[bot] put commits on the branch outside a merged pull request. It then opens
   # one issue listing them; a person accepts them by closing that issue as completed.
+  # The one exception (tallyfy/documentation#548): launchbrightly[bot]'s merge of its own pull
+  # request #N into staging, when the newest pr-validate.yml run on its head that has the job
+  # "LaunchBrightly PR guard (#N into staging)" shows it has passed, read with `actions: read`. The
+  # gate never waits for an unfinished guard; such a merge stops until the guard has passed and the
+  # run is started again, or a person accepts it.
   #
   # No `needs`, no `if:` and no checkout: it always runs, and it runs no code from the repository,
   # only the script below, which an app without the workflows permission cannot change. The same
@@ -54,7 +59,7 @@ jobs:
       pull-requests: read
       issues: write
     steps:
-      - name: Stop when commits reached the branch without a pull request
+      - name: Stop commits the push gate does not let through
         uses: actions/github-script@v9
         env:
           GATE_MODE: pipeline
@@ -86,16 +91,54 @@ jobs:
             // stops it when a bot other than the two allowed made it, whatever the commit says about its
             // author, because the repository activity API records who pushed. A person accepts stopped commits
             // by closing this job's issue as completed. Anything it cannot read fails the job.
+            //
+            // One exception (tallyfy/documentation#548): LaunchBrightly's merge of its own pull request into
+            // staging. On staging, the merge commit of a pull request #N that launchbrightly[bot] opened passes only
+            // when, of the pr-validate.yml runs on that pull request's head, the newest one that has a job named
+            // "LaunchBrightly PR guard (#N into staging)" shows that job has already passed. Runs without that job,
+            // such as another pull request's run on the same commit or one waiting for approval, do not count. On
+            // staging every commit in the range that GitHub committed as a merge or that names an app other than
+            // the two allowed (tallyfy/documentation#555), and every merge in the activity log, is looked up by the
+            // pull request it merged, and a person's merge whose pull request cannot be found stops the run. So the
+            // rule holds for every merge GitHub makes, by the app or a person. Then every pull request that
+            // launchbrightly[bot] opened and that reached staging in the range is held to it, whatever its commits name
+            // (tallyfy/documentation#560): a merged one by its merge commit, and an unmerged one whose head is in the
+            // range stops. That covers a person pushing the head of their pull request straight to staging, which GitHub
+            // records as the pull request's merge and logs as a push (measured 2026-11-19). A merge by the app itself
+            // passes on the same terms. A read that fails on GitHub's side is tried once more at once. The
+            // guard is read from the Actions API, as a job pr-validate.yml defines, because any token with checks:
+            // write can create a check run. The gate never waits: their app is to merge after the guard has passed,
+            // and a merge before that stops the run until the guard has passed and the run is started again, or a
+            // person accepts it.
+            // Any push by the app, any push or merge by it on main, and any other app still stop the run; on main a
+            // person's merge is judged as before. The push or merge that produced the anchor is judged again on
+            // every run, so an entry the activity log listed only after an earlier run still gets judged.
             const ALLOWED_BOTS = ['github-actions[bot]', 'tallyfy-workhorse[bot]'];
+            // Read 2026-11-17 from GET /users/launchbrightly[bot] (type Bot); the org's installed app has slug launchbrightly.
+            const LB_BOT = 'launchbrightly[bot]';
+            const LB_BOT_ID = 270903805;
+            const LB_BRANCH = 'staging';
+            // The workflow and job that hold their pull requests to screenshots and image lines. The job's name
+            // carries the pull request number and the base it judged, so a pass for another pull request or base
+            // never counts here.
+            const LB_GUARD_WORKFLOW = 'pr-validate.yml';
+            const LB_GUARD_JOB = (number) => `LaunchBrightly PR guard (#${number} into ${LB_BRANCH})`;
             const MAX_COMMITS = 250;
             const MAX_ACTIVITY_PAGES = 5;
+            // Up to 1,000 guard runs on one commit are read; more cannot be judged.
+            const MAX_GUARD_RUN_PAGES = 10;
+            // Up to 1,000 pull requests open into the branch are read; more cannot be judged.
+            const MAX_OPEN_PR_PAGES = 10;
             const SHA_RE = /^[0-9a-f]{40}$/;
             const gateEnv = process.env;
             const owner = context.repo.owner;
             const repo = context.repo.repo;
             const branch = gateEnv.GATE_BRANCH || '';
             const dryRun = gateEnv.GATE_DRY_RUN === '1';
-            const title = `Docs pipeline stopped: commits reached ${branch} without a pull request`;
+            const title = `Docs pipeline stopped: the push gate did not let commits on ${branch} through`;
+            // The title before #548. Issues under it are still matched, so an acceptance made on one still counts.
+            const oldTitle = `Docs pipeline stopped: commits reached ${branch} without a pull request`;
+            const isGateIssue = (issue) => !issue.pull_request && (issue.title === title || issue.title === oldTitle);
             const runUrl = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
 
             class CannotDecide extends Error {}
@@ -112,10 +155,17 @@ jobs:
             }
 
             async function api(route, params) {
+              // A full URL (the activity API's next page) already carries its query; add nothing to it.
+              const call = () => (route.includes('https://') ? github.request(route)
+                : github.request(route, { owner, repo, ...(params || {}) }));
               try {
-                // A full URL (the activity API's next page) already carries its query; add nothing to it.
-                return route.includes('https://') ? await github.request(route)
-                  : await github.request(route, { owner, repo, ...(params || {}) });
+                try {
+                  return await call();
+                } catch (err) {
+                  // A read that failed on GitHub's side is tried once more, at once; a write or any other failure is not.
+                  if (!route.startsWith('GET ') || !(Number(err.status) >= 500)) throw err;
+                  return await call();
+                }
               } catch (err) {
                 throw new CannotDecide(`${route} failed: ${err.status || ''} ${err.message || err}`.trim());
               }
@@ -206,7 +256,7 @@ jobs:
               const { data } = await api('GET /repos/{owner}/{repo}/issues',
                 { state: 'closed', creator: 'github-actions[bot]', per_page: 100 });
               for (const issue of (data || [])) {
-                if (issue.pull_request || issue.title !== title) continue;
+                if (!isGateIssue(issue)) continue;
                 const { data: full } = await api('GET /repos/{owner}/{repo}/issues/{issue_number}', { issue_number: issue.number });
                 const by = full && full.closed_by;
                 if (!full || full.state_reason !== 'completed' || !by || by.type === 'Bot' || isBotLogin(by.login)) continue;
@@ -219,7 +269,7 @@ jobs:
 
             async function report(lines, anchor, head, range) {
               const body = [
-                `The push gate stopped the documentation pipeline on \`${branch}\`. These commits reached the branch without a pull request, made or claimed by a GitHub App other than github-actions[bot] and tallyfy-workhorse[bot]:`,
+                `The push gate stopped the documentation pipeline on \`${branch}\`. These commits reached the branch in a way it does not let through. Each line says who made it and why it stopped:`,
                 '',
                 ...lines,
                 '',
@@ -235,10 +285,12 @@ jobs:
               }
               const { data: open } = await api('GET /repos/{owner}/{repo}/issues',
                 { state: 'open', creator: 'github-actions[bot]', per_page: 100 });
-              const existing = (open || []).filter((i) => !i.pull_request && i.title === title);
+              const existing = (open || []).filter(isGateIssue);
               if (existing.length) {
                 const issue = existing[0];
-                const missing = lines.filter((l) => !String(issue.body || '').includes(l.slice(3, 43)));
+                // A line is added when its whole text is new, so a commit stopped again for another reason shows that
+                // reason too (tallyfy/documentation#563), and a line already there is not repeated.
+                const missing = lines.filter((l) => !String(issue.body || '').includes(l));
                 if (missing.length) {
                   await api('PATCH /repos/{owner}/{repo}/issues/{issue_number}',
                     { issue_number: issue.number, body: `${issue.body || ''}\n\nAlso stopped by ${runUrl}:\n\n${missing.join('\n')}` });
@@ -248,6 +300,171 @@ jobs:
                 const { data: created } = await api('POST /repos/{owner}/{repo}/issues', { title, body });
                 core.error(`Opened #${created.number}.`);
               }
+            }
+
+            const isLaunchBrightly = (login, id) => String(login || '').toLowerCase() === LB_BOT && id === LB_BOT_ID;
+            const lbProblems = new Map();
+            const mergedPrs = new Map();
+            let recentMerges = null;
+
+            // The 100 pull requests into this branch most recently closed or updated, read fresh on each call.
+            async function closedInto() {
+              const { data } = await api('GET /repos/{owner}/{repo}/pulls',
+                { state: 'closed', base: branch, sort: 'updated', direction: 'desc', per_page: 100 });
+              if (!Array.isArray(data)) throw new CannotDecide(`could not read the pull requests closed into ${branch}`);
+              return data;
+            }
+
+            // The same list read once per run, for looking up the merged pull request of a commit.
+            function recentlyClosed() {
+              if (!recentMerges) recentMerges = closedInto();
+              return recentMerges;
+            }
+
+            // The merged pull requests whose merge commit is sha that this gate can see, as a list (empty when it
+            // sees none), read once per commit. Not only the first: when a head is pushed straight to the branch,
+            // every open pull request on that head can be marked merged with the same merge commit, and anyone can
+            // open one. The pull requests most recently closed into the branch (100, read once per run, because a
+            // pull request records its merge commit when it is merged) are searched first. Two limits follow. When
+            // any of those 100 matches, the commit's own list is not read, so a pull request on the same commit that
+            // is not among those 100 is not seen. When none matches, the commit's own list is read, one page of 100
+            // with no count check. So a pull request of theirs is judged only when it is among the matches seen at
+            // that moment. Only a commit with no match among the 100 costs a read of its own. GitHub may link a
+            // commit to its own list a little after the merge, which the first read covers.
+            function mergedPrsOf(sha) {
+              if (!mergedPrs.has(sha)) {
+                mergedPrs.set(sha, (async () => {
+                  const isMerge = (p) => p && p.merged_at && p.merge_commit_sha === sha;
+                  const listed = (await recentlyClosed()).filter(isMerge);
+                  if (listed.length) return listed;
+                  const { data: prs } = await api('GET /repos/{owner}/{repo}/commits/{commit_sha}/pulls', { commit_sha: sha, per_page: 100 });
+                  if (!Array.isArray(prs)) throw new CannotDecide(`could not read the pull requests of ${short(sha)}`);
+                  return prs.filter(isMerge);
+                })());
+              }
+              return mergedPrs.get(sha);
+            }
+
+            const isTheirs = (p) => Boolean(p) && isLaunchBrightly(p.user && p.user.login, p.user && p.user.id);
+
+            // The pull requests open into this branch, every page of them, or the gate cannot decide.
+            async function openInto() {
+              const out = [];
+              for (let page = 1; page <= MAX_OPEN_PR_PAGES; page += 1) {
+                const { data } = await api('GET /repos/{owner}/{repo}/pulls', { state: 'open', base: branch, per_page: 100, page });
+                if (!Array.isArray(data)) throw new CannotDecide(`could not read the pull requests open into ${branch}`);
+                out.push(...data);
+                if (data.length < 100) return out;
+              }
+              throw new CannotDecide(`more than ${MAX_OPEN_PR_PAGES * 100} pull requests open into ${branch}, more than this gate reads`);
+            }
+
+            // One merged pull request whose merge commit is sha, or null when there is none. It answers whether the
+            // commit is a merged pull request's; readLbMergeProblem judges every one of theirs.
+            async function mergedPrOf(sha) {
+              return (await mergedPrsOf(sha))[0] || null;
+            }
+
+            // GitHub commits every pull request merge it makes, by squash, merge commit or rebase, as
+            // "GitHub <noreply@github.com>", the web-flow account (2026-11-18: all 68 squash merges and all 13
+            // merge commits among the 200 newest commits on staging). Only such commits can be a merge GitHub made.
+            const byGitHub = (c) => (c.committer && c.committer.login === 'web-flow')
+              || String((c.commit && c.commit.committer && c.commit.committer.email) || '').toLowerCase() === 'noreply@github.com';
+
+            // On staging, why sha may not pass as the merge commit of a pull request launchbrightly[bot] opened
+            // ('' when it may), or null when sha is not the merge commit of such a pull request.
+            async function theirMergeProblem(sha) {
+              if (!(await mergedPrsOf(sha)).some(isTheirs)) return null;
+              return lbMergeProblem(sha);
+            }
+
+            // Why sha is not LaunchBrightly's merge of its own pull request into staging with a passed guard at
+            // the merged head, or '' when it is. A missing, unfinished or failed guard is a reason; anything it
+            // cannot read throws CannotDecide, which fails the gate.
+            function lbMergeProblem(sha) {
+              if (!lbProblems.has(sha)) lbProblems.set(sha, readLbMergeProblem(sha));
+              return lbProblems.get(sha);
+            }
+
+            // Of the pr-validate.yml pull_request runs on head from headRepo, the pull request's own head repository,
+            // the newest one that has a job named jobName, with that job; null when no run has it. A run without
+            // that job is another pull request's run on the same commit, or one that has not started its jobs
+            // (such as a run waiting for approval), so it is passed over: anyone can open a pull request from a commit, and their run must not stand in for this one.
+            // Every list is read whole, or the gate cannot decide.
+            async function readGuardJob(head, headRepo, jobName) {
+              const runs = [];
+              let total = -1;
+              for (let page = 1; page <= MAX_GUARD_RUN_PAGES; page += 1) {
+                const { data } = await api('GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}/runs',
+                  { workflow_id: LB_GUARD_WORKFLOW, head_sha: head, event: 'pull_request', per_page: 100, page });
+                const batch = data && data.workflow_runs;
+                if (!Array.isArray(batch) || !(data.total_count >= 0)) throw new CannotDecide(`could not read the ${LB_GUARD_WORKFLOW} runs on ${short(head)}`);
+                total = data.total_count;
+                runs.push(...batch);
+                if (runs.length >= total || !batch.length) break;
+              }
+              if (runs.length !== total) throw new CannotDecide(`read ${runs.length} of ${total} ${LB_GUARD_WORKFLOW} runs on ${short(head)}`);
+              // Only runs from the pull request's own head repository: a fork's runs on the same commit are not its.
+              const newestFirst = runs.filter((r) => r && r.event === 'pull_request' && r.head_sha === head
+                && r.head_repository && r.head_repository.full_name === headRepo)
+                .sort((a, b) => Number(b.id) - Number(a.id));
+              for (const run of newestFirst) {
+                const { data: listed } = await api('GET /repos/{owner}/{repo}/actions/runs/{run_id}/jobs', { run_id: run.id, per_page: 100 });
+                const jobs = listed && listed.jobs;
+                if (!Array.isArray(jobs) || !(listed.total_count >= 0)) throw new CannotDecide(`could not read the jobs of run ${run.id}`);
+                if (jobs.length !== listed.total_count) throw new CannotDecide(`read ${jobs.length} of ${listed.total_count} jobs of run ${run.id}`);
+                const named = jobs.filter((j) => j && j.name === jobName);
+                if (named.length > 1) throw new CannotDecide(`run ${run.id} has ${named.length} jobs named "${jobName}"`);
+                if (named.length) return { run, job: named[0] };
+              }
+              return null;
+            }
+
+            async function readLbMergeProblem(sha) {
+              if (branch !== LB_BRANCH) return `${LB_BOT} may merge only into ${LB_BRANCH}, and this is ${branch}`;
+              const prs = await mergedPrsOf(sha);
+              if (!prs.length) return `no merged pull request has ${short(sha)} as its merge commit`;
+              const theirs = prs.filter(isTheirs);
+              if (!theirs.length) {
+                const author = prs[0].user || {};
+                return `pull request #${prs[0].number} was opened by ${author.login || 'an author this gate could not read'} (id ${author.id}), not ${LB_BOT} (id ${LB_BOT_ID})`;
+              }
+              // Every pull request of theirs on this merge commit must have passed its own guard.
+              for (const pr of theirs) {
+                const problem = await theirPrProblem(sha, pr);
+                if (problem) return problem;
+              }
+              return '';
+            }
+
+            // Why pull request pr of theirs, merged as sha, may not pass, or '' when its guard passed into staging.
+            // Read once per pull request and merge commit, whichever check asks first.
+            const prProblems = new Map();
+            function theirPrProblem(sha, pr) {
+              const key = `${pr.number}@${sha}`;
+              if (!prProblems.has(key)) prProblems.set(key, readTheirPrProblem(sha, pr));
+              return prProblems.get(key);
+            }
+
+            async function readTheirPrProblem(sha, pr) {
+              const base = pr.base && pr.base.ref;
+              if (base !== LB_BRANCH) return `pull request #${pr.number} was merged into ${base || 'a branch this gate could not read'}, not ${LB_BRANCH}`;
+              const head = pr.head && pr.head.sha;
+              const headRepo = pr.head && pr.head.repo && pr.head.repo.full_name;
+              if (!headRepo) throw new CannotDecide(`could not read the head repository of pull request #${pr.number}`);
+              if (!SHA_RE.test(head || '')) throw new CannotDecide(`could not read the head of pull request #${pr.number}`);
+              const jobName = LB_GUARD_JOB(pr.number);
+              const guard = await readGuardJob(head, headRepo, jobName);
+              if (!guard) return `no ${LB_GUARD_WORKFLOW} run on ${short(head)} has a job "${jobName}", so the guard never ran for it`;
+              const job = guard.job;
+              if (job.status !== 'completed') {
+                return `"${jobName}" in ${LB_GUARD_WORKFLOW} run ${guard.run.id} had not finished at ${short(head)} (merge only after it passes)`;
+              }
+              if (job.conclusion !== 'success') {
+                return `"${jobName}" in ${LB_GUARD_WORKFLOW} run ${guard.run.id} ended ${job.conclusion || 'without a result'} at ${short(head)}`;
+              }
+              core.info(`${short(sha)} is the merge of ${LB_BOT}'s pull request #${pr.number} into ${LB_BRANCH}, and "${jobName}" passed in run ${guard.run.id} at ${short(head)}.`);
+              return '';
             }
 
             async function gate() {
@@ -264,9 +481,20 @@ jobs:
                   botIn(c.author, c.commit && c.commit.author && c.commit.author.name, c.commit && c.commit.author && c.commit.author.email),
                   botIn(c.committer, c.commit && c.commit.committer && c.commit.committer.name, c.commit && c.commit.committer && c.commit.committer.email),
                 ].filter(disallowed))];
+                if (branch === LB_BRANCH && (byGitHub(c) || bots.length)) {
+                  // On staging every merge GitHub made, and every commit that names an app other than the two allowed
+                  // (already read once below to see whether it is a merged pull request's commit), is looked up: the
+                  // merge commit of a pull request LaunchBrightly opened passes only with its guard passed, which reads
+                  // its guard runs. A commit that names no such app is a person's commit here; the check after this loop
+                  // holds it to the guard when it lands one of their pull requests.
+                  const problem = await theirMergeProblem(c.sha);
+                  if (problem !== null) {
+                    if (problem) add(c.sha, `${identity(c)}; ${problem}`);
+                    continue;
+                  }
+                }
                 if (!bots.length) continue;
-                const { data: prs } = await api('GET /repos/{owner}/{repo}/commits/{commit_sha}/pulls', { commit_sha: c.sha, per_page: 100 });
-                const merged = (prs || []).find((p) => p.merged_at && p.merge_commit_sha === c.sha);
+                const merged = await mergedPrOf(c.sha);
                 if (merged) {
                   core.info(`${short(c.sha)} by ${bots.join(' and ')} is the merge commit of pull request #${merged.number}.`);
                   continue;
@@ -274,12 +502,73 @@ jobs:
                 add(c.sha, `${identity(c)}; no merged pull request has it as its merge commit`);
               }
 
+              // Every pull request launchbrightly[bot] opened that reached staging in this range is held to its guard,
+              // whatever its commits name (tallyfy/documentation#560). Measured 2026-11-19: a person's command-line push of
+              // a pull request's head makes GitHub mark it merged, with that head, or the local merge commit pushed, as its
+              // merge commit, and the activity API logs a push; the pull request read as open for up to three seconds after
+              // the push. So a merged one of theirs is judged by its merge commit, and an unmerged one whose head is in the
+              // range stops. Merged ones are found among the 100 pull requests most recently closed into the branch.
+              // The open list is read first and the closed list after it, fresh, never the copy cached for the commit loop
+              // (tallyfy/documentation#563): a pull request GitHub marks merged between the two reads is then in the second,
+              // and what the closed list says about it wins. One closed without merging stops too, and a re-run does not
+              // clear it, since GitHub is not expected to mark a closed pull request merged: a person accepts it on the issue.
+              if (branch === LB_BRANCH && range.commits.length) {
+                const onBranch = new Set(range.commits.map((c) => c.sha));
+                const theirs = new Map();
+                for (const pr of await openInto()) if (isTheirs(pr)) theirs.set(pr.number, pr);
+                const closed = await closedInto();
+                if (!recentMerges) recentMerges = Promise.resolve(closed);
+                for (const pr of closed) if (isTheirs(pr)) theirs.set(pr.number, pr);
+                // The open list once more, adding only what neither read had: one reopened between the two reads.
+                for (const pr of await openInto()) if (isTheirs(pr) && !theirs.has(pr.number)) theirs.set(pr.number, pr);
+                for (const pr of theirs.values()) {
+                  const merged = Boolean(pr.merged_at);
+                  const at = merged ? pr.merge_commit_sha : pr.head && pr.head.sha;
+                  // Judged even when another check already stopped the commit, so the issue shows every reason.
+                  if (!onBranch.has(at)) continue;
+                  let problem = '';
+                  if (merged) problem = await theirPrProblem(at, pr);
+                  else if (pr.state === 'closed') problem = `closed without merging, but its head is on ${branch}; review it, then accept it on this issue`;
+                  else problem = `its head is on ${branch}, but GitHub has not marked it merged yet; once it has, run the workflow again`;
+                  if (problem) add(at, `${LB_BOT}'s pull request #${pr.number}: ${problem}`);
+                }
+              }
+
               const pushes = await pushesSince(anchor.sha);
               for (const a of pushes) {
                 const who = a.actor && a.actor.login;
-                if (a.actor && (a.actor.type === 'Bot' || isBotLogin(who)) && disallowed(who) && SHA_RE.test(a.after || '')) {
-                  add(a.after, `${a.activity_type} to ${branch} by ${who} at ${a.timestamp}`);
+                if (!SHA_RE.test(a.after || '')) {
+                  // It names no commit, so it put none on the branch to judge or accept; every commit in the range is judged above.
+                  core.warning(`A ${a.activity_type || 'change'} to ${branch} at ${a.timestamp} names no commit, so it is not judged.`);
+                  continue;
                 }
+                if (!who) {
+                  // Who made it cannot be read, so it is not let through; a person can accept it on the issue.
+                  add(a.after, `${a.activity_type} to ${branch} at ${a.timestamp} by someone this gate could not read`);
+                  continue;
+                }
+                if (!(a.actor.type === 'Bot' || isBotLogin(who)) || !disallowed(who)) {
+                  // A person's merge into staging, or an allowed app's: when the pull request is LaunchBrightly's, its
+                  // guard must have passed, whatever the merged commits say about who wrote them. A merge whose pull
+                  // request cannot be found is not let through, since then nobody can tell whose it was.
+                  if (branch === LB_BRANCH && a.activity_type === 'pr_merge') {
+                    if (!(await mergedPrOf(a.after))) {
+                      add(a.after, `${a.activity_type} to ${branch} by ${who} at ${a.timestamp}; no merged pull request has ${short(a.after)} as its merge commit, so this gate cannot tell whose pull request it was`);
+                    } else {
+                      const problem = await theirMergeProblem(a.after);
+                      if (problem) add(a.after, `${a.activity_type} to ${branch} by ${who} at ${a.timestamp}; ${problem}`);
+                    }
+                  }
+                  continue;
+                }
+                if (a.activity_type === 'pr_merge' && isLaunchBrightly(who, a.actor.id)) {
+                  // A merge by LaunchBrightly's app itself: through only on the terms in lbMergeProblem.
+                  const problem = await lbMergeProblem(a.after);
+                  if (!problem) continue;
+                  add(a.after, `${a.activity_type} to ${branch} by ${who} at ${a.timestamp}; ${problem}`);
+                  continue;
+                }
+                add(a.after, `${a.activity_type} to ${branch} by ${who} at ${a.timestamp}`);
               }
 
               const accepted = found.size ? await acceptedShas() : new Map();
@@ -289,13 +578,13 @@ jobs:
               }
               core.info(`Checked ${short(anchor.sha)}...${short(head)} on ${branch} (${range.status}): ${range.commits.length} commit(s) and ${pushes.length} push(es), starting from ${anchor.from}.`);
               if (!open.length) {
-                core.info('No commit reached the branch without a pull request.');
+                core.info('No commit reached the branch in a way this gate stops.');
                 return;
               }
               const lines = open.map(([sha, why]) => `- \`${sha}\`: ${why.join('; ')}`);
               for (const line of lines) core.error(line);
               await report(lines, anchor, head, range);
-              core.setFailed(`${open.length} commit(s) reached ${branch} without a pull request. Every job after this gate is stopped.`);
+              core.setFailed(`${open.length} commit(s) reached ${branch} in a way this gate does not let through (the issue says why for each). Every job after this gate is stopped.`);
             }
 
             try {
@@ -905,6 +1194,7 @@ jobs:
           echo "effective hold list synced: $(wc -l < target-repo/promotion-holds.txt) line(s)"
 
       - name: Commit and push changes
+        id: commit-push
         if: ${{ steps.publish-guard.outputs.publish == 'true' }}
         run: |
           # WHERE THE PROVENANCE LIVES, AND WHY IT IS NOT IN THE FILE (tallyfy/documentation#171).
@@ -921,8 +1211,8 @@ jobs:
           # forever, and the trailer below names that exact commit.
           #
           # Resolved BEFORE `cd target-repo`, so it is THIS repo's HEAD and not support-docs'.
-          # Asserted non-empty because this step does not set -e, so an unresolved SHA would
-          # otherwise be committed as an empty trailer.
+          # Asserted non-empty, so an unresolved SHA is never committed as an empty trailer. This step
+          # has no `shell:`, so GitHub runs it as `bash -e`, which already stops on a failed command.
           SRC_SHA=$(git rev-parse HEAD)
           [ -n "$SRC_SHA" ] || { echo "::error::could not resolve the source commit for the sync trailer"; exit 1; }
           cd target-repo
@@ -934,7 +1224,74 @@ jobs:
           if git diff --staged --quiet; then
             echo "No changes to commit"
           else
+            # Whether Cloudflare Pages will build this push, for the check below. Pages builds only
+            # when a push changes one of the project's watch paths, which were public/*, src/* and
+            # documentation_assets.csv on 2026-11-07 (tallyfy/work-queue#4779).
+            EXPECT_BUILD=false
+            if git diff --staged --name-only | grep -Eq '^(src/|public/|documentation_assets\.csv$)'; then
+              EXPECT_BUILD=true
+            fi
             git commit -m "Sync docs from tallyfy/documentation" -m "Source commit: $SRC_SHA"
             git pull origin $TARGET_BRANCH --no-rebase || true
+            # Written before the push so the push stays this step's last command, and the step
+            # still fails when the push does. The check below runs only when this step succeeded.
+            echo "pushed_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+            echo "expect_build=$EXPECT_BUILD" >> "$GITHUB_OUTPUT"
             git push origin $TARGET_BRANCH
           fi
+
+      # Did Cloudflare Pages build what this job pushed? (tallyfy/work-queue#4779)
+      # On 2026-11-05 this job pushed support-docs f08e49b2 to production and the run was green,
+      # but Pages never created a deployment for it, so tallyfy.com served the old build for about
+      # three hours. Pages writes a "Cloudflare Pages" check run on each support-docs commit it
+      # builds, with the deployment id as its external_id. GH_TOKEN already reads support-docs, so
+      # this needs no Cloudflare secret.
+      #
+      # It runs after the push, so it never stops a publish. Green: Pages built the commit. Red: no
+      # build within the wait, a build still running at the end of it (a hung build), or a build
+      # that failed; the error says what to do. Green with a warning: the check runs could not be
+      # read, so nothing was measured. A re-run cannot help, because the sync is then a no-op.
+      #
+      # Production only. A missed staging build delays only staging, and the wait holds this
+      # branch's place in the concurrency group for the length of a build, about 5 to 7 minutes.
+      # Skipped when the push changed no watch path, because a skipped build writes no check run.
+      - name: Check that Cloudflare Pages built the pushed commit
+        if: ${{ steps.commit-push.outputs.expect_build == 'true' && github.event.workflow_run.head_branch == 'main' }}
+        timeout-minutes: 20
+        env:
+          GH_TOKEN: ${{ secrets.GH_TOKEN }}
+          PUSHED_SHA: ${{ steps.commit-push.outputs.pushed_sha }}
+          WAIT_SECONDS: '900'
+        run: |
+          set -u
+          [ -n "$PUSHED_SHA" ] || { echo "::error::no pushed commit was recorded, so the Pages build cannot be checked"; exit 1; }
+          how='See "Verifying deployment" in REFERENCE/claude-md/linking-and-deployment.md for how to start or cancel a build by hand.'
+          deadline=$((SECONDS + WAIT_SECONDS))
+          while :; do
+            if ! body=$(gh api "repos/tallyfy/support-docs/commits/$PUSHED_SHA/check-runs?check_name=Cloudflare%20Pages&per_page=100" 2>"$RUNNER_TEMP/pages-check.err"); then
+              echo "::warning::Could not read the check runs on support-docs $PUSHED_SHA, so whether Cloudflare Pages built it was not measured: $(head -c 300 "$RUNNER_TEMP/pages-check.err")"
+              exit 0
+            fi
+            run=$(jq -c '[.check_runs[] | select(.app.slug == "cloudflare-workers-and-pages")] | sort_by(.started_at) | last // {}' <<< "$body")
+            status=$(jq -r '.status // "none"' <<< "$run")
+            conclusion=$(jq -r '.conclusion // "none"' <<< "$run")
+            deployment=$(jq -r '.external_id // "none"' <<< "$run")
+            if [ "$status" = completed ]; then
+              if [ "$conclusion" = success ]; then
+                echo "Cloudflare Pages built support-docs $PUSHED_SHA: deployment $deployment."
+                exit 0
+              fi
+              echo "::error::Cloudflare Pages finished support-docs $PUSHED_SHA as $conclusion (deployment $deployment), so tallyfy.com still serves the previous build. $how"
+              exit 1
+            fi
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              if [ "$status" = none ]; then
+                echo "::error::Cloudflare Pages has not built support-docs $PUSHED_SHA after $WAIT_SECONDS seconds. It missed the push, and tallyfy.com still serves the previous build. $how"
+              else
+                echo "::error::Cloudflare Pages is still building support-docs $PUSHED_SHA after $WAIT_SECONDS seconds (deployment $deployment), which looks like a hung build. $how"
+              fi
+              exit 1
+            fi
+            sleep 30
+          done
+        shell: bash

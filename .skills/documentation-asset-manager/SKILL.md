@@ -1,13 +1,14 @@
 ---
 name: documentation-asset-manager
-description: Manages Tallyfy documentation image assets on Cloudflare R2 (screenshots.tallyfy.com) - upload and inventory, then captioning as a separate second phase that must run inside a Claude Code session (uploading does NOT caption), plus the documentation_assets.csv inventory (audit/sync + build-time alt-text injection). Use when managing docs screenshots, captions, or the asset inventory.
+description: Manages docs images on Cloudflare R2 (screenshots.tallyfy.com), covering upload, captions that become alt text, and the documentation_assets.csv inventory audit and sync. Captioning is a separate step that runs only inside a Claude Code session. Use when managing docs screenshots, captions or the asset inventory.
+paths: ["**/documentation/**", "src/content/docs/**", "screenshots/**", "scripts/asset_management/**"]
 version: 3.0.0
 author: Tallyfy Dev Team
 ---
 
 # Documentation Asset Manager (repo pointer)
 
-The maintained implementation is in this repo at **`scripts/asset_management/`** (single source of truth). Run it directly:
+This skill manages Tallyfy documentation image assets: upload and inventory, then captioning as a separate second phase (uploading does not caption). The maintained implementation is in this repo at **`scripts/asset_management/`** (single source of truth). Run it directly:
 
 ```bash
 cd scripts/asset_management

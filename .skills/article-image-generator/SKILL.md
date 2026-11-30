@@ -1,6 +1,7 @@
 ---
 name: article-image-generator
-description: Creates sophisticated HBR-style editorial illustrations for any content using AI understanding and visual analysis. Use when creating conceptual illustrations, analyzing generated images, or compositing logos. Works with any brand configuration. AI-native approach - Claude reasons about content rather than using rigid templates.
+description: Creates HBR-style editorial illustrations for an article. Use when creating a conceptual illustration, analyzing a generated image, or compositing a logo onto one.
+paths: ["**/documentation/**", "src/content/docs/**", "screenshots/**", "scripts/asset_management/**"]
 dependencies: [pillow, requests]
 ---
 
@@ -11,6 +12,7 @@ dependencies: [pillow, requests]
 Creates sophisticated conceptual editorial illustrations in the premium style of Harvard Business Review covers, The Economist feature art, or McKinsey Quarterly visuals. These flagship images convey authority, trust, and intellectual sophistication.
 
 **Design Philosophy:**
+- **AI-native approach** - Claude reasons about content rather than using rigid templates, using AI understanding and visual analysis
 - **AI Understanding > Scripts** - Claude reasons about content, not template substitution
 - **Generic & Portable** - Works for any content repo with any brand (see `config/brand.yaml`)
 - **Visual AI First** - Claude's native vision analyzes and validates images
@@ -27,7 +29,7 @@ Creates sophisticated conceptual editorial illustrations in the premium style of
 ## Workflow Overview
 
 ```
-1. User provides article → Claude THINKS deeply → Creates unique prompt
+1. User provides article → Claude answers the five questions in Phase 1 → Creates unique prompt
 2. User generates image in any AI tool (Nano Banana Pro, Midjourney, etc.)
 3. User shows image to Claude → Visual AI analyzes quality, position, colors
 4. Logo compositing script runs (the ONLY script needed)
@@ -38,12 +40,12 @@ Creates sophisticated conceptual editorial illustrations in the premium style of
 
 ## Phase 1: Deep Content Understanding
 
-### Deep Systematic Thinking Framework
+### Five Questions About the Article
 
-When given an article to illustrate, engage in deep thinking about the content:
+When given an article to illustrate, answer these five questions about the content, in order:
 
 ```
-THINK DEEPLY AND SYSTEMATICALLY: What is the essence of this article?
+What is the essence of this article? Answer each question below.
 
 1. CORE PROBLEM: What frustration or pain does this article address?
    - Identify the specific human challenge
@@ -279,7 +281,7 @@ This is the ONLY script required - Claude cannot manipulate images directly.
 ### Running the Compositor
 
 ```bash
-python3 .claude/skills/article-image-generator/scripts/logo_compositor.py \
+python3 ~/.claude/skills/article-image-generator/scripts/logo_compositor.py \
   --image /path/to/generated-image.jpg \
   --output /path/to/final-image.jpg \
   --position "x,y"  # From visual analysis coordinates
@@ -287,12 +289,14 @@ python3 .claude/skills/article-image-generator/scripts/logo_compositor.py \
 
 **Optional flags:**
 - `--logo-width 110` - Logo width in pixels (default: worked out from the image width; the script does not read `brand.yaml`)
-- `--refresh-logo` - Download the logo again instead of using the cached copy
-- `--download-only` - Only download and cache the logo, do not composite
+- `--refresh-logo` - Download the logo again instead of using the cached copy. Do not use it for now: see the warning below.
+- `--download-only` - Only download and cache the logo, do not composite (the script still asks for `--image`). Do not use it for now: see the warning below.
+
+**Leave the cached logo alone (read 2026-11-21).** The tracked `assets/tallyfy-logo.png` has a transparent background and is the logo to use. The address the script downloads from now redirects to an image with no transparency, so either flag above replaces the good logo with an opaque square. If one was run in your checkout, put the file back with `git restore .skills/article-image-generator/assets/tallyfy-logo.png`. Never run either flag through the `~/.claude/skills` link: that rewrites the pinned copy.
 
 ### Script Location
 
-The logo compositor is at: `.claude/skills/article-image-generator/scripts/logo_compositor.py` (run it from the repo root)
+The logo compositor is at: `~/.claude/skills/article-image-generator/scripts/logo_compositor.py`, the link to this skill's pinned copy (run it from the repo root). In a checkout with no link, run `.skills/article-image-generator/scripts/logo_compositor.py` in your checkout instead. The two download flags rewrite the cached logo in the skill's own `assets/` folder, so they never run through the link (see the warning under "Optional flags").
 
 It handles:
 1. Downloading logo from URL (or using cached `assets/tallyfy-logo.png`)
@@ -383,7 +387,7 @@ article-image-generator/
 
 ## Portability
 
-This skill is designed to work with ANY content repository and ANY brand.
+This skill is designed to work with ANY content repository and ANY brand. It makes illustrations for any content. Works with any brand configuration.
 
 ### To Use with Different Brand
 

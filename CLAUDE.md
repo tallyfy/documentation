@@ -2,28 +2,28 @@
 
 > **NEVER use auto memory** (`~/.claude/projects/*/memory/`) — store all knowledge in this repo's CLAUDE.md file.
 
-> **Codex and other agents read this file too.** `AGENTS.md` is a link to it, and each folder in `.claude/skills/` has a matching relative link in `.agents/skills/`, which is where Codex looks for skills. When you add a skill, add its link as well: `ln -s ../../.claude/skills/<name> .agents/skills/<name>`.
+> **Codex and other agents read this file too.** `AGENTS.md` is a link to it, and each folder in `.skills/` has a matching relative link in `.agents/skills/`, which is where Codex looks for skills. When you add a skill, add its link as well: `ln -s ../../.skills/<name> .agents/skills/<name>`. Claude Code sees these skills only through links in `~/.claude/skills/`, which git does not carry, and a machine runs their pinned copy: `.skills/README.md` has the one-time link commands.
 
 > **AI task reliability cross-links (2026-05):** three doc pages carry a one-line curious-reader callout to the public marketing tool `https://tallyfy.com/tools/ai-task-reliability/` (and the post `/ai-tasks-not-jobs/`): `pro/tracking-and-tasks/tasks/index.mdx`, `pro/documenting/templates/automations/index.mdx`, `pro/integrations/computer-ai-agents/index.mdx`. They are plain root-relative links, no embed. Leave them unless the tool URL changes.
 
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## 🚨 CRITICAL: Repository Separation Rules
+## Repository Separation Rules
 
-**ABSOLUTE RULE - WHERE TO MAKE CHANGES:**
+**Where to make changes:**
 
-### ✅ Changes that go in THIS repository (/documentation):
-- **ALL article content** (.mdx files in src/content/docs/)
-- **ALL documentation text updates**
-- **ALL D2 diagrams in articles**
-- **ALL images and screenshots for articles**
-- **ALL frontmatter changes** (titles, descriptions, etc.)
-- **ALL content fixes** (typos, broken links, outdated information)
+### Changes that go in this repository (/documentation):
+- **All article content** (.mdx files in src/content/docs/)
+- **All documentation text updates**
+- **All D2 diagrams in articles**
+- **All images and screenshots for articles**
+- **All frontmatter changes** (titles, descriptions, etc.)
+- **All content fixes** (typos, broken links, outdated information)
 - **Python scripts** for content processing
 - **Documentation-specific automation**
 
-### ❌ NEVER make these changes in /documentation:
+### Never make these changes in /documentation:
 - Astro configuration changes
 - Starlight theme modifications
 - CSS framework changes
@@ -31,7 +31,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - Build system modifications
 - Deployment configuration
 
-### 📍 Changes that go in /support-docs repository ONLY:
+### Changes that go in /support-docs repository only:
 - **Astro configuration** (astro.config.mjs)
 - **Starlight framework settings**
 - **Global CSS and styling** (including D2 diagram styles)
@@ -40,18 +40,18 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **Framework dependencies** in package.json
 - **Worker configuration** (Cloudflare Workers)
 
-**WHY THIS MATTERS**: The /support-docs repository contains the Astro/Starlight framework that renders the documentation. The /documentation repository contains ONLY the content. Mixing these concerns breaks the deployment pipeline and causes build failures.
+**Why this matters**: The /support-docs repository contains the Astro/Starlight framework that renders the documentation. The /documentation repository contains ONLY the content. Mixing these concerns breaks the deployment pipeline and causes build failures.
 
-**CRITICAL - NEVER MANUALLY SYNC CONTENT**: 
-- **NEVER copy MDX files from /documentation to /support-docs manually**
-- **NEVER run sync commands between the repositories**
-- **NEVER edit content directly in /support-docs**
-- Content synchronization happens AUTOMATICALLY through CI/CD pipelines
+**Never manually sync content**:
+- **Never copy MDX files from /documentation to /support-docs manually**
+- **Never run sync commands between the repositories**
+- **Never edit content directly in /support-docs**
+- Content synchronization happens automatically through CI/CD pipelines
 - Manual syncing breaks the automated deployment process
 
-**ENFORCEMENT**: If you accidentally edit the wrong repository, immediately revert those changes before proceeding.
+**Enforcement**: If you accidentally edit the wrong repository, immediately revert those changes before proceeding.
 
-## 🚨 CRITICAL: Humanizing Rules Integration
+## Humanizing Rules Integration
 
 ### Adapted humanization rules for documentation
 
@@ -211,6 +211,7 @@ edit it there, not here.
 # Development
 npm install                    # Install dependencies
 npm run dev                   # Start development server
+# Dated 2026-10-29 (#432): this repo has no package.json and never had one, so the two npm lines above fail here. Build and preview the site from tallyfy/support-docs, whose package.json has the dev script.
 
 # Content Automation (Python scripts)
 python scripts/generate-ids.py --dir [repo root] [--dry-run]       # Give every page lacking one an id (whole tree, #296)
@@ -324,11 +325,11 @@ edit it there, not here.
   <lite-vimeo videoid="905736219"></lite-vimeo>
   ```
 
-### Code Block Language Identifiers (CRITICAL)
+### Code Block Language Identifiers
 
 **Syntax highlighting uses Shiki** (200+ languages supported via VS Code engine). Using unsupported languages causes build failures.
 
-#### ✅ APPROVED Languages (Use These)
+#### Approved Languages (Use These)
 
 **Primary (High Confidence)**:
 - `javascript`, `typescript`, `json`, `yaml`, `python`, `bash`, `shell`
@@ -344,7 +345,7 @@ edit it there, not here.
 **Plain Text (No Highlighting)**:
 - `text`, `txt`, `plain` - Use for unsupported formats or sample outputs
 
-#### ❌ NEVER USE (Not Supported - Cause Build Failures)
+#### Never Use (Not Supported - Cause Build Failures)
 
 | Invalid | Use Instead | Reason |
 |---------|-------------|--------|
@@ -380,7 +381,7 @@ edit it there, not here.
   ```markdown
   1. **Step 1:** Configure your settings.
      
-     ![Screenshot description](mdc:image-url.png)
+     ![Screenshot description](https://screenshots.tallyfy.com/image-url.png)
   ```
 
 ## INSTRUCTIONAL CONTENT
@@ -395,6 +396,7 @@ edit it there, not here.
 - State expected outcomes
 
 ### Images & Screenshots
+- **Who makes them**: LaunchBrightly manages product screenshots going forward, so don't hand-capture new ones. Which shots it makes: `REFERENCE/claude-md/asset-management.md`, "What LaunchBrightly makes" (#542). How its images arrive: the same file, "Screenshots committed to this repository (LaunchBrightly)" (#539).
 - **When to use**: Only when adding clarity
 - **Requirements**:
   - Descriptive alt text
@@ -402,7 +404,8 @@ edit it there, not here.
   - Annotations (arrows, circles) for key elements
   - High quality, legible text
   - Cropped to relevant portions
-- **Alt text format**: `![Tallyfy dashboard showing workflow](mdc:image.png)`
+- **Alt text format**: `![Tallyfy dashboard showing workflow](https://screenshots.tallyfy.com/image.png)`
+  - Dated 2026-10-29 (#432): until then this example and the Steps example above used an `mdc:` prefix (`mdc:image.png`), which no article image uses.
 
 ### Examples & Code
 - Use realistic scenarios (e.g., "ACME Corp")
@@ -493,7 +496,7 @@ edit it there, not here.
 
 ## 📊 D2 Diagram Guidelines
 
-**ALL D2 DIAGRAM CONTENT HAS BEEN MOVED**: See `/documentation/D2-DIAGRAMS.md` for complete D2 diagram guidelines, including:
+**All D2 diagram content has been moved**: See `/documentation/D2-DIAGRAMS.md` for complete D2 diagram guidelines, including:
 - When to use diagrams (only 10-15% of articles)
 - Mandatory notation rules and syntax requirements
 - Color palettes and styling guidelines
@@ -570,12 +573,12 @@ This repo is public. All its CI runs on GitHub-hosted runners and it sets no `CI
 
 ## PR Review Intelligence
 
-### Code Change Minimization (ABSOLUTE PRIORITY)
+### Code Change Minimization (highest priority)
 
-**Fundamental Principle**: Every PR must implement the MINIMAL content changes necessary to properly address the issue.
+**Fundamental Principle**: Every PR must implement the minimal content changes necessary to properly address the issue.
 
 **Review Requirements**:
-- **MINIMIZE CHANGES** - only modify what's necessary to fix the content issue
+- **Minimize changes** - only modify what's necessary to fix the content issue
 - **No Scope Creep** - implement only what's specified in the issue
 - **Preserve Existing Structure** - follow established documentation patterns
 - **Targeted Fixes** - address the specific problem without rewriting entire articles
@@ -592,7 +595,7 @@ This repo is public. All its CI runs on GitHub-hosted runners and it sets no `CI
 ### Common Anti-Patterns to Reject
 
 1. **Scope Creep**: Editing unrelated sections while fixing a specific issue
-2. **Related Articles Edits**: These are auto-generated - NEVER manually modify
+2. **Related Articles Edits**: These are auto-generated - NEVER manually modify. The one exception is a `main` pull request that copies `staging`'s generated cards for a page whose description a subset promotion changed (owner decision 2026-11-07, #500; steps in `REFERENCE/claude-md/linking-and-deployment.md`, section "Deploying staging to production"). Check each copied line equals a `staging` line byte for byte, and every page it links to exists on the branch (`main` once the ship is in) with the same title and description as on `staging`.
 3. **AI-Typical Phrases**: "delve", "leverage", "comprehensive", etc.
 4. **Fabricated Statistics**: All numbers must be from verifiable sources
 5. **Broken Links**: Always validate internal link targets exist
@@ -608,7 +611,7 @@ This repo is public. All its CI runs on GitHub-hosted runners and it sets no `CI
 - [ ] Sentence case used in all headings
 - [ ] No AI-typical phrases present
 - [ ] No fabricated statistics or percentages
-- [ ] Related articles section NOT modified
+- [ ] Related articles section NOT modified (except the `main`-only card copy above)
 - [ ] Screenshots have proper alt text
 
 ### Content Quality Gates
@@ -618,4 +621,4 @@ This repo is public. All its CI runs on GitHub-hosted runners and it sets no `CI
 2. Run `python scripts/markdown-lint.py --dir src/content/docs`
 3. Verify frontmatter fields are valid
 4. Check that any new component imports are present
-5. Confirm no manual edits to Related articles sections
+5. Confirm no manual edits to Related articles sections, other than the `main`-only card copy named under anti-patterns
