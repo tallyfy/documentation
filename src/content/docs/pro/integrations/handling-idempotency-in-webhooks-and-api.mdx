@@ -44,11 +44,12 @@ Your own systems can cause duplicates too - a helpdesk retries a failed request 
 
 ### Deduplicate on event_id
 
-Every Tallyfy webhook carries an `event_id`, at the top of the payload and in the `X-Tallyfy-Event-Id` header. Tallyfy builds it from the change itself: the organization, the event, the task or process it's about, and when the change happened. So:
+Every Tallyfy webhook about a task or a process carries an `event_id`, at the top of the payload and in the `X-Tallyfy-Event-Id` header. Tallyfy builds it from the change itself: the organization, the event, the task or process it's about, and when the change happened. So:
 
 - A retry of the same change carries the same `event_id`.
 - If Tallyfy sends the same change twice by accident, both carry the same `event_id`.
-- Two different changes never share an `event_id`, even on the same task.
+- If two of your webhooks send the same change to one address, both carry the same `event_id`.
+- Two different changes don't share an `event_id`, even on the same task.
 
 Store each `event_id` you process, and skip any you've seen before. A task completion webhook looks like this:
 
@@ -76,7 +77,7 @@ Store each `event_id` you process, and skip any you've seen before. A task compl
 
 `occurred_at` is when the change happened, not when the webhook was sent, so a retry carries the same time too. Use it to put events in order.
 
-The `X-Tallyfy-Idempotency-Key` header is a hash of the whole body. It matches across retries only when nothing in the process changed between attempts, so `event_id` is the safer key.
+The `X-Tallyfy-Idempotency-Key` header is a hash of the whole body, and Tallyfy builds the body again for each attempt. So the key matches across retries only when nothing in the process changed between attempts, and `event_id` is the safer key.
 
 ### Build an event deduplication table
 

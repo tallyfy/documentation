@@ -35,7 +35,7 @@ Every path below starts with `https://go.tallyfy.com/api/organizations/{org_id}/
 | `GET webhook-signing-secret` | Administrators | Gets the secret that signs every webhook |
 | `POST webhook-signing-secret/rotate` | Administrators | Replaces that secret with a new one |
 
-A member who isn't an administrator gets `403` from the administrator calls. A wrong or expired token gets `401`.
+A member who isn't an administrator gets `403` from the administrator calls, and so does a token from an AI app connected to Tallyfy through MCP. A wrong or expired token gets `401`. A field Tallyfy doesn't accept gets `422`.
 
 ### Required headers
 
@@ -60,16 +60,40 @@ curl "https://go.tallyfy.com/api/organizations/{org_id}/webhooks/events" \
   -H "X-Tallyfy-Client: APIClient"
 ```
 
+```json
+{
+  "data": [
+    {
+      "name": "task.deadline_changed",
+      "label": "A task deadline changed",
+      "group": "task",
+      "sources": ["step", "template", "watch", "organization"]
+    }
+  ],
+  "meta": {
+    "defaults": {
+      "step": ["task.completed"],
+      "template": ["process.launched", "process.completed", "task.completed"]
+    }
+  }
+}
+```
+
+The real answer lists every event, and `defaults` also covers `watch` and `organization`. It shows what each kind sends when nobody has chosen. A step webhook may choose any task event. Template webhooks, watches and organization-wide webhooks may choose process events too. Two events have no `sources`, because nobody chooses them: `webhook.test`, which the test calls send, and `automation.webhook`, which an automation's own rule sends.
+
 [Webhook payload structure](/products/pro/integrations/webhooks/webhook-payload-structure/#the-event-field) describes each event and shows an example body for it.
 
 ## How do I see every webhook in the organization?
 
-Call `GET webhooks`. It lists every webhook the organization has, wherever it was set up:
+Call `GET webhooks`. It lists every webhook the organization has, wherever it was set up, leaving out archived templates. The `source` of each one says what kind it is:
 
-- Organization-wide webhooks.
-- Template webhooks and step webhooks.
-- Webhooks fired by an [automation](/products/pro/documenting/templates/automations/actions/#webhook-actions).
-- Watches on a task, a process or a member that send to a web address instead of email.
+| `source` | What it is | What its ID is |
+|---|---|---|
+| `organization` | An organization-wide webhook | A watch ID, which is a number |
+| `template` | A template webhook | The template ID |
+| `step` | A step webhook | The step ID |
+| `automation` | The [webhook action](/products/pro/documenting/templates/automations/actions/#webhook-actions) of an automation | The action's ID |
+| `task_watch`, `process_watch`, `user_watch`, `template_watch` | A watch on a task, a process, a member or a template that sends to a web address instead of email | A watch ID |
 
 ```bash
 curl "https://go.tallyfy.com/api/organizations/{org_id}/webhooks?failing=true" \
@@ -78,17 +102,54 @@ curl "https://go.tallyfy.com/api/organizations/{org_id}/webhooks?failing=true" \
   -H "X-Tallyfy-Client: APIClient"
 ```
 
-Each row carries:
+```json
+{
+  "data": [
+    {
+      "id": "step:step456def789",
+      "source": "step",
+      "source_id": "step456def789",
+      "url": "https://hooks.example.com/tallyfy",
+      "host": "hooks.example.com",
+      "label": null,
+      "events": ["task.created", "task.form_fields_updated"],
+      "sends": ["task.created", "task.form_fields_updated"],
+      "field_ids": ["capture_timeline_123"],
+      "template": { "id": "template789xyz123abc", "title": "Contract Review" },
+      "step": { "id": "step456def789", "title": "Review Contract" },
+      "watching": null,
+      "owner_id": "123",
+      "updated_at": "2025-10-01T08:00:00Z",
+      "last_delivery": {
+        "at": "2025-10-02T14:35:31Z",
+        "outcome": "failed",
+        "http_status": 500,
+        "error": "HTTP 500 (gave up after 3 attempts)"
+      },
+      "consecutive_failures": 1
+    }
+  ],
+  "meta": {
+    "pagination": {
+      "total": 1,
+      "count": 1,
+      "per_page": 50,
+      "current_page": 1,
+      "total_pages": 1
+    }
+  }
+}
+```
 
-- `id`, made of the kind of webhook and its own ID, joined by a colon.
-- The URL and its host.
-- The events it sends and, for a step webhook, the form fields it watches.
-- The template and step it belongs to, by name and ID, where it has one.
-- Its owner and when it was last changed (`updated_at`).
-- `last_delivery`, with the time, the outcome, the HTTP status and any error.
-- `consecutive_failures`, the number of deliveries in a row that have failed.
+- **`id`** is the kind and the ID, joined by a colon. Use it as it is in the calls below. The colon needs no encoding.
+- **`events`** is what somebody chose, or `null` if nobody has. **`sends`** is what it sends either way.
+- **`field_ids`** are the form fields a step webhook is limited to, or `null` for all of them.
+- **`watching`** is the kind and ID of what a watch watches.
+- **`owner_id`** is the member a watch belongs to, or the template's owner.
+- **`last_delivery`** is `null` when nothing has been sent in the last 90 days.
+- **`consecutive_failures`** counts the deliveries that failed or were refused since the last one that worked. An attempt that Tallyfy is still retrying doesn't count.
 
-Narrow the list with `source` (one kind of webhook), `template_id`, `failing` (only webhooks whose last delivery failed) and `q` (a search). The list is paged.
+Narrow the list with `source`, `template_id`, `failing` and `q`. `failing=true` keeps the webhooks with at least one failure since their last success, and `failing=false` keeps the rest. `q` searches the URL, the label, and the template and step names. The list comes in pages of 50. Use `page`, and `per_page` for up to 100 at a time.
 
 ## How do I add an organization-wide webhook?
 
@@ -107,19 +168,21 @@ curl -X POST "https://go.tallyfy.com/api/organizations/{org_id}/webhooks" \
   }'
 ```
 
-The response is `201 Created`, and its `Location` header points at the new webhook.
+The response is `201 Created`. Its body is the webhook's row, as the list shows it, and its `Location` header points at the new webhook.
 
 A few rules apply:
 
+- **Only `url` is required.** Leave out `events`, or send `null`, and the webhook sends the seven events organization-wide webhooks have always sent. `label` can be up to 255 characters.
 - **It belongs to you.** An organization-wide webhook is owned by the administrator who created it, and the list shows that owner.
-- **The address must be public.** Tallyfy checks the URL when you save it and refuses an address on a private network, such as `localhost` or `10.0.0.5`.
-- **`["*"]` means every event.** Use it when you'd rather filter on your side.
+- **The address must be public.** Tallyfy checks the URL when you save it. An address on a private network, such as `localhost` or `10.0.0.5`, gets `422`.
+- **One webhook per address.** A URL that another organization-wide webhook already uses gets `422` too.
+- **`["*"]` means every event** that kind of webhook may choose, including any added later. Use it when you'd rather filter on your side.
 
-Organization-wide webhooks are watches on the whole organization. You can still add one the older way, through `add-watcher` with `object_type` set to `Organization`, `notification_type` set to `webhook` and `frequency` set to `electric`. That call now accepts `events` and `label` too. A watch with no `events` gets the seven events it always got, so nothing changes for a webhook you set up before.
+Organization-wide webhooks are watches on the whole organization. You can still add one the older way, through `add-watcher` with `object_type` set to `organization`, `object_id` set to your organization ID, `notification_type` set to `webhook` and `frequency` set to `electric`. That call and `update-watcher` now accept `events` and `label` too. A watch with no `events` gets the seven events it always got, so nothing changes for a webhook you set up before.
 
 ## How do I change or remove an organization-wide webhook?
 
-Use its `id` from the list. `PUT` takes the same fields as `POST`.
+Use its `id` from the list, such as `organization:4821`. The number on its own works too. Send only the fields you want to change. A field you leave out stays as it is, and `"events": null` goes back to the seven events.
 
 ```bash
 curl -X PUT "https://go.tallyfy.com/api/organizations/{org_id}/webhooks/{webhook_id}" \
@@ -139,11 +202,11 @@ curl -X DELETE "https://go.tallyfy.com/api/organizations/{org_id}/webhooks/{webh
   -H "X-Tallyfy-Client: APIClient"
 ```
 
-These two calls only change organization-wide webhooks. Change a step or template webhook's address in the template editor, and its events with the calls in the next section.
+`PUT` answers with the changed row and `DELETE` answers `204`. These two calls only change organization-wide webhooks, so any other ID gets `404`. Change a step or template webhook's address in the template editor, and its events with the calls in the next section.
 
 ## How do I choose events for a step or template webhook?
 
-Anyone who can edit the template can choose them. A step webhook can also be limited to certain form fields, which only matters for `task.form_fields_updated`.
+Anyone who can edit the template can choose them. A step webhook can also be limited to certain form fields, which only matters for `task.form_fields_updated`. Use the timeline IDs that key `captures` in a [task payload](/products/pro/integrations/webhooks/webhook-payload-structure/#form-field-structures). An ID that isn't a form field of that step gets `422`.
 
 ```bash
 curl -X PUT "https://go.tallyfy.com/api/organizations/{org_id}/checklists/{checklist_id}/steps/{step_id}/webhook-events" \
@@ -168,22 +231,36 @@ curl -X PUT "https://go.tallyfy.com/api/organizations/{org_id}/checklists/{check
   }'
 ```
 
-If you never choose, nothing changes. An empty setting (`null`) keeps the behavior Tallyfy has always had:
+Both calls answer with what's now stored. `events` has to be in the body, even when it's `null`. `field_ids` doesn't. Leave it out and the stored form fields stay.
+
+If you never choose, nothing changes. An empty setting (`null`) keeps the behavior Tallyfy has always had, and sending `null` goes back to it:
 
 | Setting | `null` means |
 |---|---|
 | Step webhook `events` | `task.completed` only |
 | Step webhook `field_ids` | Every form field on the step |
 | Template webhook `events` | `process.launched`, `process.completed` and `task.completed` |
-| Organization-wide webhook `events` | The seven events organization-wide webhooks have always had |
-| Task, process or member watch `events` | The events that kind of watch has always had |
+| Organization-wide webhook `events` | `process.launched`, `process.completed`, `task.completed`, `task.assigned`, `task.comment_added`, `task.issue_raised` and `task.issue_resolved` |
+| Task, process or member watch `events` | The same seven, as far as [that watch can hear them](#which-events-can-a-watch-hear) |
 
 A few more things to know:
 
 - **Choices are copied at launch.** A task takes its step's events and form fields when the process launches, the same way it takes the webhook address. Processes that are already running keep what they had.
-- **A step's own address wins.** Task events reach a template webhook only for tasks whose step has no webhook address of its own.
-- **Copies keep the choices.** A new template version, a duplicated template and an imported template all carry the same events and form fields.
-- **Saving in the template editor doesn't touch them.** The editor's own save leaves the events and form fields as they are. Step, template and task responses show them, but only these two calls change them.
+- **A step's own address wins.** Task events reach a template webhook only for tasks whose step has no webhook address of its own. That holds even when the step's webhook didn't choose the event.
+- **Copies keep the choices.** A new template version, a duplicated template and an imported template all carry the same events. Their form field choices point at the copy's own fields.
+- **Saving in the template editor doesn't touch them.** The editor's own save leaves the events and form fields as they are. Step, template and task responses show them as `webhook_events` and `webhook_field_ids`, but only these two calls change them.
+- **A template with a draft takes them on the draft.** The same call on the published copy gets `403`.
+
+### Which events can a watch hear?
+
+A watch takes the same `events` as an organization-wide webhook, but it only hears about what it watches:
+
+| Watch on | What it can hear |
+|---|---|
+| A task | That task's events, except comments and issues |
+| A process | `process.completed` and `process.archived`. It also hears its tasks' events, except `task.assigned`, comments and issues, when the watch's owner is an administrator or is assigned to the task |
+| A member | `process.launched` for a process they own, `task.completed` for a task they complete, and `task.created`, `task.assigned` and `task.assignees_changed` for a task they're given. `task.assignees_changed` also covers being taken off |
+| A template | Changes to the template's steps, form fields and assignees, in [a body of its own](/products/pro/integrations/webhooks/webhook-payload-structure/#which-webhooks-dont-carry-these-keys). It doesn't use this list of events |
 
 ## How do I check whether a webhook was delivered?
 
@@ -196,9 +273,49 @@ curl "https://go.tallyfy.com/api/organizations/{org_id}/webhooks/deliveries?task
   -H "X-Tallyfy-Client: APIClient"
 ```
 
-Filter by `source` and `source_id` (one webhook), `task_id`, `run_id` (one process), `event`, `outcome`, and a time range with `from` and `to`. The list comes back a page at a time, and each page gives you a cursor for the next.
+```json
+{
+  "data": [
+    {
+      "id": 90217,
+      "webhook_id": "step:step456def789",
+      "source": "step",
+      "source_id": "step456def789",
+      "event": "task.completed",
+      "event_id": "5b1f0c8e-2d4a-5c6b-9e7f-0a1b2c3d4e5f",
+      "url_host": "hooks.example.com",
+      "http_status": 500,
+      "outcome": "retrying",
+      "error": "HTTP 500 (retry 1 in 30s)",
+      "attempt": 1,
+      "duration_ms": 412,
+      "task_id": "task003ghi789xyz",
+      "run_id": "abc123def456ghi789jkl012mno345pq",
+      "checklist_id": "template789xyz123abc",
+      "step_id": "step456def789",
+      "created_at": "2025-10-02T14:30:01Z"
+    }
+  ],
+  "meta": {
+    "pageSize": 50,
+    "hasMore": true,
+    "nextCursor": "WyIyMDI1LTEwLTAyIDE0OjMwOjAxIiw5MDIxN10"
+  }
+}
+```
 
-Each row has the event and its `event_id`, the host it went to, the HTTP status, the outcome, any error, the attempt number, how long it took in milliseconds (`duration_ms`), the task, process, template and step it was about, and when it happened.
+`run_id` is the process and `checklist_id` is the template. Only the host of the address is kept. `http_status` is `0` when no answer came back. Each row ends in one of four outcomes:
+
+| `outcome` | What happened |
+|---|---|
+| `delivered` | The receiver answered with a 2xx status |
+| `retrying` | This attempt failed, and Tallyfy tries again |
+| `failed` | The last attempt failed, so Tallyfy gave up |
+| `refused` | Tallyfy didn't send it, and `error` says why, such as an address that isn't public |
+
+Filter by `source` and `source_id` (one webhook, using the two halves of its `id`), `task_id`, `run_id`, `event`, `outcome`, and a time range with `from` and `to`, both in ISO 8601. Besides the kinds in the list, a delivery's `source` can be `task`, for a webhook on a task that has no step, or `test`.
+
+The newest rows come first, 50 to a page. Ask for up to 100 with `per_page`. While `hasMore` is `true`, send `nextCursor` back as `cursor` to get the next page.
 
 The [System log](/products/pro/settings/org-settings/system-log/) records the same deliveries for 18 months, but it has no filter for one task or one webhook.
 
@@ -222,7 +339,22 @@ curl -X POST "https://go.tallyfy.com/api/organizations/{org_id}/webhooks/{webhoo
   -H "X-Tallyfy-Client: APIClient"
 ```
 
-Tallyfy sends a signed `webhook.test` event straight away and tells you the outcome in the response. The attempt also shows up in the delivery history. You can send 10 tests a minute.
+The first takes any public address, and an address that isn't public gets `422`. The second takes any `id` from the list, so you can test a step or template webhook as well. Tallyfy sends a signed `webhook.test` event straight away and tells you what happened:
+
+```json
+{
+  "data": {
+    "outcome": "failed",
+    "http_status": 500,
+    "error": "HTTP 500",
+    "event_id": "5e3c1a9f-8b0d-5c2e-b4f6-8e0a2c4e6f8b",
+    "url_host": "hooks.example.com",
+    "duration_ms": 212
+  }
+}
+```
+
+The call itself answers `200` whether the test was `delivered`, `failed` or `refused`, so read `outcome`. A test is one attempt and is never retried. It shows up in the delivery history too. You can send 10 tests a minute, and the next one gets `429`.
 
 ## How do I check that a webhook came from Tallyfy?
 
