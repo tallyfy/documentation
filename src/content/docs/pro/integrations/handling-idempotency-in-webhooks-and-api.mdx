@@ -89,9 +89,10 @@ CREATE TABLE processed_events (
 
 Each time a webhook arrives:
 1. Read `event_id` from the payload, or from the `X-Tallyfy-Event-Id` header
-2. Check if that ID exists in your table
-3. If new, process it and store the ID
-4. If it exists, log and skip
+2. Insert the ID into your table before doing any work. If the primary key refuses it, you have seen this event, so log it and skip
+3. Otherwise do the work. If the work fails, delete the row, so Tallyfy's retry can try again
+
+Claiming the ID first matters. Two copies of one event can arrive at the same moment, for example when two webhooks point at the same address. A check that runs before the work would let both through.
 
 ### Handle duplicates gracefully
 
@@ -129,21 +130,24 @@ async function processWebhook(payload) {
   // The same change always carries the same event_id, retries included
   const eventKey = payload.event_id;
 
-  const existing = await db.query(
-    'SELECT * FROM processed_events WHERE event_id = ?', [eventKey]
+  // Claim the ID before the work, so two copies arriving together can't both run
+  const claim = await db.query(
+    'INSERT INTO processed_events (event_id, processed_at) VALUES ($1, NOW()) ON CONFLICT (event_id) DO NOTHING',
+    [eventKey]
   );
 
-  if (existing.length > 0) {
+  if (claim.rowCount === 0) {
     console.log('Duplicate event, skipping:', eventKey);
     return { status: 'duplicate' };
   }
 
-  await handleEvent(payload);
-
-  await db.query(
-    'INSERT INTO processed_events (event_id, processed_at) VALUES (?, NOW())',
-    [eventKey]
-  );
+  try {
+    await handleEvent(payload);
+  } catch (error) {
+    // Give the ID back, so Tallyfy's retry can process it
+    await db.query('DELETE FROM processed_events WHERE event_id = $1', [eventKey]);
+    throw error;
+  }
 
   return { status: 'processed' };
 }
