@@ -1,9 +1,9 @@
 ---
 about_tallyfy: true
 description: Tallyfy webhooks POST JSON data to external URLs when workflow events
-  like step completions or process launches happen. Configure them at template or
-  step level. Each request carries an X-Tallyfy-orgID header that identifies the sending
-  organization.
+  like task completions or process launches happen. Set them on a step, a template
+  or the whole organization, and choose their events through the API. Each request
+  carries an X-Tallyfy-orgID header that identifies the sending organization.
 id: f590764433995ecdf06adf92bd5492cf
 lastUpdated: 2026-11-08
 sidebar:
@@ -15,37 +15,40 @@ import { Steps } from '@astrojs/starlight/components';
 
 ## How webhooks work in Tallyfy
 
-Tallyfy webhooks send automated JSON messages to external systems when specific workflow events happen. They POST data to URLs you define, giving you real-time integration with other apps. This guide covers how to set them up and avoid common pitfalls.
+Tallyfy webhooks send automated JSON messages to external systems when specific workflow events happen. They POST data to URLs you define.
 
 ### Webhook types
 
-Tallyfy has two webhook levels:
+Tallyfy has three kinds of webhook: on a step, on a template, and across the whole organization. Each one sends a fixed set of events unless you [choose others](#choosing-which-events-a-webhook-sends).
 
 #### Template-level webhooks
 
-Template-level webhooks fire when **any step** in a process is completed, when a process is launched, or when a process is completed. They send the full process data - all form fields and step statuses. Think of these as the "firehose" option.
+By default, template-level webhooks fire when **any step** in a process is completed, when a process is launched, or when a process is completed. They send the full process data - all form fields and step statuses.
 
 They leave out top secret tasks, other than the task that fired the webhook. A top secret task is one that only administrators and its assignees can see. [Top secret tasks](/products/pro/integrations/webhooks/webhook-payload-structure/#top-secret-tasks) lists what's left out.
 
 **When a step has its own webhook URL set, that takes priority** over the template-level webhook for that specific step.
 
-**Use cases:**
-- Track overall process progress in external systems
-- Update dashboards when any step changes
-- Capture new process launches or completions
+Use one to track a process's progress in another system, to update a dashboard whenever a step changes, or to record each launch and completion.
 
 #### Step-level webhooks
 
-Step-level webhooks fire only when a **specific step** is completed. More surgical - they only trigger when that particular step is done.
+By default, step-level webhooks fire only when a **specific step** is completed. You can have them fire at other moments for that step's tasks too, such as when the task is created or its deadline moves.
+
+They suit a key milestone in a process: send a notification, start a follow-up action in another system, or export the form fields collected at that step.
+
+#### Organization-wide webhooks
+
+An organization-wide webhook gets events from every process and task in your organization, whatever template they came from. An administrator adds one through the [webhooks API](/products/pro/integrations/webhooks/webhooks-api/), and it belongs to the administrator who created it. Middleware connectors use one for their instant triggers.
 
 **Use cases:**
-- Send notifications at key process milestones
-- Trigger follow-up actions in other systems
-- Export form field data collected at a particular step
+- Message people in WhatsApp, Slack or Teams when a task becomes theirs
+- Keep another system's copy of every task up to date
+- Watch for comments and reported issues across all processes
 
 ### How webhook events flow
 
-This diagram shows how Tallyfy sends webhook data to external systems when events occur in your workflows.
+This diagram shows how Tallyfy sends webhook data to external systems when a step is completed, the event every step webhook sends by default.
 
 ```d2
 # Webhook Event Flow
@@ -133,8 +136,8 @@ Retry -> Fail: "All 3 fail" {
 ```
 
 **What to notice:**
-- **Two trigger types** - Template-level webhooks fire on any step completion, process launch, or process completion. Step-level webhooks only fire for that specific step.
-- **Priority** - If a step has its own webhook URL, it's used instead of the template-level webhook for that step's completion event.
+- **Default triggers** - Template-level webhooks fire on any step completion, process launch, or process completion. Step-level webhooks only fire for that specific step. Both can be set to fire on other events too.
+- **Priority** - If a step has its own webhook URL, it's used instead of the template-level webhook for that step's task events.
 - **Organization ID header** - Every webhook request carries an `X-Tallyfy-orgID` header. It identifies the organization that sent it, but it doesn't secure anything.
 
 ### Setting up template-level webhooks
@@ -163,9 +166,26 @@ Retry -> Fail: "All 3 fail" {
 
 You can also send a webhook from an [automation](/products/pro/documenting/templates/automations/actions/), so it fires only when the conditions you set are met.
 
+### Choosing which events a webhook sends
+
+Each webhook sends its default events until someone chooses others. You choose them through the [webhooks API](/products/pro/integrations/webhooks/webhooks-api/) for now. The template editor has no setting for it yet.
+
+- **Step webhook:** choose any of the task events, such as `task.created`, `task.deadline_changed` or `task.form_fields_updated`. You can also limit `task.form_fields_updated` to some of the step's form fields. Anyone who can edit the template can do this.
+- **Template webhook:** choose process events, task events, or both. Task events reach it only from steps that don't have their own webhook URL. Anyone who can edit the template can do this too.
+- **Organization-wide webhook:** an administrator chooses its events when adding it, and can change them later.
+
+If nobody has chosen, the setting is empty (`null`), and the webhook keeps its default:
+
+- A step webhook sends `task.completed`.
+- A step webhook that sends `task.form_fields_updated`, with no form fields chosen, covers every form field on the step.
+- A template webhook sends `process.launched`, `process.completed` and `task.completed`.
+- An organization-wide webhook sends the seven events it has always sent.
+
+A step's choices are copied to its tasks when a process launches, the same way its webhook URL is. So a change to a step reaches processes launched after it, and running processes keep what they had. [Webhook payload structure](/products/pro/integrations/webhooks/webhook-payload-structure/#the-event-field) lists every event, with an example body for each.
+
 ### Example: Slack notifications via middleware
 
-Here's how to send Slack notifications when an employee completes an onboarding step in Tallyfy.
+In this example, a middleware workflow receives the webhook from an onboarding template and posts a message to a Slack channel when an employee completes a step.
 
 #### What you'll need
 
@@ -174,9 +194,9 @@ Here's how to send Slack notifications when an employee completes an onboarding 
 - Slack workspace with admin access
 
 :::note[Choosing the right middleware]
-Compare different [middleware platforms](/products/pro/integrations/middleware/) based on your needs. Popular options include **n8n**, **Make**, **Microsoft Power Automate**, and Zapier - each with different pricing and capabilities.
+Any of **n8n**, **Make**, **Microsoft Power Automate** or Zapier can receive the webhook and post to Slack. The [middleware platforms](/products/pro/integrations/middleware/) page compares them.
 
-For maximum control, especially if you have dev resources, consider using Tallyfy's [Open API](/products/pro/integrations/open-api/) to build custom integrations with AI-generated code for serverless functions.
+If you have a developer, a serverless function that receives the webhook and calls Tallyfy's [Open API](/products/pro/integrations/open-api/) can do anything a middleware platform can.
 :::
 
 #### Step 1: Set up the middleware webhook receiver
@@ -237,12 +257,14 @@ For maximum control, especially if you have dev resources, consider using Tallyf
 
 ### Security
 
-Tallyfy includes the `X-Tallyfy-orgID` header in all webhook requests. It identifies the sender: compare it with your organization ID to see which Tallyfy organization a request came from. It doesn't prove the request came from Tallyfy, because the organization ID appears in Tallyfy links such as guest links, and anyone who knows it can send the same header. The [payload structure page](/products/pro/integrations/webhooks/webhook-payload-structure/) lists every header Tallyfy sends.
+Tallyfy includes the `X-Tallyfy-orgID` header in all webhook requests. It identifies the sender: compare it with your organization ID to see which Tallyfy organization a request came from. It doesn't prove the request came from Tallyfy, because the organization ID appears in Tallyfy links such as guest links, and anyone who knows it can send the same header. The [payload structure page](/products/pro/integrations/webhooks/webhook-payload-structure/#request-headers) lists every header Tallyfy sends.
+
+To prove a request came from Tallyfy, check its `X-Tallyfy-Signature` header with your organization's signing secret. [Check that a webhook came from Tallyfy](/products/pro/integrations/webhooks/webhooks-api/#how-do-i-check-that-a-webhook-came-from-tallyfy) shows how an administrator gets the secret and how your receiver checks it.
 
 ![X-Tallyfy-OrgID header](https://screenshots.tallyfy.com/tallyfy/pro/webhooks-x-tallyfy-orgid-header.png)
 
 :::warning[Handle duplicate webhook events]
-Webhooks can fire multiple times for the same event. For example, if a task is completed, then reopened and completed again, you'll get multiple notifications. Always implement [idempotency handling](/products/pro/integrations/handling-idempotency-in-webhooks-and-api/) to prevent duplicate actions. It's much easier to handle this from the start than debug it later.
+Webhooks can fire multiple times for the same event. For example, if a task is completed, then reopened and completed again, you'll get multiple notifications. Each change carries its own `event_id`, and a retry of the same change carries the same one, so store it and skip any you've seen. Always implement [idempotency handling](/products/pro/integrations/handling-idempotency-in-webhooks-and-api/) to prevent duplicate actions.
 :::
 
 ### Troubleshooting
@@ -254,27 +276,31 @@ Webhooks can fire multiple times for the same event. For example, if a task is c
 3. **Confirm webhook is enabled** - Both the toggle AND the URL field must be set
 4. **Check for HTTPS** - Many receivers require HTTPS, not HTTP
 5. **Look for auth requirements** - Your receiver might be rejecting unauthenticated requests
-6. **Verify step completion** - Webhooks only fire when steps are actually completed (not just opened)
+6. **Verify step completion** - Unless you've chosen other events, step webhooks only fire when steps are actually completed (not just opened)
 7. **Return a 2xx status code within 10 seconds** - Anything else, or no answer in time, counts as a failed attempt
 8. **Check your server logs** - Look there for the incoming webhook event
+9. **Read the delivery history** - An administrator can list the last 90 days of attempts for a task or a webhook, with the HTTP status and error of each, through the [webhooks API](/products/pro/integrations/webhooks/webhooks-api/#how-do-i-check-whether-a-webhook-was-delivered)
 
 :::tip[Testing webhooks]
-**Always test with webhook.site first.** Get a unique URL there, use it in Tallyfy, then complete a task. You'll see exactly what data Tallyfy sends. Once you've confirmed data is flowing, switch to your real webhook URL.
+**Always test with webhook.site first.** Get a unique URL there, use it in Tallyfy, then complete a task. You'll see the data Tallyfy sends. Once you've confirmed data is flowing, switch to your real webhook URL. An administrator can also [send a test event](/products/pro/integrations/webhooks/webhooks-api/#how-do-i-send-a-test) to any public URL through the API, without completing a task.
 :::
 
 :::note[Webhook delivery behavior]
-Tallyfy makes up to 3 attempts at each webhook delivery. An attempt fails when your server can't be reached, takes longer than 10 seconds to answer, or answers with anything other than a 2xx status. After a failed first attempt, Tallyfy waits 30 seconds and tries again. After a failed second attempt, it waits 300 seconds (5 minutes) and tries one last time before giving up. Deliveries, retries, and failures are recorded for the [System Log](/products/pro/settings/org-settings/system-log/), whose screens ship with the new Tallyfy client and aren't generally available yet.
+Tallyfy makes up to 3 attempts at each webhook delivery. An attempt fails when your server can't be reached, takes longer than 10 seconds to answer, or answers with anything other than a 2xx status. After a failed first attempt, Tallyfy waits 30 seconds and tries again. After a failed second attempt, it waits 300 seconds (5 minutes) and tries one last time before giving up. Deliveries, retries, and failures are recorded for the [System Log](/products/pro/settings/org-settings/system-log/), whose screens ship with the new Tallyfy client and aren't generally available yet. The [delivery history](/products/pro/integrations/webhooks/webhooks-api/#how-do-i-check-whether-a-webhook-was-delivered) in the webhooks API holds the same attempts for 90 days.
 :::
 
 ### Best practices
 
 - Use HTTPS URLs for webhook destinations - HTTP is asking for trouble
 - Read the `X-Tallyfy-orgID` header to see which organization sent a request, but don't treat it as proof that Tallyfy sent it
-- Test webhooks before relying on them in production
+- Check the `X-Tallyfy-Signature` header to prove a request came from Tallyfy
+- Choose only the events you need, so your receiver doesn't sort through the rest
+- Deduplicate on `event_id`
+- Send a test event through the webhooks API before you rely on a new address
 - Monitor webhook delivery using your middleware platform's logs
-- Build retry logic into your receiving system for reliability
+- Answer straight away and do slow work afterwards, because an answer that takes more than 10 seconds counts as a failed attempt
 - Use webhook.site or RequestBin for initial testing before connecting production systems
-- Validate the payload structure on your end - don't assume it won't change
+- Validate the payload structure on your end - don't assume it won't change, and accept keys you don't recognize
 
 ### Starting a Tallyfy process from another system
 
