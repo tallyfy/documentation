@@ -107,17 +107,13 @@ Three ways to cope when an external system sends your integration the same reque
 
 ### Task completion webhooks
 
-Tasks can be reopened and recompleted. Each completion is a new change with its own `event_id`, so deduplicating on `event_id` lets both through. Decide your strategy up front:
-
-- **First completion only** - Ignore subsequent completions for the same task ID
-- **Track all completions** - Store each completion separately with its timestamp
-- **Latest wins** - Update your records each time, keeping only the most recent completion
+Tasks can be reopened and recompleted. Each completion is a new change with its own `event_id`, so deduplicating on `event_id` lets both through. Pick one rule before you build. You can act on the first completion and ignore later ones for the same task ID, keep every completion as its own record with its `occurred_at`, or overwrite your record each time so it holds the latest.
 
 ### Managing template-level webhook volume
 
 1. **Choose fewer events** - Have the webhook send only the events you act on, through the [webhooks API](/products/pro/integrations/webhooks/webhooks-api/#how-do-i-choose-events-for-a-step-or-template-webhook)
 2. **Batch processing** - Collect events and process in chunks every few minutes instead of one at a time
-3. **Use queues** - Push webhook events into a message queue so your system doesn't get overwhelmed
+3. **Answer first, work later** - Put each event on a queue and answer with a 2xx at once. An answer slower than 10 seconds counts as a failed attempt, and Tallyfy sends the event again
 4. **Filter by task** - Check the payload's `this_task.alias` or `this_task.position` and only process the tasks you care about
 
 ### Preventing duplicate API calls to Tallyfy
@@ -181,7 +177,7 @@ async function updateTaskField(taskId, fieldName, fieldValue, requestId) {
 ## Testing your idempotency implementation
 
 1. **Simulate duplicate webhooks** - Fire the same payload at your endpoint 3-4 times in a row and confirm only one record is created
-2. **Test network retries** - Use Postman or curl to simulate timeouts and verify retries don't create duplicates
+2. **Test a retry** - Make your endpoint wait more than 10 seconds before it answers. Tallyfy sends the same event again 30 seconds later, and the second copy should be skipped by its `event_id`
 
 ## Troubleshooting common issues
 
@@ -189,7 +185,7 @@ async function updateTaskField(taskId, fieldName, fieldValue, requestId) {
 |-------|-------|----------|
 | Duplicate records in database | No check before insert | Add unique constraints and check before inserting |
 | Missing webhook events | Treating duplicates as errors | Log duplicates but always return a 2xx response |
-| Inconsistent data state | Events processed out of order | Use timestamps for correct ordering |
+| Inconsistent data state | Events processed out of order | Compare each event's `occurred_at` with the one you stored, and skip an older one |
 | Rate limits from retries | Not caching successful responses | Cache each response by request ID for 24 hours, as Pattern 2 does |
 
 :::warning[Important]
