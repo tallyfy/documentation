@@ -76,12 +76,13 @@ The `X-Tallyfy-Idempotency-Key` header is a hash of the whole body, and Tallyfy 
 
 ### Build an event deduplication table
 
-Store each `event_id` with the time you processed it. The primary key refuses a second copy of the same ID:
+Store each `event_id` with the time you claimed it and the time you finished it. The primary key refuses a second copy of the same ID:
 
 ```sql
 CREATE TABLE processed_events (
   event_id VARCHAR(255) PRIMARY KEY,
   event_type VARCHAR(100),
+  claimed_at TIMESTAMP,
   processed_at TIMESTAMP,
   payload JSON
 );
@@ -89,10 +90,11 @@ CREATE TABLE processed_events (
 
 Each time a webhook arrives:
 1. Read `event_id` from the payload, or from the `X-Tallyfy-Event-Id` header
-2. Insert the ID into your table before doing any work. If the primary key refuses it, you have seen this event, so log it and skip
-3. Otherwise do the work. If the work fails, delete the row, so Tallyfy's retry can try again
+2. Claim the ID by inserting it before doing any work
+3. If the primary key refuses it and the row is finished, log the copy and answer 2xx. If the row isn't finished, another request is still working on it, so answer with an error such as 503 and Tallyfy tries again later
+4. Otherwise do the work, then mark the row finished. If the work fails, delete the row, so Tallyfy's retry can try again
 
-Claiming the ID first matters. Two copies of one event can arrive at the same moment, for example when two webhooks point at the same address. A check that runs before the work would let both through.
+Two copies of one event can arrive at the same moment, for example when two webhooks point at the same address, and a check that runs before the work would let both through. A claim that's still unfinished after a few minutes is taken over, so a receiver that crashed in the middle of the work doesn't lose the event.
 
 ### Handle duplicates gracefully
 
@@ -130,24 +132,45 @@ async function processWebhook(payload) {
   // The same change always carries the same event_id, retries included
   const eventKey = payload.event_id;
 
-  // Claim the ID before the work, so two copies arriving together can't both run
+  // Claim the ID before the work, so two copies arriving together can't both run.
+  // Tallyfy's last attempt comes about 5.5 minutes after its first, so an unfinished
+  // claim older than 4 minutes is taken over. Keep your work shorter than that.
   const claim = await db.query(
-    'INSERT INTO processed_events (event_id, processed_at) VALUES ($1, NOW()) ON CONFLICT (event_id) DO NOTHING',
+    `INSERT INTO processed_events (event_id, claimed_at) VALUES ($1, NOW())
+     ON CONFLICT (event_id) DO UPDATE SET claimed_at = NOW()
+       WHERE processed_events.processed_at IS NULL
+         AND processed_events.claimed_at < NOW() - INTERVAL '4 minutes'
+     RETURNING claimed_at`,
     [eventKey]
   );
 
   if (claim.rowCount === 0) {
-    console.log('Duplicate event, skipping:', eventKey);
-    return { status: 'duplicate' };
+    const seen = await db.query(
+      'SELECT processed_at FROM processed_events WHERE event_id = $1', [eventKey]
+    );
+    if (seen.rows[0]?.processed_at) {
+      console.log('Duplicate event, skipping:', eventKey);
+      return { status: 'duplicate' }; // answer 200
+    }
+    return { status: 'busy' }; // answer 503, so Tallyfy tries again later
   }
 
+  const claimedAt = claim.rows[0].claimed_at;
   try {
     await handleEvent(payload);
   } catch (error) {
     // Give the ID back, so Tallyfy's retry can process it
-    await db.query('DELETE FROM processed_events WHERE event_id = $1', [eventKey]);
+    await db.query(
+      'DELETE FROM processed_events WHERE event_id = $1 AND claimed_at = $2',
+      [eventKey, claimedAt]
+    );
     throw error;
   }
+
+  await db.query(
+    'UPDATE processed_events SET processed_at = NOW() WHERE event_id = $1 AND claimed_at = $2',
+    [eventKey, claimedAt]
+  );
 
   return { status: 'processed' };
 }
@@ -193,7 +216,7 @@ async function updateTaskField(taskId, fieldName, fieldValue, requestId) {
 | Rate limits from retries | Not caching successful responses | Cache each response by request ID for 24 hours, as Pattern 2 does |
 
 :::warning[Important]
-Always respond with a 2xx status code to Tallyfy webhook requests, even for duplicates. Tallyfy counts any other answer as a failed attempt. It tries again after 30 seconds and then 300 seconds, and after the third attempt it records the delivery as `failed`. A 200 response with a "duplicate" message in the body is the safest approach.
+Always respond with a 2xx status code to Tallyfy webhook requests, even for duplicates. The one exception is a copy that another request is still working on, as in Pattern 1, where an error makes Tallyfy try again later. Tallyfy counts any other answer as a failed attempt. It tries again after 30 seconds and then 300 seconds, and after the third attempt it records the delivery as `failed`. A 200 response with a "duplicate" message in the body is the safest approach.
 :::
 
 ## Running it in production
