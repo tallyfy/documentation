@@ -76,12 +76,13 @@ The `X-Tallyfy-Idempotency-Key` header is a hash of the whole body, and Tallyfy 
 
 ### Build an event deduplication table
 
-Store each `event_id` with the time you claimed it and the time you finished it. The primary key refuses a second copy of the same ID:
+Store each `event_id` with a random token for the request that claimed it, the time it was claimed and the time the work finished. The primary key refuses a second copy of the same ID:
 
 ```sql
 CREATE TABLE processed_events (
   event_id VARCHAR(255) PRIMARY KEY,
   event_type VARCHAR(100),
+  claim_token VARCHAR(36),
   claimed_at TIMESTAMP,
   processed_at TIMESTAMP,
   payload JSON
@@ -135,13 +136,13 @@ async function processWebhook(payload) {
   // Claim the ID before the work, so two copies arriving together can't both run.
   // Tallyfy's last attempt comes about 5.5 minutes after its first, so an unfinished
   // claim older than 4 minutes is taken over. Keep your work shorter than that.
+  const token = crypto.randomUUID();
   const claim = await db.query(
-    `INSERT INTO processed_events (event_id, claimed_at) VALUES ($1, NOW())
-     ON CONFLICT (event_id) DO UPDATE SET claimed_at = NOW()
+    `INSERT INTO processed_events (event_id, claim_token, claimed_at) VALUES ($1, $2, NOW())
+     ON CONFLICT (event_id) DO UPDATE SET claim_token = $2, claimed_at = NOW()
        WHERE processed_events.processed_at IS NULL
-         AND processed_events.claimed_at < NOW() - INTERVAL '4 minutes'
-     RETURNING claimed_at`,
-    [eventKey]
+         AND processed_events.claimed_at < NOW() - INTERVAL '4 minutes'`,
+    [eventKey, token]
   );
 
   if (claim.rowCount === 0) {
@@ -155,21 +156,20 @@ async function processWebhook(payload) {
     return { status: 'busy' }; // answer 503, so Tallyfy tries again later
   }
 
-  const claimedAt = claim.rows[0].claimed_at;
   try {
     await handleEvent(payload);
   } catch (error) {
     // Give the ID back, so Tallyfy's retry can process it
     await db.query(
-      'DELETE FROM processed_events WHERE event_id = $1 AND claimed_at = $2',
-      [eventKey, claimedAt]
+      'DELETE FROM processed_events WHERE event_id = $1 AND claim_token = $2',
+      [eventKey, token]
     );
     throw error;
   }
 
   await db.query(
-    'UPDATE processed_events SET processed_at = NOW() WHERE event_id = $1 AND claimed_at = $2',
-    [eventKey, claimedAt]
+    'UPDATE processed_events SET processed_at = NOW() WHERE event_id = $1 AND claim_token = $2',
+    [eventKey, token]
   );
 
   return { status: 'processed' };
