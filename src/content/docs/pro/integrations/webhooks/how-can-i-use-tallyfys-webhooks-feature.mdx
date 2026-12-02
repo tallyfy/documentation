@@ -13,7 +13,7 @@ title: Webhook scenarios
 
 ## Common ways to use Tallyfy webhooks
 
-Tallyfy's webhooks automatically send data to external systems when specific events happen in your workflows. Step and template webhooks start with three triggers, described first below. You can choose [other events](#other-events-you-can-choose) on top of them, or instead of them.
+Step and template webhooks start with three triggers, described first below. You can choose [other events](#other-events-you-can-choose) on top of them, or instead of them.
 
 ### Trigger: process launched
 
@@ -29,7 +29,7 @@ Set up a webhook on a specific step within a template. It fires only when *that 
 
 ### Trigger: process completed
 
-A template-level webhook also fires when all tasks in a process are completed. This lets you trigger external actions when an entire workflow finishes, not just individual tasks.
+A template-level webhook also fires when all tasks in a process are completed.
 
 *   **Use case**: Mark a deal as "closed" in your CRM or archive records when a full process wraps up.
 
@@ -51,46 +51,42 @@ Step and template webhooks can choose task assignments, comments and reported is
 These videos show practical ways to use webhooks, often with a middleware tool like Zapier:
 
 :::note[Middleware choice]
-These examples use Zapier, but the same concepts work with Make.com or Power Automate, which often provide better value for complex integrations.
+These examples use Zapier, and the same ideas work in Make.com or Power Automate.
 :::
 
 *   **Send task data to a spreadsheet**
-    Shows how to automatically add form answers from a Tallyfy task to rows in a spreadsheet.
+    Form answers from a Tallyfy task become new rows in a spreadsheet.
     <lite-vimeo videoid="349793950"></lite-vimeo>
 
 *   **Start a new process when a task finishes**
-    Shows how completing one task in Tallyfy can automatically launch a different process.
+    Completing one task in Tallyfy launches a different process.
     <lite-vimeo videoid="289313624"></lite-vimeo>
 
 *   **Send form data from multiple steps**
-    Shows sending data collected across several steps to another service.
+    How to send data collected across several steps to another service.
     <lite-vimeo videoid="311699511"></lite-vimeo>
 
 *   **Send an email when a task finishes**
-    Shows how to trigger a custom email notification upon task completion.
+    A custom email goes out when a task is completed.
     <lite-vimeo videoid="344182415"></lite-vimeo>
 
 ### Webhook payload data
 
-Webhooks send detailed JSON data. You can see an example of the structure here:
-
-[Webhook-Sample.json](https://screenshots.tallyfy.com/Webhook-Sample.json)
+For a sample payload, open [Webhook-Sample.json](https://screenshots.tallyfy.com/Webhook-Sample.json).
 
 :::tip[Webhooks carry ALL data up to that point]
-When a webhook fires, it carries ALL information collected in the process up to that point, like a fishing line that pulls everything with it. This includes:
+When a webhook fires, it carries everything collected in the process up to that point:
 - All form fields from the kick-off form
 - All form fields from every completed task before this one
 - The current task's data
 - Process metadata, guest links, and context
-
-One webhook gives you everything that's happened so far. You don't need separate webhooks for each piece of data.
 
 Top secret tasks are tasks that only administrators and their assignees can see. Template and step webhooks leave them out, with their form fields and files, unless the top secret task is the one that fired the webhook. [Top secret tasks](/products/pro/integrations/webhooks/webhook-payload-structure/#top-secret-tasks) lists each field this changes.
 :::
 
 #### Webhook payload structure
 
-The JSON payload contains detailed event information. At the top level, every template, step and organization-wide webhook has `event` (what happened), `event_id` (an ID to deduplicate on), `occurred_at` (when it happened) and `webhook` (which webhook sent it). Key sections for **task completion** webhooks include:
+At the top level, every template, step and organization-wide webhook has `event` (what happened), `event_id` (an ID to deduplicate on), `occurred_at` (when it happened) and `webhook` (which webhook sent it). Key sections for **task completion** webhooks include:
 
 - **`this_task`**: The task that triggered the webhook - includes `id`, `title`, `alias`, `status`, `summary`, `deadline`, `position`, `captures` (form field values), `owners` (assigned users and guests), `completed_at`, `completed_by`, and `assets`. `assets` lists files attached to the process, each with a download link, so it isn't limited to this task's files. For every file uploaded into a form field, read the file fields in `form-fields`, where each file uploaded to Tallyfy carries its `id` and `filename`, apart from files in a [top secret task](/products/pro/integrations/webhooks/webhook-payload-structure/#top-secret-tasks) the webhook leaves out. The download link is built from that `id`.
 - **`next_task`**: The first incomplete task that isn't auto-skipped or a top secret task the webhook leaves out, ordered by position. Includes the same fields as `this_task` (minus assets). Returns an empty array `[]` if there's no such task.

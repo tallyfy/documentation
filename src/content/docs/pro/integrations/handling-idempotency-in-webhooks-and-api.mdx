@@ -15,7 +15,7 @@ title: Handling idempotency
 
 ## What is idempotency and why it matters
 
-Idempotency means your integration handles the same event twice without breaking anything. Like pressing an elevator button multiple times - the elevator still only comes once.
+Idempotency means your integration handles the same event twice without breaking anything.
 
 This matters because Tallyfy [webhooks](/products/pro/integrations/webhooks/) can fire more than once for the same logical event. External systems might retry [API](/products/pro/integrations/open-api/) requests. Network issues happen. Without idempotency handling, you'll end up with duplicate database records, double-sent emails, or repeated charges.
 
@@ -23,14 +23,7 @@ This matters because Tallyfy [webhooks](/products/pro/integrations/webhooks/) ca
 
 ### Task reopened and recompleted
 
-Someone completes a [task](/products/pro/tracking-and-tasks/tasks/) in Tallyfy, then reopens it and completes it again. Your webhook fires both times - same task, different timestamps.
-
-1. User completes the task
-2. Your webhook receives the event
-3. User reopens the task, then completes it again
-4. Your webhook receives another event for the same task
-
-Without deduplication, this creates duplicate records, repeated emails, and double-processed payments.
+Someone completes a [task](/products/pro/tracking-and-tasks/tasks/) in Tallyfy, then reopens it and completes it again. Your webhook fires both times, for the same task with a different `occurred_at` and a different `event_id`. [Task completion webhooks](#task-completion-webhooks) has three ways to handle that.
 
 ### Template-level webhooks fire per task
 
@@ -83,7 +76,7 @@ The `X-Tallyfy-Idempotency-Key` header is a hash of the whole body, and Tallyfy 
 
 ### Build an event deduplication table
 
-Track processed events in a dedicated table:
+Store each `event_id` with the time you processed it. The primary key refuses a second copy of the same ID:
 
 ```sql
 CREATE TABLE processed_events (
@@ -102,7 +95,7 @@ Each time a webhook arrives:
 
 ### Handle duplicates gracefully
 
-When duplicate API requests arrive, don't throw errors - work with them:
+Three ways to cope when an external system sends your integration the same request twice:
 
 1. **Return success for duplicates** - If an external system tries to create a record that already exists, return a 200 OK with the existing record instead of an error.
 
@@ -122,8 +115,6 @@ Tasks can be reopened and recompleted. Each completion is a new change with its 
 
 ### Managing template-level webhook volume
 
-A process with many tasks generates many webhooks. To handle the volume:
-
 1. **Choose fewer events** - Have the webhook send only the events you act on, through the [webhooks API](/products/pro/integrations/webhooks/webhooks-api/#how-do-i-choose-events-for-a-step-or-template-webhook)
 2. **Batch processing** - Collect events and process in chunks every few minutes instead of one at a time
 3. **Use queues** - Push webhook events into a message queue so your system doesn't get overwhelmed
@@ -131,11 +122,7 @@ A process with many tasks generates many webhooks. To handle the volume:
 
 ### Preventing duplicate API calls to Tallyfy
 
-Before sending write requests to Tallyfy's API, check the current state first:
-
-- About to launch a process? Query whether one already exists for this trigger
-- Completing a task? Verify it isn't already completed
-- Updating a form field? Confirm the current value differs from what you're sending
+Read the current state before each write to Tallyfy's API. Before you launch a process, look for one this trigger already launched. Before you complete a task, check that it isn't completed already, and before you update a form field, check that its value differs from the one you're sending.
 
 ## Example implementation patterns
 
@@ -195,8 +182,6 @@ async function updateTaskField(taskId, fieldName, fieldValue, requestId) {
 
 1. **Simulate duplicate webhooks** - Fire the same payload at your endpoint 3-4 times in a row and confirm only one record is created
 2. **Test network retries** - Use Postman or curl to simulate timeouts and verify retries don't create duplicates
-3. **Check data consistency** - After tests, verify no corrupted or duplicated data
-4. **Monitor production logs** - Watch for duplicate patterns once live
 
 ## Troubleshooting common issues
 
@@ -205,18 +190,21 @@ async function updateTaskField(taskId, fieldName, fieldValue, requestId) {
 | Duplicate records in database | No check before insert | Add unique constraints and check before inserting |
 | Missing webhook events | Treating duplicates as errors | Log duplicates but always return a 2xx response |
 | Inconsistent data state | Events processed out of order | Use timestamps for correct ordering |
-| Rate limits from retries | Not caching successful responses | Cache responses with an appropriate TTL |
+| Rate limits from retries | Not caching successful responses | Cache each response by request ID for 24 hours, as Pattern 2 does |
 
 :::warning[Important]
-Always respond with a 2xx status code to Tallyfy webhook requests, even for duplicates. Returning an error code could cause issues with delivery tracking. A 200 response with a "duplicate" message in the body is the safest approach.
+Always respond with a 2xx status code to Tallyfy webhook requests, even for duplicates. Tallyfy counts any other answer as a failed attempt. It tries again after 30 seconds and then 300 seconds, and after the third attempt it records the delivery as `failed`. A 200 response with a "duplicate" message in the body is the safest approach.
 :::
 
-## Next steps
+## Running it in production
 
-1. Monitor logs for duplicate patterns - they'll reveal retry behaviors you didn't expect
-2. Tune your deduplication window based on real-world data
-3. For full audit trails, consider event sourcing
-4. Stay current with Tallyfy's [webhook documentation](/products/pro/integrations/webhooks/) - payload formats can evolve
+Keep each `event_id` for longer than Tallyfy keeps trying. Tallyfy makes up to 3 attempts at a delivery, 30 seconds and then 300 seconds apart, so a retry can arrive more than 5 minutes after the first attempt.
+
+Watch your logs for the IDs you skip. They come from Tallyfy's retries, or from two webhooks that send the same change to your address. A run of retries means your receiver answered late or with an error, or couldn't be reached.
+
+For a full audit trail, consider event sourcing, which keeps every event and builds your records from them.
+
+Tallyfy adds new events and new payload keys over time, so accept keys you don't recognize. The [webhook documentation](/products/pro/integrations/webhooks/) lists what each event sends.
 
 import { CardGrid, LinkTitleCard } from "~/components";
 
