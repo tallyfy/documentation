@@ -1,12 +1,12 @@
 ---
 about_tallyfy: true
-description: Tallyfy webhook payloads deliver JSON data in two formats. Process-level
-  payloads contain process state and kick-off form data. Task-level payloads contain
-  the completed task, the form fields collected so far, a next_task reference and
-  guest-links. Most webhooks leave out top secret tasks other than the one the event
-  is about.
+description: Tallyfy webhook payloads are JSON. Process events send the process state
+  and kick-off form data. Task events send the task, the form fields collected so
+  far, a next_task reference and guest-links. Every payload carries an event_id to
+  deduplicate on. Most webhooks leave out top secret tasks other than the one the
+  event is about.
 id: cc0413cd0b5c6311cce80303a5e640cd
-lastUpdated: 2026-10-31
+lastUpdated: 2026-12-02
 sidebar:
   order: 3
 title: Webhook payload structure
@@ -16,9 +16,7 @@ import { CardGrid, LinkTitleCard } from "~/components";
 
 ## How webhook payloads work
 
-When Tallyfy sends a webhook to your endpoint, it delivers a JSON payload with data about the event. The structure depends on the webhook type - **process-level webhooks** (fired when a process launches or completes) versus **task-level webhooks** (fired when a specific task completes).
-
-This reference shows the actual structure produced by Tallyfy's API code, not theoretical examples. If you're building an integration, you'll want to use these structures as your guide.
+The structure of a webhook's JSON body depends on what the event is about - **process-level payloads** for process events (a process launched, completed or archived) versus **task-level payloads** for task events (a task created, completed, reassigned and so on).
 
 ## The event field
 
@@ -28,13 +26,71 @@ Process-level and task-level payloads both carry a top-level `event` field that 
 |---|---|---|
 | `process.launched` | A process is launched | Process-level |
 | `process.completed` | A process is completed | Process-level |
+| `process.archived` | A process is archived | Process-level |
+| `task.created` | A task first becomes visible to its assignees | Task-level |
 | `task.completed` | A task is completed | Task-level |
+| `task.reopened` | A completed task is reopened | Task-level, plus `changes.reopened_by` |
 | `task.assigned` | A task is assigned to a member, guest, or group | Task-level, plus `assignees` and `assigned_by` |
+| `task.assignees_changed` | Members, guests or groups are added to a task or removed from it | Task-level, plus `changes.added` and `changes.removed` |
+| `task.deadline_changed` | A task's deadline changes | Task-level, plus `changes.deadline` |
+| `task.form_fields_updated` | Form field values on a task are saved | Task-level, plus `changes.fields` |
 | `task.comment_added` | Someone comments on a task | Task-level, plus `comment` |
 | `task.issue_raised` | Someone reports an issue on a task | Task-level, plus `comment` |
 | `task.issue_resolved` | Someone resolves an issue on a task | Task-level, plus `comment` |
+| `webhook.test` | An administrator sends a test | A short body of its own |
 
-Template webhooks send the first three, and step webhooks send `task.completed`. The other four go only to webhooks set up through Tallyfy's watcher API, such as the organization-wide subscription a middleware connector registers for its instant triggers. Comment and issue events go only to organization-wide subscriptions.
+[Example bodies for each event](#example-bodies-for-each-event) shows what each one adds.
+
+Unless you choose otherwise, a template webhook sends `process.launched`, `process.completed` and `task.completed`, and a step webhook sends `task.completed`. An organization-wide webhook, such as the one a middleware connector registers for its instant triggers, sends `process.launched`, `process.completed`, `task.completed`, `task.assigned` and the three comment and issue events. A watch on a task, a process or a member sends the first four of those, as far as [it can hear them](/products/pro/integrations/webhooks/webhooks-api/#which-events-can-a-watch-hear). Comment and issue events never reach a watch like that, and it can't choose them. They go to organization-wide webhooks, and to step and template webhooks that choose them.
+
+You can choose other events for any of them through the [webhooks API](/products/pro/integrations/webhooks/webhooks-api/). Its event catalogue lists which kinds of webhook may choose each event.
+
+Two kinds of webhook aren't in the table, because their bodies have no `event` key. An [automation's webhook](#automation-webhooks) sends when its own rule says so. A [watch on a template](#watches-on-a-template) sends each change to that template. The event catalogue and the delivery history call them `automation.webhook` and `template.changed`.
+
+New events and new keys get added over time. Accept keys you don't recognize, and ignore events you didn't ask for, instead of rejecting the request.
+
+## Keys every payload carries
+
+Every payload has these keys at the top level:
+
+| Key | What it carries |
+|---|---|
+| `event` | The event name, from the table above. Automation webhooks and watches on a template don't have this one. |
+| `event_id` | An ID for this change. A retry carries the same `event_id`, and two different changes don't share one. Deduplicate on it. |
+| `occurred_at` | When the change happened, in UTC, in ISO 8601, to the second. For `task.completed` that's when the task was completed, not when the webhook was sent. |
+| `webhook` | Which webhook sent this: `source`, the kind of webhook, and `id`, its ID without the kind in front. These match `source` and `source_id` in the [webhooks API](/products/pro/integrations/webhooks/webhooks-api/#how-do-i-see-every-webhook-in-the-organization). |
+
+The same `event_id` also arrives in the `X-Tallyfy-Event-Id` [request header](#request-headers), so you can deduplicate before you parse the body. [Handling idempotency](/products/pro/integrations/handling-idempotency-in-webhooks-and-api/) shows how.
+
+```json
+{
+  "event": "task.completed",
+  "event_id": "5b1f0c8e-2d4a-5c6b-9e7f-0a1b2c3d4e5f",
+  "occurred_at": "2025-10-02T14:30:00Z",
+  "webhook": {
+    "source": "step",
+    "id": "step456def789"
+  }
+}
+```
+
+`webhook.source` is `organization`, `template`, `step`, `automation`, `task_watch`, `process_watch`, `user_watch` or `template_watch`. Two more never appear in the list of webhooks. `task` is an address someone set on one task, and its `id` is the task's. `test` is a test sent to a bare address, and its `id` is `null`.
+
+The rest of each payload follows below. The keys that were there before `event_id`, `occurred_at` and `webhook` arrived haven't changed their names or shapes.
+
+### When is the event_id the same?
+
+Tallyfy builds `event_id` from the change itself: the organization, the event, the task or process, and when the change happened. So every retry carries the same `event_id`. A second send of the same change does too, if Tallyfy ever makes one by accident.
+
+A few changes leave no time of their own: `task.assigned`, `task.assignees_changed`, an automation's webhook and a change to a watched template. For those, `occurred_at` is when Tallyfy announced the change. Their retries still carry the same `event_id`.
+
+When two webhooks send to one address:
+
+- Watches and organization-wide webhooks that send the same change share one delivery. `webhook` names the organization-wide one, or else the first watch.
+- A step or template webhook sends its own delivery of the same change, with the same `event_id`. Only `webhook` tells the two apart, so a receiver that deduplicates on `event_id` acts once.
+- `task.form_fields_updated` is the exception. Two webhooks that are told of different form fields get different `event_id`s.
+
+Each `webhook.test` has an `event_id` of its own.
 
 ## Top secret tasks
 
@@ -51,16 +107,19 @@ A task that's left out is missing from these fields:
 - `collaborators`, in a process-level payload, doesn't list a person who's assigned only to that task.
 - `next_task` skips it and names the next task the webhook may show, or is empty (`[]`) when there isn't one.
 
-`this_task` always describes the task the event is about, even when it's top secret. A watch on a task, process or member gets a `task.completed` or `task.assigned` event about a top secret task only when the watch's owner can see that task.
+`this_task` always describes the task the event is about, even when it's top secret. A watch on a task, process or member gets a `task.completed` or `task.assigned` event about a top secret task only when the watch's owner can see that task. Every other task event follows the same rules as `task.completed`, for which tasks it leaves out and for who receives it.
 
 ## Process-level webhook payload
 
-Process-level webhooks fire when someone launches a new process or when a process completes. They include the full process state, apart from top secret tasks the webhook leaves out, and all kick-off form data.
+Process-level payloads go out when someone launches a new process, when a process completes, and when a process is archived. They include the full process state, apart from top secret tasks the webhook leaves out, and all kick-off form data.
 
 ### Top-level structure
 
 ```
 Process Webhook Payload
+├── event_id, occurred_at, webhook
+│   └── See "Keys every payload carries" above
+│
 ├── Process information (from RunTransformer)
 │   ├── id, increment_id, name, summary
 │   ├── status, progress, whole_progress
@@ -74,7 +133,7 @@ Process Webhook Payload
 │       └── prerun_submitted_by
 │
 ├── event
-│   └── process.launched or process.completed
+│   └── process.launched, process.completed or process.archived
 │
 ├── process-tasks
 │   └── Map of task alias => task ID
@@ -136,6 +195,12 @@ Process Webhook Payload
   ],
 
   "event": "process.launched",
+  "event_id": "8d2c6f1a-4b7e-5a90-b3c1-7e6f5d4c3b2a",
+  "occurred_at": "2025-10-01T09:15:00Z",
+  "webhook": {
+    "source": "template",
+    "id": "template789xyz123abc"
+  },
 
   "process-tasks": {
     "initial-review": "task001abc",
@@ -183,7 +248,7 @@ Each `prerun` value's shape depends on the field type. The per-type list lives o
 
 ## Task-level webhook payload
 
-Task-level webhooks fire when a specific task completes. Watcher webhooks also send this payload for the other task events in [the event field](#the-event-field) table. It contains detailed info about the task, all process data collected so far apart from any [top secret tasks](#top-secret-tasks) the webhook leaves out, and the next task that needs attention.
+Every task event in [the event field](#the-event-field) table sends this payload, and some add a key or two of their own. It contains detailed info about the task, all process data collected so far apart from any [top secret tasks](#top-secret-tasks) the webhook leaves out, and the next task that needs attention.
 
 **What's `next_task`?** It's the first visible incomplete task ordered by position number. "Visible" means it wasn't auto-skipped by an automation, and it isn't a top secret task the webhook leaves out. "Incomplete" means it hasn't been completed yet (includes tasks that are in-progress). Returns an empty array `[]` if there's no such task.
 
@@ -193,6 +258,12 @@ Task-level webhooks fire when a specific task completes. Watcher webhooks also s
 Task Webhook Payload
 ├── event
 │   └── task.completed, or another task event
+│
+├── event_id, occurred_at, webhook
+│   └── See "Keys every payload carries" above
+│
+├── changes, assignees, assigned_by or comment
+│   └── Only on the events that carry them
 │
 ├── this_task
 │   ├── id, title, alias, status, summary
@@ -209,7 +280,8 @@ Task Webhook Payload
 │       person who launched the process)
 │
 ├── completer
-│   └── Same person as launcher
+│   └── Same person as launcher, or the person who
+│       completed the task (see "Example bodies" below)
 │
 ├── process-tasks
 │   └── Map of task alias/id => task ID
@@ -247,6 +319,12 @@ Task Webhook Payload
 ```json
 {
   "event": "task.completed",
+  "event_id": "5b1f0c8e-2d4a-5c6b-9e7f-0a1b2c3d4e5f",
+  "occurred_at": "2025-10-02T14:30:00Z",
+  "webhook": {
+    "source": "step",
+    "id": "step456def789"
+  },
 
   "this_task": {
     "id": "task003ghi789xyz",
@@ -402,6 +480,373 @@ Task Webhook Payload
 }
 ```
 
+## Example bodies for each event
+
+The complete examples above show `process.launched` and `task.completed`. Each body below is cut down to the keys that matter for its event. A real delivery also carries every other key of its payload type.
+
+In a task event, `launcher` is the person whose action sent it. It's `null` when nobody acted, such as a change an automation made or a deadline that moved with another task's. It's also `null` on `task.form_fields_updated`, which can cover several people's changes.
+
+`completer` is the same person as `launcher` on `task.completed`, `task.assigned` and the comment and issue events. On the other five task events it's whoever the task says completed it, or `null`, and `this_task.completed_by` follows it. A guest has an `email` and a `full_name` but no `id`.
+
+### process.completed
+
+Sent when the last task in a process is completed. `launcher` is the person whose action completed the process.
+
+```json
+{
+  "event": "process.completed",
+  "event_id": "1e9a7c5b-3f2d-5b8e-a4c6-d8e0f2a4b6c8",
+  "occurred_at": "2025-10-18T16:45:00Z",
+  "webhook": {
+    "source": "template",
+    "id": "template789xyz123abc"
+  },
+  "id": "abc123def456ghi789jkl012mno345pq",
+  "name": "Vendor Contract Review - ACME Corp",
+  "completed_at": "2025-10-18T16:45:00Z",
+  "launcher": {
+    "id": "user456",
+    "email": "jane@acmecorp.com",
+    "full_name": "Jane Doe"
+  }
+}
+```
+
+### process.archived
+
+Sent when a process is archived. It carries the same process-level payload as the other process events, and `occurred_at` is when it was archived.
+
+```json
+{
+  "event": "process.archived",
+  "event_id": "9c4e2a0b-6d8f-5c1a-b3e5-f7a9c1e3d5b7",
+  "occurred_at": "2025-11-01T10:00:00Z",
+  "webhook": {
+    "source": "organization",
+    "id": "4821"
+  },
+  "id": "abc123def456ghi789jkl012mno345pq",
+  "name": "Vendor Contract Review - ACME Corp",
+  "completed_at": "2025-10-18T16:45:00Z"
+}
+```
+
+### task.created
+
+Sent once per task, when it first becomes visible to its assignees. That's when the process launches, when a task is added to a running process, when a one-off task is created, or when a rule or a person shows a task that was hidden. A hidden task isn't announced until then, and a task that's hidden and shown again isn't announced twice.
+
+`occurred_at` is when the task was created, even if it was shown later. The deadline and assignees a launch sets are already in this body, so a launch sends no `task.deadline_changed` or `task.assignees_changed`.
+
+A task that was already visible before any webhook chose `task.created` can be announced once later, if it's hidden and then shown.
+
+```json
+{
+  "event": "task.created",
+  "event_id": "3a7d1f9e-0b2c-5d4e-8f6a-1b3c5d7e9f0a",
+  "occurred_at": "2025-10-01T09:15:00Z",
+  "webhook": {
+    "source": "organization",
+    "id": "4821"
+  },
+  "this_task": {
+    "id": "task004jkl",
+    "title": "Execute Contract",
+    "alias": "execute-contract",
+    "status": "not-started",
+    "deadline": "2025-10-20T17:00:00Z",
+    "owners": {
+      "users": [
+        {
+          "id": "user789",
+          "email": "legal@acmecorp.com",
+          "full_name": "Legal Team"
+        }
+      ],
+      "guests": []
+    }
+  }
+}
+```
+
+### task.reopened
+
+Sent when a completed task is reopened. `changes.reopened_by` is the person who reopened it, or `null` when an automation did.
+
+```json
+{
+  "event": "task.reopened",
+  "event_id": "7f3b9d1c-5e2a-5f4b-9c8d-2e4f6a8b0c1d",
+  "occurred_at": "2025-10-03T08:10:00Z",
+  "webhook": {
+    "source": "step",
+    "id": "step456def789"
+  },
+  "this_task": {
+    "id": "task003ghi789xyz",
+    "title": "Review Contract",
+    "status": "in-progress"
+  },
+  "changes": {
+    "reopened_by": {
+      "id": "user456",
+      "email": "jane@acmecorp.com",
+      "full_name": "Jane Doe"
+    }
+  }
+}
+```
+
+### task.assigned
+
+Sent when members, guests or groups are added to a task. `assignees` lists only the ones just added, and `assigned_by` is the person who added them. Removing someone doesn't send this event. Neither does editing the assignees of several tasks at once, or an automation that assigns people. Use `task.assignees_changed` to hear about those too.
+
+```json
+{
+  "event": "task.assigned",
+  "event_id": "2d6f0b4a-8c1e-5a3d-b7f9-4c6e8a0b2d4f",
+  "occurred_at": "2025-10-02T15:00:00Z",
+  "webhook": {
+    "source": "organization",
+    "id": "4821"
+  },
+  "this_task": {
+    "id": "task004jkl",
+    "title": "Execute Contract"
+  },
+  "assignees": {
+    "users": [
+      {
+        "id": "user789",
+        "email": "legal@acmecorp.com",
+        "full_name": "Legal Team"
+      }
+    ],
+    "guests": ["compliance@vendor.com"],
+    "groups": ["group123"]
+  },
+  "assigned_by": {
+    "id": "user123",
+    "email": "john@acmecorp.com",
+    "full_name": "John Smith"
+  }
+}
+```
+
+### task.assignees_changed
+
+Sent whenever members, guests or groups are added to a task or removed from it. `changes.added` and `changes.removed` each list `users`, `guests` and `groups`, and either can be empty. Automations and edits to several tasks at once send it too.
+
+It isn't sent when the members of a group change, when a new process owner takes over the old owner's tasks, or when a member is removed and their tasks pass to someone else.
+
+```json
+{
+  "event": "task.assignees_changed",
+  "event_id": "6b0d4f8a-2c5e-5b7d-a9f1-3d5f7b9d1e3a",
+  "occurred_at": "2025-10-02T15:00:00Z",
+  "webhook": {
+    "source": "organization",
+    "id": "4821"
+  },
+  "this_task": {
+    "id": "task004jkl",
+    "title": "Execute Contract"
+  },
+  "changes": {
+    "added": {
+      "users": [
+        {
+          "id": "user789",
+          "email": "legal@acmecorp.com",
+          "full_name": "Legal Team"
+        }
+      ],
+      "guests": [],
+      "groups": []
+    },
+    "removed": {
+      "users": [],
+      "guests": ["external.reviewer@vendor.com"],
+      "groups": []
+    }
+  }
+}
+```
+
+### task.deadline_changed
+
+Sent when a task's deadline changes, whether a person, an automation or another task's date moved it. `changes.deadline` holds the old deadline in `from` and the new one in `to`, both in UTC. Either is `null` when there's no deadline on that side.
+
+```json
+{
+  "event": "task.deadline_changed",
+  "event_id": "0e8a6c4f-9b1d-5e3a-8c2f-5a7c9e1b3d5f",
+  "occurred_at": "2025-10-09T12:00:00Z",
+  "webhook": {
+    "source": "template",
+    "id": "template789xyz123abc"
+  },
+  "this_task": {
+    "id": "task004jkl",
+    "title": "Execute Contract",
+    "deadline": "2025-10-22T17:00:00Z"
+  },
+  "changes": {
+    "deadline": {
+      "from": "2025-10-20T17:00:00Z",
+      "to": "2025-10-22T17:00:00Z"
+    }
+  }
+}
+```
+
+### task.form_fields_updated
+
+Sent when form field values on a task are saved. Tallyfy waits 30 seconds after the first save and sends one event for the task, with every field that changed in that time. A field changed and then changed back is left out, and so is one that was saved blank and never filled in. If the task has been deleted or hidden by then, nothing is sent. Kick-off form fields don't send it.
+
+Each entry in `changes.fields` has the field's timeline ID in `id`, its `label` and `alias`, the old value in `from` and the new one in `to`. Both are the values as Tallyfy stores them, so a date keeps its stored form whatever your [webhook date format](#date-field-formatting) is. A field with no value is `null` or empty. If the changes would make the message larger than 200 KB, the longest values become `null` and their fields get `"truncated": true`.
+
+A step webhook that's limited to certain form fields gets only those, and nothing when none of them changed.
+
+```json
+{
+  "event": "task.form_fields_updated",
+  "event_id": "4c2e0a8d-7f9b-5d1c-a3e5-6b8d0f2a4c6e",
+  "occurred_at": "2025-10-02T14:05:00Z",
+  "webhook": {
+    "source": "step",
+    "id": "step456def789"
+  },
+  "this_task": {
+    "id": "task003ghi789xyz",
+    "title": "Review Contract"
+  },
+  "changes": {
+    "fields": [
+      {
+        "id": "capture_timeline_123",
+        "label": "Contract Value",
+        "alias": "contract-value",
+        "from": "45000",
+        "to": "50000"
+      },
+      {
+        "id": "capture_timeline_456",
+        "label": "Approval Notes",
+        "alias": "approval-notes",
+        "from": "Waiting on legal.",
+        "to": "All terms look good. Approved for signature."
+      }
+    ]
+  }
+}
+```
+
+### task.comment_added, task.issue_raised and task.issue_resolved
+
+All three carry a `comment` object with the comment's `id`, `content`, `label`, `state`, `author`, `created_at` and `problem_thread_id`. `label` is `comment` for a comment, `problem` for a reported issue and `resolve` for a resolution. On `task.issue_resolved`, `comment` is the resolution and `problem_thread_id` points at the issue it resolved. `created_at` here uses the form `YYYY-MM-DD HH:MM:SS`, without a time zone.
+
+```json
+{
+  "event": "task.issue_raised",
+  "event_id": "8a6c4e2f-1d3b-5f5a-9e7c-7d9f1b3e5a7c",
+  "occurred_at": "2025-10-02T11:20:00Z",
+  "webhook": {
+    "source": "organization",
+    "id": "4821"
+  },
+  "this_task": {
+    "id": "task003ghi789xyz",
+    "title": "Review Contract"
+  },
+  "comment": {
+    "id": "thread123",
+    "content": "The renewal clause is missing from page 4.",
+    "label": "problem",
+    "author": {
+      "id": "user123",
+      "email": "john@acmecorp.com",
+      "full_name": "John Smith"
+    },
+    "created_at": "2025-10-02 11:20:00",
+    "problem_thread_id": null
+  }
+}
+```
+
+### webhook.test
+
+Sent only by the test calls in the [webhooks API](/products/pro/integrations/webhooks/webhooks-api/#how-do-i-send-a-test). Nothing happened in Tallyfy, so don't act on it. This is the whole body, apart from a few more details about the administrator in `sent_by`. A test of a webhook you already have names that webhook instead, such as `organization` and `4821`.
+
+```json
+{
+  "event": "webhook.test",
+  "organization_id": "org123",
+  "message": "A test webhook from Tallyfy. Nothing happened in Tallyfy; it only checks that this URL receives webhooks.",
+  "sent_by": {
+    "id": "user123",
+    "email": "john@acmecorp.com",
+    "full_name": "John Smith"
+  },
+  "event_id": "5e3c1a9f-8b0d-5c2e-b4f6-8e0a2c4e6f8b",
+  "occurred_at": "2025-10-02T10:00:00Z",
+  "webhook": {
+    "source": "test",
+    "id": null
+  }
+}
+```
+
+### Automation webhooks
+
+Sent by the [webhook action](/products/pro/documenting/templates/automations/actions/#webhook-actions) of an automation. The body is a task's, with a few differences:
+
+- There's no `event` key. Look for `webhook.source` set to `automation`, or the `X-Tallyfy-Webhook-Type` header set to `automation`.
+- The task is in `trigger_task` instead of `this_task`, and each of its `assets` has a `url` instead of a `public_link`.
+- `process-tasks` holds each task's details under its alias, instead of only its ID.
+- `webhook_alias` is the name given to the action.
+- There's no `form-fields`, `guest-links`, `launcher` or `completer`, and `process` has no `process_forms` or `tags`.
+
+```json
+{
+  "trigger_task": {
+    "id": "task003ghi789xyz",
+    "title": "Review Contract",
+    "alias": "review-contract"
+  },
+  "webhook_alias": "Warehouse",
+  "event_id": "c7a5e3b1-0d2f-5b4c-9a6e-8d0f2b4d6a8c",
+  "occurred_at": "2025-10-02T14:30:01Z",
+  "webhook": {
+    "source": "automation",
+    "id": "action123abc"
+  }
+}
+```
+
+### Watches on a template
+
+A watch on a template that sends to a web address posts a short body whenever someone adds or removes a step or a form field in that template, or changes a step's assignees. It's sent only while the watch's owner can open the template. There's no `event` key, and `action` says what happened.
+
+```json
+{
+  "organization_id": "org123",
+  "organization_name": "ACME Corp",
+  "blueprint_id": "template789xyz123abc",
+  "blueprint_name": "Contract Review",
+  "topic_tags": [],
+  "industry_tags": [],
+  "environment": "production",
+  "action": "Jane Doe created step in checklist",
+  "blueprint_link": "https://go.tallyfy.com/org123/blueprints/template789xyz123abc/edit",
+  "event_id": "d8b6f4c2-1e3a-5c5d-8b7f-9e1a3c5e7b9d",
+  "occurred_at": "2025-10-02T13:15:00Z",
+  "webhook": {
+    "source": "template_watch",
+    "id": "5310"
+  }
+}
+```
+
 ## Files and download links
 
 `this_task.assets` lists files attached to the process, so it can include files uploaded in other tasks, not only the task that sent the webhook. Each entry has the file's `id`, `filename`, `version` (a whole number), and a `public_link` in this form:
@@ -419,15 +864,17 @@ Every webhook is an HTTP POST with a JSON body (`Content-Type: application/json`
 | Header | What it carries |
 |---|---|
 | `X-Tallyfy-orgID` | The ID of the Tallyfy organization that sent the webhook. It identifies the sender, but it isn't a secret, so it doesn't prove a request came from Tallyfy. |
-| `X-Tallyfy-Idempotency-Key` | A SHA-256 hash of the raw request body. The same body always gives the same key, so a retried delivery carries the key you've already seen and you can skip it. Tallyfy builds the body again for each attempt, so if the process changed between attempts, the retry carries a new key. |
+| `X-Tallyfy-Event-Id` | The payload's `event_id`. A retry carries the same value, so it's the one to deduplicate on. |
+| `X-Tallyfy-Idempotency-Key` | A SHA-256 hash of the raw request body. The same body always gives the same key, so a retried delivery carries the key you've already seen and you can skip it. Tallyfy builds the body again for each attempt, so if the process changed between attempts, the retry carries a new key. `X-Tallyfy-Event-Id` doesn't have that gap. |
+| `X-Tallyfy-Webhook-Type` | Sent only by an [automation's webhook action](#automation-webhooks), set to `automation`. Other webhooks don't carry it. |
 | `X-Tallyfy-Timestamp` | When Tallyfy signed the request, as a Unix timestamp in seconds. |
-| `X-Tallyfy-Signature` | A signature of the request body. Tallyfy doesn't share the key behind it with customers today, so you can't check it. |
+| `X-Tallyfy-Signature` | `sha256=` and an HMAC-SHA256 of the timestamp, a dot and the raw request body, made with your organization's signing secret. [Check the signature](/products/pro/integrations/webhooks/webhooks-api/#how-do-i-check-that-a-webhook-came-from-tallyfy) to prove a request came from Tallyfy. |
 
 Tallyfy adds the last two whenever it can sign the delivery.
 
 ## Guest links
 
-The `guest-links` object provides direct access URLs for all guest assignees in a process, apart from a guest assigned only to a top secret task the webhook leaves out. You can use it to send personalized emails or SMS notifications to guests with direct links to their assigned tasks. There's no need to generate separate links - they're included automatically.
+The `guest-links` object provides direct access URLs for all guest assignees in a process, apart from a guest assigned only to a top secret task the webhook leaves out. You can put these links in your own email or SMS reminders, sent through Zapier, Make or Twilio, or show them in a CRM record or a client portal.
 
 ### Structure
 
@@ -441,21 +888,11 @@ The `guest-links` object provides direct access URLs for all guest assignees in 
 
 ### Key details
 
-- **Included in both webhook types** - process-level and task-level
-- **All unique guests** - every unique guest assigned anywhere in the process, except a guest assigned only to a [top secret task](#top-secret-tasks) the webhook leaves out
-- **Direct access** - links bypass login, so guests click and see their tasks
-- **Persistent codes** - guest codes stay stable across the process lifecycle
-
-### Common use cases
-
-- **Custom email notifications** - build your own notification system using Zapier or Make
-- **SMS integration** - send task reminders via Twilio with direct access links
-- **CRM integration** - update external CRM records with guest task links
-- **Client portals** - embed guest task links in customer-facing dashboards
+Process-level and task-level webhooks both carry `guest-links`. It lists every guest assigned anywhere in the process once, except a guest assigned only to a [top secret task](#top-secret-tasks) the webhook leaves out. A link opens the guest's tasks with no login, and a guest's code stays the same for the life of the process.
 
 ## Form field structures
 
-Form fields appear in webhooks using different structures depending on context. Here's how each one works.
+Task form field values appear under three keys, each shaped differently.
 
 ### In `this_task.captures` - detailed structure
 
@@ -534,7 +971,7 @@ Date fields in captures respect your organization's webhook date format setting.
 }
 ```
 
-This format applies to all date fields across the webhook payload. It's consistent regardless of where the date field appears.
+This format applies to date fields across the webhook payload, wherever the date field appears. The one exception is `changes.fields` on `task.form_fields_updated`, which holds each value as it's stored.
 
 ## Task assignment info
 
@@ -618,8 +1055,8 @@ if (nextTask && nextTask.title === "Execute Contract") {
 
 ## Related articles
 <CardGrid>
-<LinkTitleCard header="<b>Webhooks > Webhook scenarios</b>" href="/products/pro/integrations/webhooks/how-can-i-use-tallyfys-webhooks-feature/" > Tallyfy webhooks push JSON data to external systems when processes launch, complete, or when... </LinkTitleCard>
-<LinkTitleCard header="<b>Webhooks > Set up webhooks</b>" href="/products/pro/integrations/webhooks/how-to-set-up-webhooks-in-tallyfy/" > Tallyfy webhooks POST JSON data to external URLs when workflow events like step completions or... </LinkTitleCard>
-<LinkTitleCard header="<b>Integrations > Webhooks</b>" href="/products/pro/integrations/webhooks/" > Tallyfy webhooks automatically send structured JSON data to any external system via HTTP POST... </LinkTitleCard>
-<LinkTitleCard header="<b>Webhooks > Send emails using webhooks</b>" href="/products/pro/integrations/webhooks/how-can-i-send-emails-using-webhooks-in-tallyfy/" > Connect Tallyfy webhooks to middleware tools like Zapier or Make to automatically send custom... </LinkTitleCard>
+<LinkTitleCard header="<b>Webhooks > Webhook scenarios</b>" href="/products/pro/integrations/webhooks/how-can-i-use-tallyfys-webhooks-feature/" > Tallyfy webhooks push JSON data to external systems when processes launch or complete and when... </LinkTitleCard>
+<LinkTitleCard header="<b>Webhooks > Set up webhooks</b>" href="/products/pro/integrations/webhooks/how-to-set-up-webhooks-in-tallyfy/" > Tallyfy webhooks POST JSON data to external URLs when workflow events like task completions or... </LinkTitleCard>
+<LinkTitleCard header="<b>Webhooks > Webhooks API</b>" href="/products/pro/integrations/webhooks/webhooks-api/" > Tallyfy's webhooks API lets administrators list every webhook in an organization, add... </LinkTitleCard>
+<LinkTitleCard header="<b>Integrations > Webhooks</b>" href="/products/pro/integrations/webhooks/" > Tallyfy webhooks send a JSON message by HTTP POST to a URL you choose when something happens in... </LinkTitleCard>
 </CardGrid>
