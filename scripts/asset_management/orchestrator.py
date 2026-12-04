@@ -64,13 +64,6 @@ CAPTION_COLUMNS = {
 }
 
 
-def is_placeholder(value: str) -> bool:
-    """True when a caption is a placeholder, such as image_captioner's "[CAPTION NEEDED ...",
-    not real text. The rule lives in audit_sync, beside set_caption, which refuses it."""
-    from audit_sync import is_placeholder as _is_placeholder
-    return _is_placeholder(value)
-
-
 def caption_command(url: str) -> str:
     """The command that writes an image's three captions, as the upload hints print it."""
     return (f'python3 orchestrator.py caption --url "{url}" --alt "<alt text>" '

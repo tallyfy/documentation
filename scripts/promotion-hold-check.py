@@ -400,10 +400,34 @@ def self_test():
     # arm that expects a parse error and gets this one fails.
     with tempfile.TemporaryDirectory() as tmp_off_main:
         repo, sha, holds = _build_fixture(tmp_off_main, [OTHER_PAGE], [FIXTURE_HOLD])
+        # origin/main exists and holds another history, so merge-base answers "not an
+        # ancestor" (rc 1), which is the answer a real off-main commit gets, and not "no such
+        # ref" (rc 128).
+        other_root = subprocess.run(
+            ["git", "-C", repo, "commit-tree", "-m", "another history", sha + "^{tree}"],
+            capture_output=True, text=True, check=True,
+        ).stdout.strip()
+        subprocess.run(
+            ["git", "-C", repo, "update-ref", "refs/remotes/origin/main", other_root], check=True
+        )
+
+        def _off_main_rc():
+            try:
+                check(repo, sha, holds, "main")
+            except CheckerError as exc:
+                found = re.search(r"\(rc=(\d+)\)", str(exc))
+                return found.group(1) if found else str(exc)
+            return "passed"
+
         case(
             "FAIL CLOSED - a commit that is not on origin/main is refused, and says so",
             "CheckerError:not-on-main",
             lambda: _error_kind(check, repo, sha, holds, "main"),
+        )
+        case(
+            "FAIL CLOSED - that refusal is git's 'not an ancestor' (rc 1), not a missing ref",
+            "1",
+            _off_main_rc,
         )
 
     # WHICH copy of the list the gate reads decides the verdict, and the two copies differ by
@@ -729,14 +753,16 @@ def self_test():
         lambda: _source_verdict(_gate(_FETCH + "\ngit fetch origin main && " + _SHOW, _CALL)),
     )
     case(
-        "SOURCE RED - a script that sets AUTHORING_BRANCH itself is refused (export, read)",
-        (1, 1, 1),
+        "SOURCE RED - a script that sets AUTHORING_BRANCH itself is refused (export, read, printf -v)",
+        (1, 1, 1, 1, 1),
         lambda: tuple(
             _source_verdict(_gate(setting + "\n" + _FETCH_AND_SHOW, _CALL))
             for setting in (
                 "AUTHORING_BRANCH=main",
                 "export AUTHORING_BRANCH=main",
                 "read -r AUTHORING_BRANCH < branch.txt",
+                "while read -r AUTHORING_BRANCH; do break; done < branch.txt",
+                "printf -v AUTHORING_BRANCH main",
             )
         ),
     )
@@ -751,6 +777,37 @@ def self_test():
         "ERROR - a CheckerError raised without a kind still has one, so main() exits 2",
         "unspecified",
         lambda: CheckerError("no kind given").kind,
+    )
+    case(
+        "SOURCE RED - a write after a heredoc whose text has an apostrophe is refused",
+        1,
+        lambda: _source_verdict(_gate(
+            _FETCH_AND_SHOW,
+            "cat <<'EOF'\nstaging's list is next\nEOF\n"
+            'cp "$RUNNER_TEMP/main-holds.txt" "$RUNNER_TEMP/holds.txt"',
+            _CALL,
+        )),
+    )
+    case(
+        "SOURCE RED - a fetch run in the background with & is refused",
+        1,
+        lambda: _source_verdict(_gate(_FETCH + " &\n" + _SHOW, _CALL)),
+    )
+    case(
+        "SOURCE RED - a second fetch through /usr/bin/git on the same line is refused",
+        1,
+        lambda: _source_verdict(_gate(
+            _FETCH + " && /usr/bin/git fetch --no-tags origin main\n" + _SHOW, _CALL
+        )),
+    )
+    case(
+        "SOURCE RED - a write after an escaped quote and a # on the same line is refused",
+        1,
+        lambda: _source_verdict(_gate(
+            _FETCH_AND_SHOW,
+            'echo "a \\" # " ; cp "$RUNNER_TEMP/main-holds.txt" "$RUNNER_TEMP/holds.txt"',
+            _CALL,
+        )),
     )
     case(
         "SOURCE RED - a fetch that writes no FETCH_HEAD (--dry-run, --no-write-fetch-head) is refused",
@@ -1066,6 +1123,16 @@ def self_test():
             _FETCH_AND_SHOW,
             'python promotion-hold-check.py --commit "$HEAD_SHA" --branch "$HEAD_BRANCH" '
             '--holds="$RUNNER_TEMP/holds.txt"',
+        ),
+        "a heredoc with an apostrophe before the fetch": _gate(
+            "cat >> \"$GITHUB_STEP_SUMMARY\" <<'EOF'\nReading staging's hold list.\nEOF\n"
+            + _FETCH_AND_SHOW,
+            _CALL,
+        ),
+        "the branch echoed as name=value before the fetch": _gate(
+            'echo "AUTHORING_BRANCH=$AUTHORING_BRANCH"\n'
+            'echo "Hold list for ${AUTHORING_BRANCH}:"\n' + _FETCH_AND_SHOW,
+            _CALL,
         ),
         "fetch and show on one line": _gate(
             "git fetch --no-tags origin refs/heads/staging && " + _SHOW, _CALL
@@ -1389,10 +1456,20 @@ def _strip_comment(line, quote=None):
 
     Whole-line stripping alone is not enough: a trailing comment lets a command claim in words
     to read the authoring branch while reading the target branch, and the claim is the part a
-    reader believes. `quote` is the quote still open from an earlier line, if any.
+    reader believes. `quote` is the quote still open from an earlier line, if any. A backslash
+    outside single quotes escapes the next character, as in _open_quote.
     """
     out = []
+    escaped = False
     for ch in line:
+        if escaped:
+            escaped = False
+            out.append(ch)
+            continue
+        if ch == "\\" and quote != "'":
+            escaped = True
+            out.append(ch)
+            continue
         if quote:
             out.append(ch)
             if ch == quote:
@@ -1485,17 +1562,20 @@ def _fetches_branch(command, branch):
     ref is refused, since what it leaves in FETCH_HEAD depends on how the clone is configured.
     So is a fetch with `--dry-run` or `--no-write-fetch-head`, which write nothing to
     FETCH_HEAD, or `--append` (`-a`), which adds to it: either way FETCH_HEAD still starts with
-    what an earlier fetch left there.
+    what an earlier fetch left there. A fetch run in the background with `&` is refused too,
+    since the show may run before it writes FETCH_HEAD. `/usr/bin/git fetch` is read as a fetch.
     Redirects such as `2>&1` or `> /dev/null` are dropped first: they name files, not refs.
     """
     branch_refs = ("refs/heads/" + branch, "heads/" + branch)
     fetched = False
-    for words, _ in _simple_commands(command):
+    for words, separator in _simple_commands(command):
         words = _without_redirects(words, _is_redirect)
-        if "fetch" not in words or "git" not in words[:words.index("fetch")]:
+        if "fetch" not in words or not any(
+            os.path.basename(word) == "git" for word in words[:words.index("fetch")]
+        ):
             continue
         sources = _fetch_sources(words)
-        if not sources or _keeps_old_fetch_head(words):
+        if not sources or _keeps_old_fetch_head(words) or separator == "&":
             return False
         if any(source not in branch_refs for source in sources):
             return False
@@ -1671,14 +1751,43 @@ def _open_quote(text, quote=None):
     return quote
 
 
+# Words that can come before a command without being its program, as in `while read -r x`.
+SHELL_KEYWORDS = ("if", "then", "else", "elif", "do", "while", "until", "!", "time", "{")
+# Builtins that set a variable from a `name=value` argument.
+SHELL_DECLARERS = ("export", "declare", "typeset", "local", "readonly")
+
+
 def _assigns(command, name):
-    """True when a command line may set the variable `name` itself: `name=...`, `name+=...`,
-    `export name=...`, `read [options] name` or `for name in`."""
-    name = re.escape(name)
-    return bool(
-        re.search(rf"(?<![\w$]){name}\+?=", command)
-        or re.search(rf"\b(read|for)\b[^;&|]*?(?<![\w$]){name}\b", command)
-    )
+    """True when a command line may set the variable `name` itself.
+
+    Read from the shell words, so `echo "name=$name"` is not an assignment. Counted: `name=...`
+    or `name+=...` as a command or before one, `export`, `declare`, `typeset`, `local` or
+    `readonly` with `name=...`, `read ... name`, `for name in` and `printf -v name`.
+    """
+    def names(word):
+        match = re.fullmatch(r"(\w+)\+?=.*", word, re.DOTALL)
+        return match.group(1) if match else None
+
+    for words, _ in _simple_commands(command):
+        while words and words[0] in SHELL_KEYWORDS:
+            words = words[1:]
+        while words and names(words[0]):
+            if names(words[0]) == name:
+                return True
+            words = words[1:]
+        if not words:
+            continue
+        program, args = words[0], words[1:]
+        if program in SHELL_DECLARERS and any(names(arg) == name for arg in args):
+            return True
+        if program == "read" and name in args:
+            return True
+        if program == "for" and args[:1] == [name]:
+            return True
+        if program == "printf" and ("-v" + name in args or any(
+                flag == "-v" and value == name for flag, value in zip(args, args[1:]))):
+            return True
+    return False
 
 
 def _shell_commands(job):
@@ -1699,11 +1808,22 @@ def _shell_commands(job):
     for step in (job.get("steps") or []):
         if not isinstance(step, dict):
             continue
-        lines, buf, buf_quote, quote = [], "", None, None
+        lines, buf, buf_quote, quote, heredoc_end = [], "", None, None, None
         for raw in str(step.get("run", "")).splitlines():
+            if heredoc_end is not None:
+                # A heredoc body is text, where a quote mark opens nothing. Its lines are still
+                # read alone, as before, in case the body is fed to a shell.
+                if raw.strip() == heredoc_end:
+                    heredoc_end = None
+                elif _strip_comment(raw).strip():
+                    lines.append(_strip_comment(raw).strip())
+                continue
             line_quote = quote
             line = _strip_comment(raw, line_quote).rstrip()
             quote = _open_quote(line, line_quote)
+            opened = None if line_quote else re.search(r"(?<!<)<<-?(?!<)\s*(['\"]?)(\w+)\1", line)
+            if opened:
+                heredoc_end = opened.group(2)
             if not line.strip():
                 continue
             if not buf:
