@@ -1,4 +1,4 @@
-<!-- Last updated: 2026-11-29 15:50:44 -->
+<!-- Last updated: 2026-12-03 14:16:35 -->
 # Documentation Structure Guide
 
 This file provides a comprehensive overview of the documentation organization to help with navigation, updates, and content creation.
@@ -11,10 +11,10 @@ This file provides a comprehensive overview of the documentation organization to
 ├── answers/         (13 files)  - Tallyfy Answers AI search documentation
 ├── changelog/       (6 files)   - product changelog
 ├── denizen/         (2 files)   - Tallyfy Denizen localization documentation
-└── pro/             (700 files) - Tallyfy Pro main product documentation (90% of all content)
+└── pro/             (706 files) - Tallyfy Pro main product documentation (90% of all content)
 ```
 
-**Total**: 722 .mdx files across 148 directories
+**Total**: 728 .mdx files across 148 directories
 
 > Measured **2026-08-06**. These figures read 585 and 99 until then, having drifted 27% low, and
 > `changelog/` and `404.mdx` were missing from the tree entirely. Re-derive rather than trust:
@@ -27,9 +27,9 @@ This file provides a comprehensive overview of the documentation organization to
 Ordered by size, largest first, so the biggest areas are the ones you see.
 
 ```
-pro/                                   (700 files)
-├── integrations/          (292 files) - Third-party connections
-│   ├── open-api/          (78 files)  - REST API documentation
+pro/                                   (706 files)
+├── integrations/          (296 files) - Third-party connections
+│   ├── open-api/          (81 files)  - REST API documentation
 │   ├── vendors/           (46 files)  - Per-vendor integration guides
 │   ├── middleware/        (43 files)  - Zapier, Make, Power Automate, Workato, Celigo
 │   ├── analytics/         (20 files)  - Analytics and reporting tools
@@ -41,7 +41,7 @@ pro/                                   (700 files)
 │   ├── document-management/ (6 files) - Document systems
 │   ├── email/             (16 files)   - Email integrations
 │   ├── robotics/          (8 files)   - RPA and robotics
-│   ├── webhooks/          (5 files)   - Webhook integrations
+│   ├── webhooks/          (6 files)   - Webhook integrations
 │   ├── azure-translation/ (4 files)   - Azure translation
 │   ├── business-systems/  (2 files)   - Business system connections
 │   ├── interactive-email-actions/ (1 file)
@@ -67,10 +67,10 @@ pro/                                   (700 files)
 ├── tutorials/             (50 files)  - Guided walkthroughs
 ├── miscellaneous/         (32 files)  - Support, troubleshooting, general topics
 │
-├── settings/              (30 files)  - Configuration and preferences
+├── settings/              (32 files)  - Configuration and preferences
 │   ├── billing/           (11 files)  - Plans, invoices, payment
 │   ├── org-settings/      (10 files)  - Organization-wide settings
-│   ├── personal-settings/ (8 files)   - Individual user settings
+│   ├── personal-settings/ (10 files)   - Individual user settings
 │   └── (1 file sits directly in settings/)
 │
 ├── launching/             (14 files)  - Process initiation
@@ -149,7 +149,7 @@ grep -r "form\|field\|data\|variable" /src/content/docs/pro --include="*.mdx"
 1. **Templates & Workflows**: `pro/documenting/templates/` (62 files)
 2. **Task Management**: `pro/tracking-and-tasks/tasks/` (23 files)
 3. **Process Management**: `pro/tracking-and-tasks/processes/` (13 files)
-4. **Integrations**: `pro/integrations/` (292 total files; per-vendor guides live under
+4. **Integrations**: `pro/integrations/` (296 total files; per-vendor guides live under
    `pro/integrations/vendors/` and `pro/integrations/middleware/[vendor]/`, not `pro/integrations/[vendor]/`)
 5. **User Management**: `pro/documenting/members/` + `pro/documenting/guests/` (16 files)
 

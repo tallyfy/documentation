@@ -688,8 +688,9 @@ def _promotion_self_test(case):
     names = ('a.mdx', 'b.mdx', 'c.mdx', 'd.mdx', 'e.mdx', 'f.mdx')
 
     def page(page_id, title, last_updated, one, two, card):
-        # The form the pipeline's YAML dump writes: sorted keys, no newline at the end, and the
-        # generator's CRLF after each card.
+        # The form the pipeline's YAML dump writes: sorted keys, no newline at the end. Each card
+        # ends in CRLF, as the generator wrote until #215, on purpose: CR bytes are the hardest
+        # test that a carry changes no byte it does not own.
         return (f"---\nid: {page_id}\nlastUpdated: {last_updated}\ntitle: {title}\n---\n\n"
                 f"{one}\n\n{two}\n\n## Related articles\n<CardGrid>\n"
                 f"<LinkTitleCard header=\"<b>X</b>\" href=\"/products/x/\" > {card} </LinkTitleCard>\r\n"
@@ -737,7 +738,8 @@ def _promotion_self_test(case):
                 commit("Update lastUpdated dates from Git history", None, bot)
 
         def cards_job(card, *pages):
-            # The generator rewrites each card block and ends each card line in CRLF.
+            # The generator rewrites each card block. Card lines end in CRLF here, as they did
+            # until #215 (see page() above).
             for name in pages:
                 text = read(name)
                 block = text.split("## Related articles", 1)[1]

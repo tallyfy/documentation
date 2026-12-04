@@ -58,7 +58,7 @@ python orchestrator.py upload \
 **Returns**:
 - Public URL: `https://screenshots.tallyfy.com/tallyfy/pro/feature-name.png`
 - Automatically adds to inventory
-- Generates AI captions (when run via Claude Code)
+- Leaves the three captions empty; write them with the caption command below (#529)
 
 ### Replace Existing Screenshot
 
@@ -75,9 +75,14 @@ python orchestrator.py replace \
 
 ### Generate Captions for Existing Image
 
+In a Claude Code session, read the image, write the three captions as `ImageCaptioner.PROMPTS`
+describes them, then write them to the inventory. This needs no R2 credentials, and it exits 1
+and writes nothing when no row has the URL (#529).
+
 ```bash
 python orchestrator.py caption \
-  --url "https://screenshots.tallyfy.com/tallyfy/pro/image.png"
+  --url "https://screenshots.tallyfy.com/tallyfy/pro/image.png" \
+  --alt "..." --descriptive "..." --seo "..."
 ```
 
 ### View Inventory Statistics
@@ -98,11 +103,11 @@ python orchestrator.py stats
 ### System Components
 
 ```
-orchestrator.py       Main CLI - coordinates complete workflow
+orchestrator.py       Main CLI - upload, replace, caption, stats, audit and sync
 ├── r2_uploader.py   Uploads files to Cloudflare R2
-├── image_captioner.py   Generates AI captions (via Claude Code)
 ├── asset_inventory.py   Manages CSV inventory
 └── config.py        Configuration loader
+image_captioner.py    The three caption prompts; its generator is a stub that returns placeholders
 
 Data Flow:
   upload → caption → inventory → documentation_assets.csv
@@ -312,7 +317,7 @@ Current inventory (as of migration):
 
 **For caption quality issues**:
 1. Captions are AI-generated - review and edit in CSV if needed
-2. Regenerate with `python orchestrator.py caption --url "..."`
+2. Rewrite them with `python orchestrator.py caption --url "..." --alt "..." --descriptive "..." --seo "..."`
 3. Manual edits to CSV persist across builds
 
 **For build integration issues**:
