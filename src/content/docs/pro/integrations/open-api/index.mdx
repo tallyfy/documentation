@@ -51,12 +51,12 @@ X-Tallyfy-Client: APIClient
 ```
 
 :::caution[X-Tallyfy-Client header is mandatory]
-Your code *must* include `X-Tallyfy-Client: APIClient`. Requests without it will fail - typically returning "endpoint not found" or a 401 error.
+Your code *must* include `X-Tallyfy-Client: APIClient`. A call to a correct path can still work without it, so a missing header is easy to miss until a path is wrong. With the header, a wrong path gets a `404` from the API with the code `ENDPOINT_NOT_FOUND`. Without it, the request doesn't reach the API, and the `404` says `Not found. Error Code: apsh546.` instead.
 :::
 
 ### How authentication works
 
-This diagram shows how each credential type leads to the same request cycle, and why a missing header still gets rejected.
+This diagram shows how each credential type leads to the same request cycle, and where a request gets rejected.
 
 ```d2
 # How you prove who you are to call the API
@@ -99,12 +99,6 @@ Ask: App calls API {
   style.stroke: "#225930"
 }
 
-Check: Headers included? {
-  shape: diamond
-  style.fill: "#f2faf4"
-  style.stroke: "#225930"
-}
-
 Success: Data returned {
   shape: circle
   style.fill: "#e1f7e6"
@@ -123,19 +117,18 @@ Choice -> OAuthLogin: Third party app
 Personal -> Verify
 AppCred -> Verify
 OAuthLogin -> Verify
-Verify -> Grant
+Verify -> Grant: Valid
+Verify -> Reject: Not valid
 Grant -> Ask
-Ask -> Check
-Check -> Success: Yes
-Check -> Reject: No
+Ask -> Success
 ```
 
-**Diagram description:** Three credential types (a personal token, an app token, or an OAuth login) all funnel into one identity check. Once Tallyfy grants access, the app calls the API, and a missing required header rejects the request even though the credential was valid.
+**Diagram description:** Three credential types (a personal token, an app token, or an OAuth login) all funnel into one identity check. A credential that isn't valid is rejected with a `401`. Once Tallyfy grants access, the app calls the API and gets data back.
 
 **What to notice:**
 - Personal tokens, app tokens, and OAuth logins all lead to the same identity check. No method gets special treatment.
-- A valid credential grants access, but the call still needs the required headers from the section above. A missing `X-Tallyfy-Client` header rejects it anyway.
-- A rejected request here usually means a header problem, not a bad credential. Check the headers first.
+- A valid credential grants access. Send the required headers from the section above on every call anyway, because without `X-Tallyfy-Client` a wrong path returns the `apsh546` error instead of `ENDPOINT_NOT_FOUND`.
+- A `401` here means Tallyfy refused the credential, so check the token first.
 
 ### Available API operations
 
@@ -205,6 +198,7 @@ import PageTree from '@/components/PageTree.astro';
 - [API usage as a third-party application](/products/pro/integrations/open-api/access-api-as-a-third-party-application-instead-of-a-user/) - client credentials flow for multi-user apps.
 - [API code samples](/products/pro/integrations/open-api/code-samples/) - practical examples in various programming languages.
 - [Rich text references](/products/pro/integrations/open-api/rich-text-references/) - the exact markup for referencing a form field, snippet, template or person inside a description you write through the API.
+- [Table query engine](/products/pro/integrations/open-api/table-query-engine/) - sort, filter, count, group, page and export tasks, processes and templates as table rows.
 
 import { CardGrid, LinkTitleCard } from "~/components";
 
