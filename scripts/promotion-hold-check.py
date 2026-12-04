@@ -810,6 +810,16 @@ def self_test():
         )),
     )
     case(
+        "SOURCE RED - a write after a heredoc ended by a quoted word with a hyphen is refused",
+        1,
+        lambda: _source_verdict(_gate(
+            _FETCH_AND_SHOW,
+            "cat <<'END-NOTE'\nstaging's list is next\nEND-NOTE\n"
+            'cp "$RUNNER_TEMP/main-holds.txt" "$RUNNER_TEMP/holds.txt"',
+            _CALL,
+        )),
+    )
+    case(
         "SOURCE RED - a fetch that writes no FETCH_HEAD (--dry-run, --no-write-fetch-head) is refused",
         (1, 1),
         lambda: tuple(
@@ -1132,6 +1142,17 @@ def self_test():
         "the branch echoed as name=value before the fetch": _gate(
             'echo "AUTHORING_BRANCH=$AUTHORING_BRANCH"\n'
             'echo "Hold list for ${AUTHORING_BRANCH}:"\n' + _FETCH_AND_SHOW,
+            _CALL,
+        ),
+        "a << inside quotes, before a fetch, show and wrapped call in one step": _gate(
+            'echo "Hold list <<staging>> follows"\n' + _FETCH_AND_SHOW + "\n" + _CALL
+        ),
+        "a shift and a here-string, before a fetch, show and wrapped call in one step": _gate(
+            'echo $((1 << 2))\ncat <<< "x"\n' + _FETCH_AND_SHOW + "\n" + _CALL
+        ),
+        "a heredoc whose text prints AUTHORING_BRANCH=value, before the fetch": _gate(
+            'cat >> "$GITHUB_STEP_SUMMARY" <<EOF\nAUTHORING_BRANCH=$AUTHORING_BRANCH\nEOF\n'
+            + _FETCH_AND_SHOW,
             _CALL,
         ),
         "fetch and show on one line": _gate(
@@ -1592,7 +1613,7 @@ SHELL_SEQUENCE = (";", "&&", "||")
 # Every operator bash reads, longest first. The lexer joins a run of operator characters into
 # one word, so `true;>"$f"` arrives as 'true', ';>', '$f', and `;>` must be split to be seen.
 SHELL_OPERATORS = (
-    "&>>", "&&", "||", "|&", ">>", ">&", "&>", "<<", "<&", "<>", ">|",
+    "&>>", "<<<", "&&", "||", "|&", ">>", ">&", "&>", "<<", "<&", "<>", ">|",
     ";", "|", "&", "(", ")", ">", "<",
 )
 
@@ -1757,6 +1778,21 @@ SHELL_KEYWORDS = ("if", "then", "else", "elif", "do", "while", "until", "!", "ti
 SHELL_DECLARERS = ("export", "declare", "typeset", "local", "readonly")
 
 
+def _heredoc_end(line):
+    """The word that ends a heredoc this line opens, or None.
+
+    Read from the shell words, so a `<<` inside quotes opens nothing, a here-string `<<<` is
+    not a heredoc, and `<<'END-NOTE'` or `<<-EOF` end at END-NOTE or EOF. `$((a << 2))` is a
+    shift, not a heredoc, so arithmetic is left out first.
+    """
+    words = [word for words, _ in _simple_commands(re.sub(r"\$\(\(.*?\)\)", "", line))
+             for word in words]
+    for word, following in zip(words, words[1:]):
+        if word == "<<":
+            return following[1:] if following.startswith("-") else following
+    return None
+
+
 def _assigns(command, name):
     """True when a command line may set the variable `name` itself.
 
@@ -1808,22 +1844,23 @@ def _shell_commands(job):
     for step in (job.get("steps") or []):
         if not isinstance(step, dict):
             continue
-        lines, buf, buf_quote, quote, heredoc_end = [], "", None, None, None
+        lines, body, buf, buf_quote, quote, heredoc_end = [], set(), "", None, None, None
         for raw in str(step.get("run", "")).splitlines():
             if heredoc_end is not None:
                 # A heredoc body is text, where a quote mark opens nothing. Its lines are still
-                # read alone, as before, in case the body is fed to a shell.
+                # read alone, as before, in case the body is fed to a shell, but text such as
+                # `AUTHORING_BRANCH=$AUTHORING_BRANCH` in it sets nothing.
                 if raw.strip() == heredoc_end:
                     heredoc_end = None
                 elif _strip_comment(raw).strip():
+                    body.add(len(lines))
                     lines.append(_strip_comment(raw).strip())
                 continue
             line_quote = quote
             line = _strip_comment(raw, line_quote).rstrip()
             quote = _open_quote(line, line_quote)
-            opened = None if line_quote else re.search(r"(?<!<)<<-?(?!<)\s*(['\"]?)(\w+)\1", line)
-            if opened:
-                heredoc_end = opened.group(2)
+            if line.strip():
+                heredoc_end = _heredoc_end((line_quote or "") + line + (quote or ""))
             if not line.strip():
                 continue
             if not buf:
@@ -1839,7 +1876,7 @@ def _shell_commands(job):
             lines.append((buf_quote or "") + buf.strip() + (quote or ""))
         env = {
             key: str(value) for key, value in (step.get("env") or {}).items()
-            if not any(_assigns(line, key) for line in lines)
+            if not any(_assigns(line, key) for i, line in enumerate(lines) if i not in body)
         }
         for command in lines:
             for key, value in env.items():
@@ -1866,6 +1903,10 @@ def _shell_commands(job):
 #     `2>/dev/null`).
 #   - The checker run before the show, or after a `cd` with a relative --holds.
 #   - Shape 6: a variable reassigned between the show and the call.
+#   - A checker or fetch run in the background inside `( ) &` or `{ ...; } &`, and a fetch of
+#     another ref backgrounded on an earlier line. Only an `&` right after the command is seen.
+#   - A write behind `do`, `time` or `!`, a fetch retried in a loop that can end without
+#     fetching, and an escaped space just before a `#`, which is read as starting a comment.
 #   - A ref named only by digits, before the honest ref and just before a redirect, as in
 #     `git fetch origin 7 >/dev/null refs/heads/staging`. The 7 is read as the redirect's
 #     descriptor, while git fetches it first.
