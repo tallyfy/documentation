@@ -48,6 +48,13 @@ class R2Uploader:
 
     API_ROOT = 'https://api.cloudflare.com/client/v4'
 
+    # Sent with every object this class uploads (#217). Three days, the same as the Cloudflare
+    # rule gives every response on screenshots.tallyfy.com today, so a later switch of that rule
+    # to respect the origin's header changes nothing for a real image. Not `immutable`, because
+    # `orchestrator.py replace` overwrites the same key with new bytes. `public` tells it apart
+    # from the header the edge writes itself.
+    CACHE_CONTROL = 'public, max-age=259200'
+
     def __init__(self):
         """Initialize R2 uploader with configuration."""
         self.account_id = config.account_id
@@ -137,6 +144,7 @@ class R2Uploader:
 
         headers = dict(self._auth_headers)
         headers['Content-Type'] = content_type
+        headers['Cache-Control'] = self.CACHE_CONTROL
 
         try:
             response = requests.put(
@@ -338,10 +346,72 @@ class R2Uploader:
         return mime_types.get(extension, 'application/octet-stream')
 
 
+def _self_test() -> int:
+    """Prove upload_file sends the Cache-Control header with the object (#217).
+
+    requests.put is swapped for a fake that records what it was sent, and the uploader is
+    built without __init__, so this reads no credential and makes no network call.
+    Returns 0 when every case passes, 1 when one fails.
+    """
+    import tempfile
+
+    results = []
+
+    def check(name, ok, detail=''):
+        results.append(ok)
+        print(f"  [{'ok' if ok else 'FAIL'}] {name}" + (f": {detail}" if detail and not ok else ''))
+
+    class FakeResponse:
+        status_code = 200
+
+        @staticmethod
+        def json():
+            return {'success': True, 'result': {'etag': '"0123abcd"'}}
+
+    sent = []
+
+    def fake_put(url, headers=None, data=None, timeout=None):
+        sent.append({'url': url, 'headers': dict(headers or {}), 'data': data})
+        return FakeResponse()
+
+    uploader = R2Uploader.__new__(R2Uploader)
+    uploader.account_id = 'self-test-account'
+    uploader.r2_token = 'self-test-token'
+    uploader.bucket = 'self-test-bucket'
+    uploader.public_url = 'https://screenshots.example.test'
+
+    real_put = requests.put
+    requests.put = fake_put
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            image = Path(tmp) / 'x.png'
+            image.write_bytes(b'\x89PNG\r\n\x1a\n self-test')
+            result = uploader.upload_file(image, 'tallyfy/pro/x.png')
+    finally:
+        requests.put = real_put
+
+    headers = sent[0]['headers'] if sent else {}
+    check('upload_file sends one PUT to the object URL, with the file type, and reports success',
+          len(sent) == 1 and sent[0]['url'].endswith('/objects/tallyfy/pro/x.png')
+          and headers.get('Content-Type') == 'image/png' and result.get('success') is True,
+          f"puts={len(sent)} content_type={headers.get('Content-Type')} success={result.get('success')}")
+    check('upload_file sends Cache-Control: public, max-age=259200',
+          headers.get('Cache-Control') == 'public, max-age=259200', str(headers.get('Cache-Control')))
+
+    passed = sum(results)
+    print(f"SELF-TEST {'PASSED' if passed == len(results) else 'FAILED'}: "
+          f"{passed} of {len(results)} case(s)")
+    return 0 if passed == len(results) else 1
+
+
 # CLI interface for testing
 if __name__ == '__main__':
     import sys
     import argparse
+
+    # Checked before argparse, which would otherwise demand a file and a key first.
+    if '--self-test' in sys.argv[1:]:
+        sys.exit(_self_test())
 
     parser = argparse.ArgumentParser(description='Upload files to Cloudflare R2')
     parser.add_argument('file', help='File to upload')
