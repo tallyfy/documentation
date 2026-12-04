@@ -1,16 +1,16 @@
 ---
 about_tallyfy: true
-description: Most Tallyfy API failures in Postman come from a missing X-Tallyfy-Client
-  header, wrong grant type, or expired tokens. Fix 401, 404, 422 errors, rate limiting,
-  and file upload issues with ready-to-use debugging scripts.
+description: Most Tallyfy API failures in Postman come from a wrong grant type or
+  expired tokens. Fix 400 errors on the token endpoint, 401, 404 and 422 errors, rate
+  limiting, and file upload issues with ready-to-use debugging scripts.
 id: 3713c7a8d22228e1f903c2c5cc8d5588
-lastUpdated: 2026-03-22
+lastUpdated: 2026-12-03
 sidebar:
   order: 6
 title: Troubleshooting common issues
 ---
 
-To fix Postman errors with Tallyfy's API, check the `X-Tallyfy-Client` header first, verify your authentication grant type is `password` (not `client_credentials`), and make sure tokens haven't expired. These three issues cause most Tallyfy API failures.
+To fix Postman errors with Tallyfy's API, verify your authentication grant type is `password` (not `client_credentials`), and make sure tokens haven't expired. These two issues cause most Tallyfy API failures.
 
 ## Authentication errors
 
@@ -18,24 +18,18 @@ To fix Postman errors with Tallyfy's API, check the `X-Tallyfy-Client` header fi
 
 Here are the most common causes, in order of likelihood:
 
-1. **Missing X-Tallyfy-Client header**
-   ```
-   X-Tallyfy-Client: APIClient
-   ```
-   Every request needs this header. It's how Tallyfy identifies the client type making API calls.
-
-2. **Wrong grant type**
+1. **Wrong grant type**
    - You used: `grant_type=client_credentials`
    - You need: `grant_type=password`
    - Client credentials grant is only for system-level app operations (tokens last 7 days). For user-context work, always use the password grant.
 
-3. **Expired token**
+2. **Expired token**
    - Access tokens from the password grant last **6 months** (not 1 hour)
    - Refresh tokens last **12 months**
    - Client credentials tokens last **7 days**
    - If you're unsure, just re-authenticate and get a fresh token
 
-4. **Bearer token format**
+3. **Bearer token format**
    ```
    // Wrong formats:
    Authorization: Bearer[token]       // no space
@@ -87,6 +81,8 @@ The API returns two different 404 messages depending on the cause:
 
 - **Wrong URL path** returns: `{"error": true, "message": "API endpoint not found", "code": "ENDPOINT_NOT_FOUND"}`
 - **Missing resource** returns: `{"error": true, "message": "Resource not found", "code": "RESOURCE_NOT_FOUND"}`
+
+Sent without the `X-Tallyfy-Client` header, a wrong path gets `Not found. Error Code: apsh546.` instead, because the request doesn't reach the API.
 
 **Common path mistakes**:
 ```javascript
@@ -178,8 +174,8 @@ async function processItemsWithDelay(items, delayMs = 150) {
 Body: form-data
   - name: [File type, select your file]
   - uploaded_from: [Text, e.g., "ko_field" or a form field ID]
-  - subject_type: [Text, "Template" or "Process"]
-  - subject_id: [Text, the template or process ID]
+  - subject_type: [Text, "Checklist" for a template, "Run" for a process or "Task" for a one-off task]
+  - subject_id: [Text, the template, process or one-off task ID]
 ```
 
 **File too large** - Tallyfy's upload limit is **100MB**.

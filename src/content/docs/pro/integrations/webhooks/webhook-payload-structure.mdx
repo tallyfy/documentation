@@ -6,7 +6,7 @@ description: Tallyfy webhook payloads are JSON. Process events send the process 
   deduplicate on. Most webhooks leave out top secret tasks other than the one the
   event is about.
 id: cc0413cd0b5c6311cce80303a5e640cd
-lastUpdated: 2026-12-02
+lastUpdated: 2026-12-03
 sidebar:
   order: 3
 title: Webhook payload structure
@@ -108,6 +108,14 @@ A task that's left out is missing from these fields:
 - `next_task` skips it and names the next task the webhook may show, or is empty (`[]`) when there isn't one.
 
 `this_task` always describes the task the event is about, even when it's top secret. A watch on a task, process or member gets a `task.completed` or `task.assigned` event about a top secret task only when the watch's owner can see that task. Every other task event follows the same rules as `task.completed`, for which tasks it leaves out and for who receives it.
+
+## Watches and their owner's access
+
+A watch sends only what its owner can still open. A watch on a task, process or member sends an event only when its owner can open the process and see the task. A [watch on a template](#watches-on-a-template) sends only while its owner can open the template. Tallyfy checks when it sends, so someone who loses access to a process stops hearing about it, by email, in a digest or at a web address.
+
+A watch that belongs to a deactivated or removed member sends nothing. The watch is kept, so it sends again if the member is reactivated. A guest's watch sends nothing while that guest's access to your organization is turned off.
+
+Organization-wide webhooks and step, template and task webhooks aren't watches, so this rule doesn't apply to them.
 
 ## Process-level webhook payload
 
@@ -218,10 +226,10 @@ Process Webhook Payload
 
   "guest-links": {
     "external.reviewer@vendor.com": {
-      "link_for_guest": "https://go.tallyfy.com/guest-all-task/org789xyz123/guestcode123abc"
+      "link_for_guest": "https://go.tallyfy.com/public/organizations/org789xyz123/guest/guestcode123abc/tasks"
     },
     "compliance@vendor.com": {
-      "link_for_guest": "https://go.tallyfy.com/guest-all-task/org789xyz123/guestcode456def"
+      "link_for_guest": "https://go.tallyfy.com/public/organizations/org789xyz123/guest/guestcode456def/tasks"
     }
   },
 
@@ -450,10 +458,10 @@ Task Webhook Payload
 
   "guest-links": {
     "external.reviewer@vendor.com": {
-      "link_for_guest": "https://go.tallyfy.com/guest-all-task/org789xyz123/guestcode123abc"
+      "link_for_guest": "https://go.tallyfy.com/public/organizations/org789xyz123/guest/guestcode123abc/tasks"
     },
     "compliance@vendor.com": {
-      "link_for_guest": "https://go.tallyfy.com/guest-all-task/org789xyz123/guestcode456def"
+      "link_for_guest": "https://go.tallyfy.com/public/organizations/org789xyz123/guest/guestcode456def/tasks"
     }
   },
 
@@ -874,21 +882,27 @@ Tallyfy adds the last two whenever it can sign the delivery.
 
 ## Guest links
 
-The `guest-links` object provides direct access URLs for all guest assignees in a process, apart from a guest assigned only to a top secret task the webhook leaves out. You can put these links in your own email or SMS reminders, sent through Zapier, Make or Twilio, or show them in a CRM record or a client portal.
+The `guest-links` object provides direct access URLs for the guest assignees in a process. [Key details](#key-details) says which guests a webhook leaves out. You can put these links in your own email or SMS reminders, sent through Zapier, Make or Twilio, or show them in a CRM record or a client portal.
 
 ### Structure
 
 ```json
 "guest-links": {
   "guest.email@company.com": {
-    "link_for_guest": "https://go.tallyfy.com/guest-all-task/{org_id}/{guest_code}"
+    "link_for_guest": "https://go.tallyfy.com/public/organizations/{org_id}/guest/{guest_code}/tasks"
   }
 }
 ```
 
 ### Key details
 
-Process-level and task-level webhooks both carry `guest-links`. It lists every guest assigned anywhere in the process once, except a guest assigned only to a [top secret task](#top-secret-tasks) the webhook leaves out. A link opens the guest's tasks with no login, and a guest's code stays the same for the life of the process.
+Process-level and task-level webhooks both carry `guest-links`. It lists every guest assigned anywhere in the process once, except a guest assigned only to a [top secret task](#top-secret-tasks) the webhook leaves out. Some webhooks list fewer:
+
+- A watch that belongs to a member who isn't an administrator lists only the guests whose link that member may see. That's a guest with a task in a process the member can open, or a guest on a one-off task the member can see.
+- A guest's own watch lists only that guest's link.
+- A template or step webhook lists no guests for a process with its own process permissions, which limit who can view it.
+
+A link opens the guest's tasks with no login, and a guest's code stays the same for the life of the process.
 
 ## Form field structures
 
