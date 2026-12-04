@@ -165,8 +165,8 @@ issue (#88, #118).
   and would pass when it couldn't compute an answer.
 - ⚠️ **A hold blocks a PUBLICATION and cannot block a DELETION.** This follows from the line
   above and is exactly backwards from what most people assume when they reach for a hold. The
-  candidate set is `git ls-tree` of the promoted commit (`promotion-hold-check.py:176`, matched
-  at `:131`), and a file being deleted is absent from that tree, so it matches no glob and the
+  candidate set is `git ls-tree` of the promoted commit (`check()` in `promotion-hold-check.py`, matched
+  in `matching_paths()`), and a file being deleted is absent from that tree, so it matches no glob and the
   gate passes green while the deletion ships. Measured 2026-08-13 with the checker's own
   fixture builder, both directions on one invocation: same hold list, same branch, held path
   present → `rc=1` blocked, held path absent → `rc=0` ships (tallyfy/documentation#135). There
@@ -210,6 +210,13 @@ issue (#88, #118).
 #### Verifying deployment
 - Staging: `curl -s https://staging.tallyfy.com/products/pro/ | head -50`
 - Production: `curl -s https://tallyfy.com/products/pro/ | head -50`
+- Dated 2026-12-03 (#184): the two lines above show that each site answers, not which build it serves. To see whether your change reached staging, count a phrase you added on its page, on both sites. Set `P` to the phrase and `U` to the page's path after `/products/`:
+
+  ```bash
+  P='a phrase you added'; U='pro/launching/troubleshooting-launch-permissions'; Q="zq-made-up-$RANDOM"; for H in staging.tallyfy.com tallyfy.com; do B=$(curl -sf "https://$H/products/$U/") && [ -n "$B" ] && echo "$H phrase=$(printf '%s' "$B" | /usr/bin/grep -oF -e "$P" | wc -l | tr -d ' ') made-up=$(printf '%s' "$B" | /usr/bin/grep -oF -e "$Q" | wc -l | tr -d ' ') chars=${#B}" || echo "$H COULD NOT FETCH"; done
+  ```
+
+  Your change is on staging when `phrase` is at least 1 on staging.tallyfy.com. It has not reached production while `phrase` is 0 on tallyfy.com, and right after a promotion that can also be the cache (see "Cache purge timing" below). `made-up` is a phrase no page has, so it must be 0 on both sites; anything else means the count is broken. `COULD NOT FETCH` means that site returned no page, so the counts say nothing. Pick a phrase with no quote marks or ampersands, which the page's HTML may encode. Measured 2026-12-03 on that page with `P='Whoever launches'`, which only staging had: `staging.tallyfy.com phrase=3 made-up=0 chars=355282` and `tallyfy.com phrase=0 made-up=0 chars=355117`. A phrase only production had, `how to fix the most common issues`, counted 0 and 1, and a page that does not exist printed `COULD NOT FETCH` for both sites.
 - Check CF Pages build: GitHub Actions logs show sync status
 - **Verifying a PROD (main) deploy:** `gh run list` mislabels the `workflow_run`-triggered main pipeline as `[staging]` (it runs in the default-branch context), so don't trust its branch label. Instead confirm: (1) what the run's `sync` job did, and (2) when it committed, that the CF Pages `support-docs` production deployment for that commit reached `deploy/success`.
 

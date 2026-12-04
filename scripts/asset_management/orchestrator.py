@@ -2,13 +2,15 @@
 """
 Asset Management Orchestrator - Main CLI interface.
 
-Coordinates the complete workflow:
-  upload → caption generation → inventory update
+Uploads an image and records it in the inventory, then, as a separate step, writes its
+captions.
 
 Captioning is deliberately TWO PHASE. `upload` puts the image on R2 and inventories it; it
-does not caption. `caption` writes caption text, and only works inside a Claude Code session,
-which is what can actually read the image. Neither command pretends to have done the other's
-job, which they both used to do (tallyfy/documentation#117).
+does not caption. `caption` writes three captions that someone wrote by reading the image,
+normally in a Claude Code session (ImageCaptioner.PROMPTS says what each one holds). Neither
+command pretends to have done the other's job, which they both used to do
+(tallyfy/documentation#117). Until #529 `caption` took only --url and asked a stub for the
+text, so it could never write anything.
 
 Usage examples:
   # Upload a new screenshot (inventoried, NOT captioned)
@@ -22,9 +24,12 @@ Usage examples:
     --file updated.png \\
     --key "tallyfy/pro/existing-feature.png"
 
-  # Generate captions for existing image
+  # Write the three captions for an image already in the inventory (no R2 credentials needed)
   python orchestrator.py caption \\
-    --url "https://screenshots.tallyfy.com/image.png"
+    --url "https://screenshots.tallyfy.com/image.png" \\
+    --alt "Task list with due dates" \\
+    --descriptive "Tallyfy task list showing ..." \\
+    --seo "Tallyfy task list due dates ..."
 
   # View inventory statistics
   python orchestrator.py stats
@@ -49,20 +54,20 @@ MAX_IMAGE_DIMENSION = 2000
 # single place that translation happens; keep it in step with both sides.
 # Dated 2026-11-05 (#462): the writer now uses extrasaction='raise', so such keys stop the
 # write with an error instead of vanishing. The map is still where the translation happens.
+# Dated 2026-12-03 (#529): nothing here calls the captioner any more, so there is nothing to
+# translate. The map's values are the three caption columns, which an upload or replace
+# of changed bytes clears.
 CAPTION_COLUMNS = {
     'alt_text': 'ai_caption_alt',
     'descriptive': 'ai_caption_descriptive',
     'seo': 'ai_caption_seo',
 }
 
-# image_captioner._generate_single_caption is a documented stub that returns this shape when
-# it is called outside a Claude Code session. Treat it as "no caption", never as text.
-PLACEHOLDER_RE = re.compile(r'^\s*\[CAPTION NEEDED\b', re.IGNORECASE)
 
-
-def is_placeholder(value: str) -> bool:
-    """True when a caption is the stub's placeholder rather than real text."""
-    return bool(PLACEHOLDER_RE.match(value or ''))
+def caption_command(url: str) -> str:
+    """The command that writes an image's three captions, as the upload hints print it."""
+    return (f'python3 orchestrator.py caption --url "{url}" --alt "<alt text>" '
+            f'--descriptive "<descriptive caption>" --seo "<SEO caption>"')
 
 
 IMAGE_SUFFIXES = {'.png', '.jpg', '.jpeg', '.gif', '.webp'}
@@ -108,7 +113,6 @@ def image_changed(previous: dict, new_sha256: str, new_etag: str) -> Optional[bo
 
 try:
     from r2_uploader import R2Uploader
-    from image_captioner import ImageCaptioner, generate_captions_via_claude
     from asset_inventory import AssetInventory
     from config import config
 except ImportError as e:
@@ -123,7 +127,6 @@ class AssetOrchestrator:
     def __init__(self):
         """Initialize orchestrator with all components."""
         self.uploader = R2Uploader()
-        self.captioner = ImageCaptioner()
         self.inventory = AssetInventory()
 
     def ensure_max_dimension(self, file_path: Path, max_dim: int = MAX_IMAGE_DIMENSION) -> Path:
@@ -211,7 +214,7 @@ class AssetOrchestrator:
         keep_captions: bool = False
     ) -> dict:
         """
-        Complete upload workflow: upload → caption → inventory.
+        Upload workflow: upload, then inventory. It does not caption; `caption` does that.
 
         Args:
             file_path: Local file to upload
@@ -277,8 +280,9 @@ class AssetOrchestrator:
             captions_pending = True
             print("\n[2/3] Captions: NOT generated here.")
             print("   This command inventories the image. It does not caption it.")
-            print("   Caption it in a Claude Code session, which has the vision capability:")
-            print(f"     python3 orchestrator.py caption --url {upload_result['url']}")
+            print("   Caption it in a Claude Code session: read the image, write the three")
+            print("   captions, then run:")
+            print(f"     {caption_command(upload_result['url'])}")
         else:
             print("\n[2/3] Skipping captions (--skip-captions)")
 
@@ -341,8 +345,9 @@ class AssetOrchestrator:
 
         if captions_cleared:
             print("   ⚠️  The image changed, so its three captions were cleared and it is queued")
-            print("      for captioning again. Caption it in a Claude Code session:")
-            print(f"     python3 orchestrator.py caption --url {upload_result['url']}")
+            print("      for captioning again. Caption it in a Claude Code session: read the")
+            print("      image, write the three captions, then run:")
+            print(f"     {caption_command(upload_result['url'])}")
             print("      (Pass --keep-captions next time if a swap leaves the captions true.)")
         elif captions_pending and not (previous and (previous.get('ai_caption_alt') or '').strip()):
             print("   ⚠️  This asset has NO captions yet. Its alt text will be empty until you")
@@ -406,79 +411,6 @@ class AssetOrchestrator:
             keep_captions=keep_captions
         )
 
-    def generate_captions_only(self, url: str) -> dict:
-        """
-        Generate captions for an existing image (URL).
-
-        Args:
-            url: Image URL to generate captions for
-
-        Returns:
-            dict: Captions generated
-        """
-        print(f"🎨 Generating captions for: {url}")
-        print("   ⚠️  This requires Claude Code execution context")
-
-        # Extract r2_key from URL
-        r2_key = url.replace(config.r2_public_url + '/', '')
-
-        # Find in inventory
-        asset = self.inventory.find_asset(by_url=url)
-        if not asset:
-            return {
-                'success': False,
-                'error': 'Asset not found in inventory'
-            }
-
-        print(f"   Found in inventory: {asset['filename']}")
-
-        captions = self.captioner.generate_captions(url)
-
-        # The generator returns alt_text/descriptive/seo; the CSV columns are
-        # ai_caption_alt/ai_caption_descriptive/ai_caption_seo. asset_inventory writes with
-        # extrasaction='ignore', so passing the generator's keys straight through wrote
-        # NOTHING and reported success. Translate explicitly (tallyfy/documentation#117).
-        # Since #462 the writer raises on such keys instead (see CAPTION_COLUMNS above).
-        row = {
-            CAPTION_COLUMNS[key]: value
-            for key, value in captions.items()
-            if key in CAPTION_COLUMNS
-        }
-
-        unmapped = sorted(set(captions) - set(CAPTION_COLUMNS))
-        if unmapped:
-            return {
-                'success': False,
-                'error': (f"captioner returned unknown key(s) {unmapped}; refusing to write. "
-                          f"Expected any of {sorted(CAPTION_COLUMNS)}.")
-            }
-
-        # A stub or a failed generation yields placeholders or blanks. Writing those over a
-        # real caption is worse than doing nothing, and reporting success for it is how the
-        # gap stayed invisible.
-        usable = {k: v for k, v in row.items() if v and not is_placeholder(v)}
-        if not usable:
-            return {
-                'success': False,
-                'error': ("no usable captions were produced. This command only works inside a "
-                          "Claude Code session, where the image can be read with native vision. "
-                          "Nothing was written to the inventory.")
-            }
-
-        self.inventory.update_asset(r2_key, usable)
-
-        written = ', '.join(sorted(usable))
-        skipped = sorted(set(row) - set(usable))
-        print(f"   ✅ Wrote {len(usable)} caption(s) to the inventory: {written}")
-        if skipped:
-            print(f"   ⚠️  Left unchanged (empty or placeholder): {', '.join(skipped)}")
-
-        return {
-            'success': True,
-            'captions': usable,
-            'skipped': skipped,
-        }
-
     def show_stats(self) -> dict:
         """Display inventory statistics."""
         stats = self.inventory.get_stats()
@@ -534,7 +466,8 @@ class _FakeUploader:
 
 
 def _self_test() -> int:
-    """Prove upload and replace record provenance and re-queue a changed image (#462).
+    """Prove upload and replace record provenance and re-queue a changed image (#462), and
+    that caption writes the three captions or exits 1 without writing (#529, #186).
 
     Runs AssetOrchestrator against a fake uploader and a CSV in a temporary directory, so
     it needs no credentials and never uploads anything or touches documentation_assets.csv.
@@ -573,7 +506,6 @@ def _self_test() -> int:
                 writer.writerows(dict({c: '' for c in AssetInventory.COLUMNS}, **r) for r in rows)
             orch = AssetOrchestrator.__new__(AssetOrchestrator)
             orch.uploader = _FakeUploader()
-            orch.captioner = None
             orch.inventory = AssetInventory(csv_path)
             return orch
 
@@ -691,11 +623,14 @@ def _self_test() -> int:
         check('upload over an existing key with new bytes clears the captions',
               row(orch, 'tallyfy/pro/a.png').get('ai_caption_alt') == '')
 
-        # 10. The command line passes the flags through. main() builds its orchestrator by
-        #     name, so it is pointed at the fake one for these runs and restored after.
+        # 10. The command line passes the flags through. main() builds its orchestrator and,
+        #     for caption, its inventory by name, so both names are pointed at the fixture for
+        #     these runs and restored after. No run of main() here can reach the real CSV.
         def cli(argv, orch):
-            saved_argv, saved_cls = sys.argv, globals()['AssetOrchestrator']
+            saved_argv = sys.argv
+            saved = {name: globals()[name] for name in ('AssetOrchestrator', 'AssetInventory')}
             globals()['AssetOrchestrator'] = lambda: orch
+            globals()['AssetInventory'] = lambda: orch.inventory
             sys.argv = ['orchestrator.py'] + argv
             try:
                 with contextlib.redirect_stdout(io.StringIO()):
@@ -704,7 +639,7 @@ def _self_test() -> int:
                 return exc.code
             finally:
                 sys.argv = saved_argv
-                globals()['AssetOrchestrator'] = saved_cls
+                globals().update(saved)
             return None
 
         orch = fresh([captioned_row])
@@ -721,6 +656,74 @@ def _self_test() -> int:
         code = cli(['upload', '--file', str(new_file), '--key', 'launchbrightly/x.png', '--no-resize'], orch)
         check('upload of a launchbrightly/ key on the command line exits 1 and uploads nothing',
               code == 1 and orch.uploader.calls == [], str(code))
+
+        # 11. caption writes the three captions it is given, and exits 1 without writing when
+        #     no row has the URL or a caption is empty (#529, #186). The first case shows the
+        #     sha256 probe sees a write, so "unchanged" in the later cases means something.
+        def csv_sha():
+            return hashlib.sha256(csv_path.read_bytes()).hexdigest()
+
+        new_text = ['--alt', 'New alt', '--descriptive', 'New descriptive', '--seo', 'New seo']
+        plain_url = f'{config.r2_public_url}/tallyfy/pro/a.png'
+        orch = fresh([dict(captioned_row, production_url=plain_url)])
+        before = csv_sha()
+        code = cli(['caption', '--url', plain_url] + new_text, orch)
+        r = row(orch, 'tallyfy/pro/a.png')
+        written = (r.get('ai_caption_alt'), r.get('ai_caption_descriptive'), r.get('ai_caption_seo'))
+        check('caption writes all three captions to a plain row, changes the CSV and exits 0',
+              code == 0 and csv_sha() != before and written == ('New alt', 'New descriptive', 'New seo'),
+              str((code, written)))
+
+        # The 11 rows #186 measured hold production_url with %2F. Both that form and the
+        # slash form upload prints must reach the row.
+        encoded_url = f'{config.r2_public_url}/tallyfy%2Fpro%2Fenc.png'
+        for label, url in (('as the row holds it, with %2F', encoded_url),
+                           ('in the slash form upload prints', f'{config.r2_public_url}/tallyfy/pro/enc.png')):
+            orch = fresh([dict(captioned_row, r2_key='tallyfy/pro/enc.png', production_url=encoded_url)])
+            code = cli(['caption', '--url', url] + new_text, orch)
+            alt = row(orch, 'tallyfy/pro/enc.png').get('ai_caption_alt')
+            check(f'caption writes a url-encoded row given its URL {label}',
+                  code == 0 and alt == 'New alt', str((code, alt)))
+
+        orch = fresh([dict(captioned_row, production_url=plain_url)])
+        before = csv_sha()
+        code = cli(['caption', '--url', f'{config.r2_public_url}/tallyfy/pro/no-such-image.png'] + new_text, orch)
+        check('caption of a URL no row has exits 1 and leaves the CSV sha256 unchanged',
+              code == 1 and csv_sha() == before, str(code))
+
+        for label, alt in (('an empty --alt', '  '),
+                           ('a placeholder --alt', '[CAPTION NEEDED: alt_text for a.png]'),
+                           ("the upload hint's own --alt", '<alt text>'),
+                           ('an --alt of only dots', '...')):
+            orch = fresh([dict(captioned_row, production_url=plain_url)])
+            before = csv_sha()
+            code = cli(['caption', '--url', plain_url, '--alt', alt, '--descriptive', 'D', '--seo', 'S'], orch)
+            check(f'caption refuses {label}, exits 1 and leaves the CSV sha256 unchanged',
+                  code == 1 and csv_sha() == before, str(code))
+
+        # The hint an upload prints, pasted as-is without filling it in, writes nothing.
+        import shlex
+        orch = fresh([dict(captioned_row, production_url=plain_url)])
+        before = csv_sha()
+        code = cli(shlex.split(caption_command(plain_url))[2:], orch)
+        check('the caption command printed by an upload, run as-is, exits 1 and leaves the CSV sha256 unchanged',
+              code == 1 and csv_sha() == before, str(code))
+
+        # 12. Both upload hints print the caption command with its three caption flags.
+        def printed(fn, *args, **kwargs):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                fn(*args, **kwargs)
+            return out.getvalue()
+
+        new_hint = caption_command(f'{config.r2_public_url}/tallyfy/pro/new.png')
+        changed_hint = caption_command(plain_url)
+        out_new = printed(fresh([]).upload_asset, new_file, 'tallyfy/pro/new.png', resize=False)
+        out_changed = printed(fresh([captioned_row]).replace_asset, new_file, 'tallyfy/pro/a.png', resize=False)
+        check('a new upload and a changed replace both print the caption command with --alt, '
+              '--descriptive and --seo',
+              new_hint in out_new and changed_hint in out_changed
+              and all(flag in new_hint for flag in ('--alt', '--descriptive', '--seo')))
 
     passed = sum(results)
     print(f"SELF-TEST {'PASSED' if passed == len(results) else 'FAILED'}: "
@@ -739,7 +742,7 @@ def main():
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
-  # Upload new screenshot with auto-captions
+  # Upload new screenshot (inventoried, not captioned)
   python orchestrator.py upload \\
     --file ~/Desktop/screenshot.png \\
     --key "tallyfy/pro/feature-name.png" \\
@@ -750,9 +753,10 @@ Examples:
     --file ~/Desktop/updated.png \\
     --key "tallyfy/pro/existing-feature.png"
 
-  # Generate captions only
+  # Write the three captions you wrote after reading the image
   python orchestrator.py caption \\
-    --url "https://screenshots.tallyfy.com/tallyfy/pro/image.png"
+    --url "https://screenshots.tallyfy.com/tallyfy/pro/image.png" \\
+    --alt "..." --descriptive "..." --seo "..."
 
   # View statistics
   python orchestrator.py stats
@@ -786,9 +790,14 @@ Examples:
     replace_parser.add_argument('--keep-captions', action='store_true',
                                 help='Keep the captions even when the bytes change (a cosmetic swap)')
 
-    # Caption command
-    caption_parser = subparsers.add_parser('caption', help='Generate captions for existing image')
-    caption_parser.add_argument('--url', required=True, help='Image URL')
+    # Caption command (no R2 credentials needed)
+    caption_parser = subparsers.add_parser(
+        'caption', help='Write the three captions for an image already in the inventory')
+    caption_parser.add_argument('--url', required=True,
+                                help='Image URL, as upload printed it or as the inventory holds it')
+    caption_parser.add_argument('--alt', required=True, help='Alt text: what the image shows, 1 to 2 sentences')
+    caption_parser.add_argument('--descriptive', required=True, help='Descriptive caption: 2 to 4 sentences')
+    caption_parser.add_argument('--seo', required=True, help='SEO caption: feature names and user actions')
 
     # Stats command
     subparsers.add_parser('stats', help='Show inventory statistics')
@@ -834,6 +843,22 @@ Examples:
             tag = 'DRY-RUN' if s['dry_run'] else 'APPLIED'
             print(f"[{tag}] added={s['added']} (live images={s['added_images_live']}, "
                   f"dead={s['added_dead']}) refreshed_refs={s['refreshed_refs']}")
+        sys.exit(0)
+
+    # Caption writes through audit_sync.set_caption, which matches the URL with or without
+    # %2F encoding, returns False when no row has it, and refuses empty or placeholder text.
+    # Like audit and sync it never builds the R2 uploader, so it needs no credentials (#529, #186).
+    if args.command == 'caption':
+        from audit_sync import set_caption
+        try:
+            written = set_caption(AssetInventory(), args.url, args.alt, args.descriptive, args.seo)
+        except ValueError as error:
+            print(f"❌ {error}, so nothing was written.")
+            sys.exit(1)
+        if not written:
+            print(f"❌ No inventory row has the URL {args.url}, so nothing was written.")
+            sys.exit(1)
+        print(f"✅ Wrote the three captions for {args.url}")
         sys.exit(0)
 
     # Verify configuration first
@@ -895,16 +920,6 @@ Examples:
                 sys.exit(0)
             else:
                 print(f"\n❌ Replacement failed: {result.get('error')}")
-                sys.exit(1)
-
-        elif args.command == 'caption':
-            result = orchestrator.generate_captions_only(args.url)
-
-            if result['success']:
-                print(f"\n✅ Captions generated!")
-                sys.exit(0)
-            else:
-                print(f"\n❌ Caption generation failed: {result.get('error')}")
                 sys.exit(1)
 
         elif args.command == 'stats':
