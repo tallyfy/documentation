@@ -54,24 +54,21 @@ MAX_IMAGE_DIMENSION = 2000
 # single place that translation happens; keep it in step with both sides.
 # Dated 2026-11-05 (#462): the writer now uses extrasaction='raise', so such keys stop the
 # write with an error instead of vanishing. The map is still where the translation happens.
+# Dated 2026-12-03 (#529): nothing here calls the captioner any more, so there is nothing to
+# translate. The map's values are the three caption columns, which an upload or replace
+# of changed bytes clears.
 CAPTION_COLUMNS = {
     'alt_text': 'ai_caption_alt',
     'descriptive': 'ai_caption_descriptive',
     'seo': 'ai_caption_seo',
 }
 
-# image_captioner._generate_single_caption is a documented stub that returns this shape, and
-# image_captioner.py prints it as its "PLACEHOLDER RESULT". Treat it as "no caption", never as
-# text, so `caption` refuses it the same way it refuses an empty caption.
-PLACEHOLDER_RE = re.compile(r'^\s*\[CAPTION NEEDED\b', re.IGNORECASE)
-# The upload hint's own fill-ins, such as "<alt text>", and a bare "..." from the docs' examples.
-# A hint pasted without filling it in must not write them as captions.
-HINT_PLACEHOLDER_RE = re.compile(r'^\s*(<[^<>]*>|\.+)\s*$')
-
 
 def is_placeholder(value: str) -> bool:
-    """True when a caption is the stub's placeholder or a hint fill-in, not real text."""
-    return bool(PLACEHOLDER_RE.match(value or '') or HINT_PLACEHOLDER_RE.match(value or ''))
+    """True when a caption is a placeholder, such as image_captioner's "[CAPTION NEEDED ...",
+    not real text. The rule lives in audit_sync, beside set_caption, which refuses it."""
+    from audit_sync import is_placeholder as _is_placeholder
+    return _is_placeholder(value)
 
 
 def caption_command(url: str) -> str:
@@ -856,16 +853,15 @@ Examples:
         sys.exit(0)
 
     # Caption writes through audit_sync.set_caption, which matches the URL with or without
-    # %2F encoding and returns False when no row has it. Like audit and sync it never builds
-    # the R2 uploader, so it needs no credentials (#529, #186).
+    # %2F encoding, returns False when no row has it, and refuses empty or placeholder text.
+    # Like audit and sync it never builds the R2 uploader, so it needs no credentials (#529, #186).
     if args.command == 'caption':
         from audit_sync import set_caption
-        captions = {'--alt': args.alt, '--descriptive': args.descriptive, '--seo': args.seo}
-        unusable = [flag for flag, text in captions.items() if not text.strip() or is_placeholder(text)]
-        if unusable:
-            print(f"❌ Empty or placeholder text in {', '.join(unusable)}, so nothing was written.")
+        try:
+            written = set_caption(AssetInventory(), args.url, args.alt, args.descriptive, args.seo)
+        except ValueError as error:
+            print(f"❌ {error}, so nothing was written.")
             sys.exit(1)
-        written = set_caption(AssetInventory(), args.url, args.alt, args.descriptive, args.seo)
         if not written:
             print(f"❌ No inventory row has the URL {args.url}, so nothing was written.")
             sys.exit(1)

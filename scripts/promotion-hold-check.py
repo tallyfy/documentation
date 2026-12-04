@@ -45,7 +45,7 @@ class CheckerError(Exception):
     cause from another instead of passing on whichever error happened to come first (#272).
     """
 
-    def __init__(self, message, *, kind):
+    def __init__(self, message, *, kind="unspecified"):
         super().__init__(message)
         self.kind = kind
 
@@ -693,6 +693,66 @@ def self_test():
         )),
     )
     case(
+        "SOURCE RED - a write to the shown file on the line that closes a two-line quote is refused",
+        1,
+        lambda: _source_verdict(_gate(
+            _FETCH_AND_SHOW,
+            'echo "copying,\ndone"; cp "$RUNNER_TEMP/main-holds.txt" "$RUNNER_TEMP/holds.txt"',
+            _CALL,
+        )),
+    )
+    case(
+        "SOURCE RED - a write glued to ; or && with no space is refused",
+        (1, 1),
+        lambda: tuple(
+            _source_verdict(_gate(_FETCH_AND_SHOW, write, _CALL))
+            for write in (
+                'true;>"$RUNNER_TEMP/holds.txt"',
+                'true&&(cp "$RUNNER_TEMP/main-holds.txt" "$RUNNER_TEMP/holds.txt")',
+            )
+        ),
+    )
+    case(
+        "SOURCE RED - a fetch that appends to FETCH_HEAD (--append, -a, -qa) is refused",
+        (1, 1, 1),
+        lambda: tuple(
+            _source_verdict(_gate(
+                "git fetch --no-tags origin main\n"
+                f"git fetch {flag} origin refs/heads/staging\n" + _SHOW, _CALL
+            ))
+            for flag in ("--append", "-a", "-qa")
+        ),
+    )
+    case(
+        "SOURCE RED - a fetch of main earlier on the show's own line is refused",
+        1,
+        lambda: _source_verdict(_gate(_FETCH + "\ngit fetch origin main && " + _SHOW, _CALL)),
+    )
+    case(
+        "SOURCE RED - a script that sets AUTHORING_BRANCH itself is refused (export, read)",
+        (1, 1, 1),
+        lambda: tuple(
+            _source_verdict(_gate(setting + "\n" + _FETCH_AND_SHOW, _CALL))
+            for setting in (
+                "AUTHORING_BRANCH=main",
+                "export AUTHORING_BRANCH=main",
+                "read -r AUTHORING_BRANCH < branch.txt",
+            )
+        ),
+    )
+    case(
+        "SOURCE RED - the checker run in the background with & is refused",
+        1,
+        lambda: _source_verdict(_gate(
+            _FETCH_AND_SHOW, _CALL + ' &\ncp "$RUNNER_TEMP/main-holds.txt" "$RUNNER_TEMP/holds.txt"\nwait'
+        )),
+    )
+    case(
+        "ERROR - a CheckerError raised without a kind still has one, so main() exits 2",
+        "unspecified",
+        lambda: CheckerError("no kind given").kind,
+    )
+    case(
         "SOURCE RED - a fetch that writes no FETCH_HEAD (--dry-run, --no-write-fetch-head) is refused",
         (1, 1),
         lambda: tuple(
@@ -1007,6 +1067,12 @@ def self_test():
             'python promotion-hold-check.py --commit "$HEAD_SHA" --branch "$HEAD_BRANCH" '
             '--holds="$RUNNER_TEMP/holds.txt"',
         ),
+        "fetch and show on one line": _gate(
+            "git fetch --no-tags origin refs/heads/staging && " + _SHOW, _CALL
+        ),
+        "the checker's output sent to a file with &>": _gate(
+            _FETCH_AND_SHOW, _CALL + ' &>"$RUNNER_TEMP/check.log"'
+        ),
         "${RUNNER_TEMP} on the --holds side only": _gate(
             _FETCH_AND_SHOW,
             'python promotion-hold-check.py --commit "$HEAD_SHA" --holds "${RUNNER_TEMP}/holds.txt"',
@@ -1318,15 +1384,14 @@ WIRING_EXEMPT = {
 }
 
 
-def _strip_comment(line):
+def _strip_comment(line, quote=None):
     """Drop a shell comment, whole-line or trailing, without touching a # inside quotes.
 
     Whole-line stripping alone is not enough: a trailing comment lets a command claim in words
     to read the authoring branch while reading the target branch, and the claim is the part a
-    reader believes.
+    reader believes. `quote` is the quote still open from an earlier line, if any.
     """
     out = []
-    quote = None
     for ch in line:
         if quote:
             out.append(ch)
@@ -1393,6 +1458,17 @@ def _fetch_sources(words):
     return [refspec.lstrip("+").split(":", 1)[0] for refspec in positional[1:]]
 
 
+def _keeps_old_fetch_head(words):
+    """True when a `git fetch`, given as its words, leaves an earlier fetch first in FETCH_HEAD:
+    `--dry-run` and `--no-write-fetch-head` write nothing to it, and `--append`, `-a` or a group
+    such as `-qa` adds to it."""
+    return any(
+        word in ("--dry-run", "--no-write-fetch-head", "--append")
+        or re.fullmatch(r"-[0-9A-Za-z]*a[0-9A-Za-z]*", word)
+        for word in words[words.index("fetch") + 1:]
+    )
+
+
 def _fetches_branch(command, branch):
     """True when every `git fetch` on a command line fetches the branch and nothing else.
 
@@ -1407,8 +1483,9 @@ def _fetches_branch(command, branch):
     `git fetch origin main refs/heads/staging` reads main's list. A second fetch on the same
     line, as in `... && git fetch origin main`, is judged the same way. A fetch that names no
     ref is refused, since what it leaves in FETCH_HEAD depends on how the clone is configured.
-    So is a fetch with `--dry-run` or `--no-write-fetch-head`: neither writes FETCH_HEAD, which
-    then still holds what an earlier fetch left there.
+    So is a fetch with `--dry-run` or `--no-write-fetch-head`, which write nothing to
+    FETCH_HEAD, or `--append` (`-a`), which adds to it: either way FETCH_HEAD still starts with
+    what an earlier fetch left there.
     Redirects such as `2>&1` or `> /dev/null` are dropped first: they name files, not refs.
     """
     branch_refs = ("refs/heads/" + branch, "heads/" + branch)
@@ -1418,7 +1495,7 @@ def _fetches_branch(command, branch):
         if "fetch" not in words or "git" not in words[:words.index("fetch")]:
             continue
         sources = _fetch_sources(words)
-        if not sources or "--dry-run" in words or "--no-write-fetch-head" in words:
+        if not sources or _keeps_old_fetch_head(words):
             return False
         if any(source not in branch_refs for source in sources):
             return False
@@ -1432,6 +1509,24 @@ SHELL_SEPARATORS = (";", "&&", "||", "|", "|&", "&", "(", ")")
 # The separators after which the next command waits for the one before it to finish. After
 # `|`, `|&` or `&` the next command runs at the same time, and brackets only group.
 SHELL_SEQUENCE = (";", "&&", "||")
+# Every operator bash reads, longest first. The lexer joins a run of operator characters into
+# one word, so `true;>"$f"` arrives as 'true', ';>', '$f', and `;>` must be split to be seen.
+SHELL_OPERATORS = (
+    "&>>", "&&", "||", "|&", ">>", ">&", "&>", "<<", "<&", "<>", ">|",
+    ";", "|", "&", "(", ")", ">", "<",
+)
+
+
+def _split_operators(word):
+    """`;>` gives [';', '>'] and `&&(` gives ['&&', '(']. Any other word comes back whole."""
+    if not word or not set(word) <= set("();<>|&"):
+        return [word]
+    parts = []
+    while word:
+        operator = next(op for op in SHELL_OPERATORS if word.startswith(op))
+        parts.append(operator)
+        word = word[len(operator):]
+    return parts
 
 
 def _simple_commands(command):
@@ -1447,9 +1542,9 @@ def _simple_commands(command):
         lexer.commenters = ""
         return list(lexer)
 
-    # A quote opened on this line may close on a later one, which bash allows. Close it here and
-    # lex again, so the words before it still lose their quotes and `;` or `&&` still splits
-    # them: `cp a "$RUNNER_TEMP/holds.txt"; echo "done,` must still show the write.
+    # _shell_commands closes a quote that runs on to the next line. A part of a line, such as
+    # the rest after a show, can still end inside a quote: close it here and lex again, so the
+    # words before it still lose their quotes and `;` or `&&` still splits them.
     words = None
     for closing in ("", '"', "'"):
         try:
@@ -1459,6 +1554,7 @@ def _simple_commands(command):
             continue
     if words is None:
         words = command.split()
+    words = [part for word in words for part in _split_operators(word)]
     simple, current = [], []
     for word in words:
         if word in SHELL_SEPARATORS:
@@ -1558,35 +1654,77 @@ def _until_checker_ends(command, marker):
     return kept
 
 
+def _open_quote(text, quote=None):
+    """The quote still open at the end of `text`, given the one open at its start, or None.
+    A backslash outside single quotes escapes the next character, as it does in bash."""
+    escaped = False
+    for ch in text:
+        if escaped:
+            escaped = False
+        elif ch == "\\" and quote != "'":
+            escaped = True
+        elif quote:
+            if ch == quote:
+                quote = None
+        elif ch in "\"'":
+            quote = ch
+    return quote
+
+
+def _assigns(command, name):
+    """True when a command line may set the variable `name` itself: `name=...`, `name+=...`,
+    `export name=...`, `read [options] name` or `for name in`."""
+    name = re.escape(name)
+    return bool(
+        re.search(rf"(?<![\w$]){name}\+?=", command)
+        or re.search(rf"\b(read|for)\b[^;&|]*?(?<![\w$]){name}\b", command)
+    )
+
+
 def _shell_commands(job):
     """Every runnable command in a job, comments dropped and continuations joined.
 
     Dropping comment lines is what stops a job satisfying this check with prose. Joining
     continuations is what lets --holds and --commit be recognised as ONE command when the
     invocation is wrapped, which is how anyone would actually write it.
+
+    A quote that bash carries on to the next line is closed at the end of the line and opened
+    again at the start of the next, so each line still splits into its own commands:
+    `echo "a` then `b"; cp x f` keeps `cp x f` as a command of its own.
+
+    A step's `env:` value stands in for `$KEY` only when the step's script never sets KEY
+    itself. A script that runs `KEY=main` first uses its own value, not the `env:` one.
     """
     commands = []
     for step in (job.get("steps") or []):
         if not isinstance(step, dict):
             continue
-        env = {k: str(v) for k, v in (step.get("env") or {}).items()}
-        buf = ""
+        lines, buf, buf_quote, quote = [], "", None, None
         for raw in str(step.get("run", "")).splitlines():
-            line = _strip_comment(raw).rstrip()
+            line_quote = quote
+            line = _strip_comment(raw, line_quote).rstrip()
+            quote = _open_quote(line, line_quote)
             if not line.strip():
                 continue
+            if not buf:
+                buf_quote = line_quote
             if line.endswith("\\"):
                 buf += line[:-1] + " "
                 continue
             command = (buf + line).strip()
             buf = ""
-            if not command:
-                continue
+            if command:
+                lines.append((buf_quote or "") + command + (quote or ""))
+        if buf.strip():
+            lines.append((buf_quote or "") + buf.strip() + (quote or ""))
+        env = {
+            key: str(value) for key, value in (step.get("env") or {}).items()
+            if not any(_assigns(line, key) for line in lines)
+        }
+        for command in lines:
             for key, value in env.items():
                 command = command.replace("${" + key + "}", value).replace("$" + key, value)
             commands.append(command)
-        if buf.strip():
-            commands.append(buf.strip())
     return commands
 
 
@@ -1652,7 +1790,9 @@ def check_hold_source(job, marker, job_name):
         # the show decides what this file is. An any() over every command accepts a job that
         # fetches the authoring branch and then fetches the target branch, which is a plausible
         # edit here because check() itself resolves origin/main.
-        earlier = [c for c in commands[:show_index] if re.search(r"git\s+fetch\b", c)]
+        # The show's own line counts up to the show, as in `git fetch ... && git show ...`.
+        before_show = commands[:show_index] + [commands[show_index][:show.start()]]
+        earlier = [c for c in before_show if re.search(r"git\s+fetch\b", c)]
         if not _fetches_branch(earlier[-1] if earlier else "", AUTHORING_BRANCH):
             problems.append(
                 f"job {job_name!r} reads the hold list from FETCH_HEAD, but the last fetch "
@@ -1691,6 +1831,14 @@ def check_hold_source(job, marker, job_name):
             between, call_line = [], show_rest
         else:
             between, call_line = [show_rest] + commands[show_index + 1:call_index], command
+        if any(separator == "&" and any("python" in word for word in words)
+               and any(marker in word for word in words)
+               for words, separator in _simple_commands(command)):
+            problems.append(
+                f"job {job_name!r} runs the checker in the background with `&`, so nothing "
+                f"waits for its answer and a later line can change {target!r} while it reads "
+                f"(see #272)."
+            )
         writes = [c for c in between if _writes_path(c, target)]
         if any(_command_writes_path(words, target)
                for words in _until_checker_ends(call_line, marker)):

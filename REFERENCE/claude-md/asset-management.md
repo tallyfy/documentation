@@ -112,9 +112,9 @@ drops unknown keys silently. Both now report what actually happened, and `captio
 when it produced nothing. See tallyfy/documentation#117.
 
 Dated 2026-12-03 (#529, #186): `caption` now writes through the same function as
-`audit_sync.py set-caption`, which finds the row by URL with or without `%2F` encoding. It
-exits 1 and writes nothing when no row has the URL, or when a caption is empty or a
-placeholder. It no longer builds the R2 uploader, so it needs no credentials.
+`audit_sync.py set-caption`, which finds the row by URL with or without `%2F` encoding. Both
+exit 1 and write nothing when no row has the URL, or when a caption is empty or a placeholder.
+`caption` no longer builds the R2 uploader, so it needs no credentials.
 
 `upload` records `source=manual` and the SHA-256 of the bytes it sent in `content_sha256`. It
 refuses any key under `launchbrightly/`, which is kept for LaunchBrightly images the pipeline
