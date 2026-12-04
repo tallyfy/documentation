@@ -64,11 +64,14 @@ CAPTION_COLUMNS = {
 # image_captioner.py prints it as its "PLACEHOLDER RESULT". Treat it as "no caption", never as
 # text, so `caption` refuses it the same way it refuses an empty caption.
 PLACEHOLDER_RE = re.compile(r'^\s*\[CAPTION NEEDED\b', re.IGNORECASE)
+# The upload hint's own fill-ins, such as "<alt text>", and a bare "..." from the docs' examples.
+# A hint pasted without filling it in must not write them as captions.
+HINT_PLACEHOLDER_RE = re.compile(r'^\s*(<[^<>]*>|\.+)\s*$')
 
 
 def is_placeholder(value: str) -> bool:
-    """True when a caption is the stub's placeholder rather than real text."""
-    return bool(PLACEHOLDER_RE.match(value or ''))
+    """True when a caption is the stub's placeholder or a hint fill-in, not real text."""
+    return bool(PLACEHOLDER_RE.match(value or '') or HINT_PLACEHOLDER_RE.match(value or ''))
 
 
 def caption_command(url: str) -> str:
@@ -699,12 +702,22 @@ def _self_test() -> int:
               code == 1 and csv_sha() == before, str(code))
 
         for label, alt in (('an empty --alt', '  '),
-                           ('a placeholder --alt', '[CAPTION NEEDED: alt_text for a.png]')):
+                           ('a placeholder --alt', '[CAPTION NEEDED: alt_text for a.png]'),
+                           ("the upload hint's own --alt", '<alt text>'),
+                           ('an --alt of only dots', '...')):
             orch = fresh([dict(captioned_row, production_url=plain_url)])
             before = csv_sha()
             code = cli(['caption', '--url', plain_url, '--alt', alt, '--descriptive', 'D', '--seo', 'S'], orch)
             check(f'caption refuses {label}, exits 1 and leaves the CSV sha256 unchanged',
                   code == 1 and csv_sha() == before, str(code))
+
+        # The hint an upload prints, pasted as-is without filling it in, writes nothing.
+        import shlex
+        orch = fresh([dict(captioned_row, production_url=plain_url)])
+        before = csv_sha()
+        code = cli(shlex.split(caption_command(plain_url))[2:], orch)
+        check('the caption command printed by an upload, run as-is, exits 1 and leaves the CSV sha256 unchanged',
+              code == 1 and csv_sha() == before, str(code))
 
         # 12. Both upload hints print the caption command with its three caption flags.
         def printed(fn, *args, **kwargs):

@@ -105,9 +105,9 @@ python orchestrator.py stats
 ```
 orchestrator.py       Main CLI - upload, replace, caption, stats, audit and sync
 ├── r2_uploader.py   Uploads files to Cloudflare R2
-├── image_captioner.py   Generates AI captions (via Claude Code)
 ├── asset_inventory.py   Manages CSV inventory
 └── config.py        Configuration loader
+image_captioner.py    The three caption prompts; its generator is a stub that returns placeholders
 
 Data Flow:
   upload → caption → inventory → documentation_assets.csv

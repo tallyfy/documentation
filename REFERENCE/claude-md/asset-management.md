@@ -124,8 +124,7 @@ Dated 2026-12-03 (#217): `upload` and `replace` now send `Cache-Control: public,
 (three days) with each object, through `r2_uploader.py`. It is not `immutable`, because
 `replace` puts new bytes under the same key. Objects uploaded before that were sent without it,
 and none was re-uploaded. The Cloudflare rule that gives every response on
-screenshots.tallyfy.com three days, a missing image's 404 included, is unchanged. No live upload
-has yet shown that R2's REST object API keeps the header on the object.
+screenshots.tallyfy.com three days, a missing image's 404 included, is unchanged.
 
 Dated 2026-12-03 (#217): a live upload has now shown that R2 keeps it. 54 email pictures sent
 through `r2_uploader.py` that day each read back `cache-control: public, max-age=259200` from

@@ -520,7 +520,7 @@ def self_test():
             _CHECK_STEP,
         ]
     }
-    _GATE_EXPLICIT_RIGHT_REF = {
+    _GATE_ORIGIN_SLASH_REF = {
         "steps": [
             {
                 "run": 'git show "origin/staging:.github/promotion-holds.txt" '
@@ -624,9 +624,9 @@ def self_test():
     )
 
     case(
-        "SOURCE GREEN - an explicit origin/<authoring> ref is accepted",
-        0,
-        lambda: _source_verdict(_GATE_EXPLICIT_RIGHT_REF),
+        "SOURCE RED - origin/<authoring> is refused, since a tag named origin/<authoring> reads first",
+        1,
+        lambda: _source_verdict(_GATE_ORIGIN_SLASH_REF),
     )
     case(
         "SOURCE RED - an explicit ref naming the TARGET branch is refused",
@@ -683,6 +683,26 @@ def self_test():
         """A gate job whose steps run these scripts in order."""
         return {"steps": [{"env": {"AUTHORING_BRANCH": AUTHORING_BRANCH}, "run": r} for r in runs]}
 
+    case(
+        "SOURCE RED - a write to the shown file on a line that opens a two-line quote is refused",
+        1,
+        lambda: _source_verdict(_gate(
+            _FETCH_AND_SHOW,
+            'cp "$RUNNER_TEMP/main-holds.txt" "$RUNNER_TEMP/holds.txt"; echo "copied,\ndone"',
+            _CALL,
+        )),
+    )
+    case(
+        "SOURCE RED - a fetch that writes no FETCH_HEAD (--dry-run, --no-write-fetch-head) is refused",
+        (1, 1),
+        lambda: tuple(
+            _source_verdict(_gate(
+                "git fetch --no-tags origin main\n"
+                f"git fetch {flag} origin refs/heads/staging\n" + _SHOW, _CALL
+            ))
+            for flag in ("--dry-run", "--no-write-fetch-head")
+        ),
+    )
     case(
         "SOURCE RED - a refspec fetching main into a ref named after staging is refused (#272 1)",
         1,
@@ -969,7 +989,6 @@ def self_test():
             "git fetch --no-tags origin main\n" + _FETCH_AND_SHOW, _CALL
         ),
         "the target fetched after the show": _GATE_FETCHES_TARGET_AFTER,
-        "show from origin/staging": _GATE_EXPLICIT_RIGHT_REF,
         "show from refs/remotes/origin/staging": _gate(
             'git show "refs/remotes/origin/staging:.github/promotion-holds.txt" '
             '> "$RUNNER_TEMP/holds.txt"',
@@ -979,9 +998,6 @@ def self_test():
             'git show "refs/heads/staging:.github/promotion-holds.txt" > "$RUNNER_TEMP/holds.txt"',
             _CALL,
         ),
-        "show from origin/staging, unquoted": _gate(
-            "git show origin/staging:.github/promotion-holds.txt > $RUNNER_TEMP/holds.txt", _CALL
-        ),
         "no space after >": _gate(
             _FETCH + '\ngit show "FETCH_HEAD:.github/promotion-holds.txt" >"$RUNNER_TEMP/holds.txt"',
             _CALL,
@@ -990,6 +1006,10 @@ def self_test():
             _FETCH_AND_SHOW,
             'python promotion-hold-check.py --commit "$HEAD_SHA" --branch "$HEAD_BRANCH" '
             '--holds="$RUNNER_TEMP/holds.txt"',
+        ),
+        "${RUNNER_TEMP} on the --holds side only": _gate(
+            _FETCH_AND_SHOW,
+            'python promotion-hold-check.py --commit "$HEAD_SHA" --holds "${RUNNER_TEMP}/holds.txt"',
         ),
         "${RUNNER_TEMP} on both sides": _gate(
             _FETCH + '\ngit show "FETCH_HEAD:.github/promotion-holds.txt" > "${RUNNER_TEMP}/holds.txt"',
@@ -1324,21 +1344,23 @@ def _strip_comment(line):
 
 
 def _names_branch(ref, branch):
-    """`origin/staging` yes. `staging`, `origin/staging-archive`, `tags/staging` and
-    `upstream/staging` no.
+    """`refs/remotes/origin/staging` yes. `staging`, `origin/staging`, `origin/staging-archive`,
+    `tags/staging` and `upstream/staging` no.
 
-    Five spellings name the branch: `heads/<branch>`, `refs/heads/<branch>`, `origin/<branch>`,
-    `remotes/origin/<branch>` and `refs/remotes/origin/<branch>`. A tag named `<branch>` cannot
-    stand in for any of them. The bare name is refused because a tag can: git looks up
-    `refs/tags/<branch>` before `refs/heads/<branch>`, so in a clone holding a tag named
-    staging, `git show staging:...` reads the tag (measured with git 2.50.1, #272). A substring
-    test accepts `origin/staging-archive`, and a suffix test accepts `tags/staging` and
-    `upstream/staging`, another remote's branch. Each of those may hold a different list.
+    Four spellings name the branch: `heads/<branch>`, `refs/heads/<branch>`,
+    `remotes/origin/<branch>` and `refs/remotes/origin/<branch>`. No tag can stand in for any of
+    them, because git looks each one up before `refs/tags/<that spelling>`. The bare name is
+    refused because a tag can: git looks up `refs/tags/<branch>` before `refs/heads/<branch>`, so
+    in a clone holding a tag named staging, `git show staging:...` reads the tag (measured with
+    git 2.50.1, #272). `origin/<branch>` is refused for the same reason: git looks up
+    `refs/tags/origin/<branch>` before `refs/remotes/origin/<branch>`, so a tag named
+    `origin/staging` stands in for it. A substring test accepts `origin/staging-archive`, and a
+    suffix test accepts `tags/staging` and `upstream/staging`, another remote's branch. Each of
+    those may hold a different list.
     """
     return ref in (
         "heads/" + branch,
         "refs/heads/" + branch,
-        "origin/" + branch,
         "remotes/origin/" + branch,
         "refs/remotes/origin/" + branch,
     )
@@ -1385,6 +1407,8 @@ def _fetches_branch(command, branch):
     `git fetch origin main refs/heads/staging` reads main's list. A second fetch on the same
     line, as in `... && git fetch origin main`, is judged the same way. A fetch that names no
     ref is refused, since what it leaves in FETCH_HEAD depends on how the clone is configured.
+    So is a fetch with `--dry-run` or `--no-write-fetch-head`: neither writes FETCH_HEAD, which
+    then still holds what an earlier fetch left there.
     Redirects such as `2>&1` or `> /dev/null` are dropped first: they name files, not refs.
     """
     branch_refs = ("refs/heads/" + branch, "heads/" + branch)
@@ -1394,7 +1418,7 @@ def _fetches_branch(command, branch):
         if "fetch" not in words or "git" not in words[:words.index("fetch")]:
             continue
         sources = _fetch_sources(words)
-        if not sources:
+        if not sources or "--dry-run" in words or "--no-write-fetch-head" in words:
             return False
         if any(source not in branch_refs for source in sources):
             return False
@@ -1417,12 +1441,23 @@ def _simple_commands(command):
     removed, `$VAR` is left as written, and a redirect is a word of its own. A command can have
     no words, as the one before the `(` in `(cp a b)` does.
     """
-    lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
-    lexer.whitespace_split = True
-    lexer.commenters = ""
-    try:
-        words = list(lexer)
-    except ValueError:
+    def lex(text):
+        lexer = shlex.shlex(text, posix=True, punctuation_chars=True)
+        lexer.whitespace_split = True
+        lexer.commenters = ""
+        return list(lexer)
+
+    # A quote opened on this line may close on a later one, which bash allows. Close it here and
+    # lex again, so the words before it still lose their quotes and `;` or `&&` still splits
+    # them: `cp a "$RUNNER_TEMP/holds.txt"; echo "done,` must still show the write.
+    words = None
+    for closing in ("", '"', "'"):
+        try:
+            words = lex(command + closing)
+            break
+        except ValueError:
+            continue
+    if words is None:
         words = command.split()
     simple, current = [], []
     for word in words:
@@ -1630,7 +1665,8 @@ def check_hold_source(job, marker, job_name):
         problems.append(
             f"job {job_name!r} reads the hold list from {ref!r}, which is not a spelling of "
             f"the {AUTHORING_BRANCH!r} branch that a tag cannot stand in for, such as "
-            f"refs/heads/{AUTHORING_BRANCH} or origin/{AUTHORING_BRANCH} (see #270, #272)."
+            f"refs/heads/{AUTHORING_BRANCH} or refs/remotes/origin/{AUTHORING_BRANCH} "
+            f"(see #270, #272)."
         )
 
     # Matched on `python` plus the marker rather than on this file's own name: keying on
@@ -1671,7 +1707,7 @@ def check_hold_source(job, marker, job_name):
                 f"job {job_name!r} runs the checker with {marker} and no --holds, so it falls "
                 f"back to the PROMOTED tree's copy of {HOLDS_FILE!r} (see #270)."
             )
-        elif passed.group(1) != target:
+        elif _unbrace(passed.group(1)) != _unbrace(target):
             problems.append(
                 f"job {job_name!r} passes --holds {passed.group(1)!r}, which is not the file it "
                 f"fetched from {AUTHORING_BRANCH!r} ({target!r}). Reading the promoted tree's "
