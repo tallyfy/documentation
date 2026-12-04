@@ -1,7 +1,7 @@
 ---
 about_tallyfy: true
 description: Tallyfy's API lets you deactivate a member from your organization using
-  a DELETE request, and optionally hand their templates, processes, tasks and scheduled
+  a DELETE request, and optionally hand their templates, processes, open tasks and scheduled
   jobs to one other member. A separate two-step flow deletes a member for good, after
   you disable them first.
 id: 6db4083e323529a5b2ec092e9d3e56d2
@@ -18,9 +18,11 @@ import { Tabs, TabItem } from '@astrojs/starlight/components';
 
 `DELETE /organizations/{org_id}/users/{user_id}`
 
-This deactivates a member in your Tallyfy organization. They lose access to this organization, but their Tallyfy account itself isn't touched. You can also hand their work to one other member as part of the removal: their templates, processes, tasks and scheduled jobs.
+This deactivates a member in your Tallyfy organization. They lose access to this organization, but their Tallyfy account itself isn't touched. You can also hand their work to one other member as part of the removal: their templates, processes, open tasks and scheduled jobs. Completed tasks, archived tasks and tasks in archived processes stay with the removed member.
 
 You'll need admin permissions. Bot users can't be removed through this endpoint.
+
+To split their work between several people, or take some of it away instead of handing it over, use [reassign work and remove member](/products/pro/integrations/open-api/code-samples/members/reassign-work-and-remove-member/). To see what they'd hand over first, use [get reassignment options](/products/pro/integrations/open-api/code-samples/members/get-reassignment-options/).
 
 ### Separate permanent deletion flow
 
@@ -43,7 +45,7 @@ Replace `{org_id}` with your organization ID. Replace `{user_id}` with the membe
 
 ### Query parameters (optional)
 
-- `with_reassignment` (boolean) - `true` or `1` hands the member's work to the person in `to` as part of the removal. `false`, `0` or leaving it out deactivates the member without handing anything over, and then you don't need `to`. Letter case doesn't matter, so `TRUE` works too. Any other value gets `422`, and nobody is removed.
+- `with_reassignment` (boolean) - `true` or `1` hands the member's work to the person in `to` as part of the removal. Their completed tasks, archived tasks and tasks in archived processes stay with them. `false`, `0` or leaving it out deactivates the member without handing anything over, and then you don't need `to`. Letter case doesn't matter, so `TRUE` works too. Any other value gets `422`, and nobody is removed.
 - `to` (integer) - Required when `with_reassignment` is `true`. The user ID of the person taking over. It must be an active member of this organization, not the organization's bot, and not the member you're removing. Otherwise you get `422`, nobody is removed and nothing moves.
 
 Example: `?with_reassignment=true&to=1002`
@@ -54,7 +56,9 @@ Everything else moves, and the email goes out, only when the member owns or belo
 
 - The templates the member created, owns or is a member of, and their template step assignments.
 - The processes they started, own or are a member of.
-- The tasks they created, and every task assigned to them.
+- The tasks they created or are assigned to that are still open: not completed, not archived, and not in an archived process.
+
+Completed tasks, archived tasks and tasks in archived processes stay with the removed member, so your records still show who did that work. Archived templates keep the removed member as their creator and owner.
 
 The person taking over then gets an email. Either way, the member's group memberships end, and any access they had to specific templates or processes isn't handed over.
 
