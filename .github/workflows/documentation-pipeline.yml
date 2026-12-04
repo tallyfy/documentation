@@ -649,7 +649,7 @@ jobs:
         env:
           AUTHORING_BRANCH: staging
         run: |
-          git fetch --no-tags origin "$AUTHORING_BRANCH"
+          git fetch --no-tags origin "refs/heads/$AUTHORING_BRANCH"
           git show "FETCH_HEAD:.github/promotion-holds.txt" > "$RUNNER_TEMP/holds.txt"
           test -s "$RUNNER_TEMP/holds.txt"
           echo "Hold list taken from origin/$AUTHORING_BRANCH:"
@@ -930,7 +930,7 @@ jobs:
         env:
           AUTHORING_BRANCH: staging
         run: |
-          git fetch --no-tags origin "$AUTHORING_BRANCH"
+          git fetch --no-tags origin "refs/heads/$AUTHORING_BRANCH"
           git show "FETCH_HEAD:scripts/check-deleted-files.py" > "$RUNNER_TEMP/check-deleted-files.py"
           test -s "$RUNNER_TEMP/check-deleted-files.py"
           python -m pip install --upgrade python-frontmatter requests
@@ -1094,7 +1094,7 @@ jobs:
         env:
           AUTHORING_BRANCH: staging
         run: |
-          git fetch --no-tags origin "$AUTHORING_BRANCH"
+          git fetch --no-tags origin "refs/heads/$AUTHORING_BRANCH"
           git show "FETCH_HEAD:scripts/pipeline-guard.py" > "$RUNNER_TEMP/pipeline-guard.py"
           test -s "$RUNNER_TEMP/pipeline-guard.py"
           python -m pip install --upgrade pyyaml
@@ -1176,7 +1176,7 @@ jobs:
           # into support-docs and disarmed the build gate on the very road that gate exists to
           # guard. Measured 2026-09-20 after the promote of 0a6b25249: support-docs `production`
           # read 0 active holds while `staging` read 1. See tallyfy/documentation#270.
-          git fetch --no-tags origin staging
+          git fetch --no-tags origin refs/heads/staging
           git show "FETCH_HEAD:.github/promotion-holds.txt" > "$RUNNER_TEMP/source-holds.txt"
           test -s "$RUNNER_TEMP/source-holds.txt"
           python scripts/promotion-hold-check.py \
@@ -1232,12 +1232,13 @@ jobs:
               EXPECT_BUILD=true
             fi
             git commit -m "Sync docs from tallyfy/documentation" -m "Source commit: $SRC_SHA"
-            git pull origin $TARGET_BRANCH --no-rebase || true
+            git pull origin "refs/heads/$TARGET_BRANCH" --no-rebase || true
             # Written before the push so the push stays this step's last command, and the step
             # still fails when the push does. The check below runs only when this step succeeded.
             echo "pushed_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
             echo "expect_build=$EXPECT_BUILD" >> "$GITHUB_OUTPUT"
-            git push origin $TARGET_BRANCH
+            # The full ref, so a tag named like the branch cannot make the push ambiguous.
+            git push origin "HEAD:refs/heads/$TARGET_BRANCH"
           fi
 
       # Did Cloudflare Pages build what this job pushed? (tallyfy/work-queue#4779)
@@ -1252,16 +1253,20 @@ jobs:
       # that failed; the error says what to do. Green with a warning: the check runs could not be
       # read, so nothing was measured. A re-run cannot help, because the sync is then a no-op.
       #
-      # Production only. A missed staging build delays only staging, and the wait holds this
-      # branch's place in the concurrency group for the length of a build, about 5 to 7 minutes.
+      # Runs for staging and main (tallyfy/documentation#242). Until then it ran for main only,
+      # so a failed staging build left the run green and staging.tallyfy.com/products on the old
+      # build. On either branch the wait holds that branch's place in the concurrency group for
+      # the length of a build, about 5 to 7 minutes, so a third push in that time drops the
+      # waiting run; the next run's whole-tree jobs cover it.
       # Skipped when the push changed no watch path, because a skipped build writes no check run.
       - name: Check that Cloudflare Pages built the pushed commit
-        if: ${{ steps.commit-push.outputs.expect_build == 'true' && github.event.workflow_run.head_branch == 'main' }}
+        if: ${{ steps.commit-push.outputs.expect_build == 'true' }}
         timeout-minutes: 20
         env:
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
           PUSHED_SHA: ${{ steps.commit-push.outputs.pushed_sha }}
           WAIT_SECONDS: '900'
+          SITE: ${{ github.event.workflow_run.head_branch == 'main' && 'tallyfy.com/products' || 'staging.tallyfy.com/products' }}
         run: |
           set -u
           [ -n "$PUSHED_SHA" ] || { echo "::error::no pushed commit was recorded, so the Pages build cannot be checked"; exit 1; }
@@ -1281,12 +1286,12 @@ jobs:
                 echo "Cloudflare Pages built support-docs $PUSHED_SHA: deployment $deployment."
                 exit 0
               fi
-              echo "::error::Cloudflare Pages finished support-docs $PUSHED_SHA as $conclusion (deployment $deployment), so tallyfy.com still serves the previous build. $how"
+              echo "::error::Cloudflare Pages finished support-docs $PUSHED_SHA as $conclusion (deployment $deployment), so $SITE still serves the previous build. $how"
               exit 1
             fi
             if [ "$SECONDS" -ge "$deadline" ]; then
               if [ "$status" = none ]; then
-                echo "::error::Cloudflare Pages has not built support-docs $PUSHED_SHA after $WAIT_SECONDS seconds. It missed the push, and tallyfy.com still serves the previous build. $how"
+                echo "::error::Cloudflare Pages has not built support-docs $PUSHED_SHA after $WAIT_SECONDS seconds. It missed the push, and $SITE still serves the previous build. $how"
               else
                 echo "::error::Cloudflare Pages is still building support-docs $PUSHED_SHA after $WAIT_SECONDS seconds (deployment $deployment), which looks like a hung build. $how"
               fi

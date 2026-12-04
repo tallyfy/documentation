@@ -39,7 +39,15 @@ RELEASE_RE = re.compile(r"\[release-hold:\s*([a-z0-9][a-z0-9-]*)\s*\]")
 
 
 class CheckerError(Exception):
-    """The checker could not answer. Never treated as a pass."""
+    """The checker could not answer. Never treated as a pass.
+
+    `kind` names the cause, set where the error is raised, so a self-test arm can tell one
+    cause from another instead of passing on whichever error happened to come first (#272).
+    """
+
+    def __init__(self, message, *, kind):
+        super().__init__(message)
+        self.kind = kind
 
 
 def log(msg):
@@ -58,7 +66,8 @@ def git(repo, *args):
     )
     if proc.returncode != 0:
         raise CheckerError(
-            f"git {' '.join(args)} failed (rc={proc.returncode}): {proc.stderr.strip()}"
+            f"git {' '.join(args)} failed (rc={proc.returncode}): {proc.stderr.strip()}",
+            kind="git-failed",
         )
     return proc.stdout
 
@@ -84,13 +93,14 @@ def parse_holds(path):
     if not os.path.isfile(path):
         raise CheckerError(
             f"hold list not found at {path}. The list is required even when it holds "
-            f"nothing - a missing list must be loud, not silently permissive."
+            f"nothing - a missing list must be loud, not silently permissive.",
+            kind="hold-list-missing",
         )
     try:
         with open(path, encoding="utf-8") as fh:
             raw = fh.read()
     except OSError as exc:
-        raise CheckerError(f"cannot read hold list at {path}: {exc}")
+        raise CheckerError(f"cannot read hold list at {path}: {exc}", kind="hold-list-unreadable")
 
     holds = []
     seen = {}
@@ -102,23 +112,27 @@ def parse_holds(path):
         if len(parts) < 3:
             raise CheckerError(
                 f"{path}:{line_no}: expected three fields '<id> <glob> <reason>', got "
-                f"{len(parts)}: {stripped!r}"
+                f"{len(parts)}: {stripped!r}",
+                kind="hold-line-malformed",
             )
         hold_id, glob, reason = parts[0], parts[1], parts[2].strip()
         if not HOLD_ID_RE.match(hold_id):
             raise CheckerError(
                 f"{path}:{line_no}: id {hold_id!r} must be lowercase letters, digits and "
-                f"hyphens"
+                f"hyphens",
+                kind="hold-id-invalid",
             )
         if hold_id in seen:
             raise CheckerError(
                 f"{path}:{line_no}: duplicate id {hold_id!r}, already defined on line "
-                f"{seen[hold_id]}. An override names one id, so ids must be unique."
+                f"{seen[hold_id]}. An override names one id, so ids must be unique.",
+                kind="hold-id-duplicate",
             )
         if len(reason) < MIN_REASON_CHARS:
             raise CheckerError(
                 f"{path}:{line_no}: hold {hold_id!r} needs a real reason beside it "
-                f"(at least {MIN_REASON_CHARS} characters), got {reason!r}"
+                f"(at least {MIN_REASON_CHARS} characters), got {reason!r}",
+                kind="hold-reason-short",
             )
         seen[hold_id] = line_no
         holds.append(Hold(hold_id, glob, reason, line_no))
@@ -170,7 +184,8 @@ def check(repo, commit, holds_path, branch, require_on_branch=True):
             raise CheckerError(
                 f"{commit} is not an ancestor of origin/main (rc={proc.returncode}). "
                 f"Refusing to pass on a tree that cannot be shown to be the promoted one. "
-                f"{proc.stderr.strip()}"
+                f"{proc.stderr.strip()}",
+                kind="not-on-main",
             )
         log(f"Verified {commit[:9]} is on origin/main.")
 
@@ -178,7 +193,8 @@ def check(repo, commit, holds_path, branch, require_on_branch=True):
     if not tracked:
         raise CheckerError(
             f"{commit} lists zero tracked files. A hold check over an empty file set passes "
-            f"every assertion made about it and proves nothing."
+            f"every assertion made about it and proves nothing.",
+            kind="empty-tree",
         )
     log(f"Promoted tree {commit[:9]}: {len(tracked)} tracked path(s).")
 
@@ -297,7 +313,7 @@ def self_test():
         try:
             actual = fn()
         except CheckerError as exc:
-            actual = f"CheckerError: {exc}"
+            actual = f"CheckerError:{exc.kind}: {exc}"
         ok = actual == expected
         cases.append((name, expected, actual, ok))
         log(f"  [{'ok' if ok else 'FAILED'}] {name}: expected {expected!r}, got {actual!r}")
@@ -369,15 +385,25 @@ def self_test():
             fh.write("sso-screens src/content/docs/pro/*sso*\n")  # no reason
         case(
             "FAIL CLOSED - a malformed hold line is fatal, never skipped",
-            "CheckerError",
+            "CheckerError:hold-line-malformed",
             lambda: _error_kind(check, repo, sha, bad, "main"),
         )
         case(
             "FAIL CLOSED - a missing hold list is fatal",
-            "CheckerError",
+            "CheckerError:hold-list-missing",
             lambda: _error_kind(
                 check, repo, sha, os.path.join(tmp_bad, "nope.txt"), "main"
             ),
+        )
+
+    # The cause the two arms above used to pass on (#272). Each error now names its kind, so an
+    # arm that expects a parse error and gets this one fails.
+    with tempfile.TemporaryDirectory() as tmp_off_main:
+        repo, sha, holds = _build_fixture(tmp_off_main, [OTHER_PAGE], [FIXTURE_HOLD])
+        case(
+            "FAIL CLOSED - a commit that is not on origin/main is refused, and says so",
+            "CheckerError:not-on-main",
+            lambda: _error_kind(check, repo, sha, holds, "main"),
         )
 
     # WHICH copy of the list the gate reads decides the verdict, and the two copies differ by
@@ -432,7 +458,7 @@ def self_test():
     # and a guard that accepts it reports that the hole is closed while it is open.
     _FETCH_STEP = {
         "env": {"AUTHORING_BRANCH": AUTHORING_BRANCH},
-        "run": 'git fetch --no-tags origin "$AUTHORING_BRANCH"\n'
+        "run": 'git fetch --no-tags origin "refs/heads/$AUTHORING_BRANCH"\n'
                'git show "FETCH_HEAD:.github/promotion-holds.txt" > "$RUNNER_TEMP/holds.txt"',
     }
     _CHECK_STEP = {
@@ -478,7 +504,7 @@ def self_test():
                 # The comment is the COMPLETE, correct command. Only comment-stripping separates
                 # this from the good shape, so the arm tests the code rather than the fixture.
                 "run": '# git show "FETCH_HEAD:.github/promotion-holds.txt" > "$RUNNER_TEMP/holds.txt"\n'
-                       "# git fetch --no-tags origin staging\n"
+                       "# git fetch --no-tags origin refs/heads/staging\n"
                        "echo nothing",
             },
             _CHECK_STEP,
@@ -507,7 +533,7 @@ def self_test():
     _GATE_REFETCHES_TARGET = {
         "steps": [
             {
-                "run": "git fetch --no-tags origin staging\n"
+                "run": "git fetch --no-tags origin refs/heads/staging\n"
                        "git fetch --no-tags origin main\n"
                        'git show "FETCH_HEAD:.github/promotion-holds.txt" > "$RUNNER_TEMP/holds.txt"',
             },
@@ -517,7 +543,7 @@ def self_test():
     _GATE_FETCHES_TARGET_AFTER = {
         "steps": [
             {
-                "run": "git fetch --no-tags origin staging\n"
+                "run": "git fetch --no-tags origin refs/heads/staging\n"
                        'git show "FETCH_HEAD:.github/promotion-holds.txt" > "$RUNNER_TEMP/holds.txt"\n'
                        "git fetch --no-tags origin main",
             },
@@ -644,6 +670,400 @@ def self_test():
         lambda: _source_verdict(_GATE_NO_CHECKER),
     )
 
+    # #272: shapes the guard above accepted while the job would read another branch's list, or
+    # a file other than the one shown. One RED case per shape, then the correct shapes that the
+    # narrowing must keep, the shipped lines first.
+    _FETCH = 'git fetch --no-tags origin "refs/heads/$AUTHORING_BRANCH"'
+    _SHOW = 'git show "FETCH_HEAD:.github/promotion-holds.txt" > "$RUNNER_TEMP/holds.txt"'
+    _FETCH_AND_SHOW = _FETCH + "\n" + _SHOW
+    _CALL = _CHECK_STEP["run"]
+    _OTHER_LIST = '"$RUNNER_TEMP/main-holds.txt"'
+
+    def _gate(*runs):
+        """A gate job whose steps run these scripts in order."""
+        return {"steps": [{"env": {"AUTHORING_BRANCH": AUTHORING_BRANCH}, "run": r} for r in runs]}
+
+    case(
+        "SOURCE RED - a refspec fetching main into a ref named after staging is refused (#272 1)",
+        1,
+        lambda: _source_verdict(
+            _gate("git fetch --no-tags origin main:refs/remotes/origin/staging\n" + _SHOW, _CALL)
+        ),
+    )
+    case(
+        "SOURCE RED - fetching a tag named after staging is refused, bare or as a refspec (#272 2)",
+        (1, 1),
+        lambda: (
+            _source_verdict(_gate("git fetch --no-tags origin tags/staging\n" + _SHOW, _CALL)),
+            _source_verdict(_gate(
+                "git fetch origin refs/tags/staging:refs/remotes/origin/staging\n" + _SHOW, _CALL
+            )),
+        ),
+    )
+    case(
+        "SOURCE RED - showing the list from a tag named after staging is refused (#272 2)",
+        1,
+        lambda: _source_verdict(_gate(
+            'git show "refs/tags/staging:.github/promotion-holds.txt" > "$RUNNER_TEMP/holds.txt"',
+            _CALL,
+        )),
+    )
+    # A tag named staging is read before the branch when the branch is named bare, on the
+    # fetch side and on the show side (measured with git 2.50.1, #272), so only spellings a tag
+    # cannot stand in for are accepted.
+    case(
+        "SOURCE RED - the bare branch name is refused, since a tag of that name is read first "
+        "(#272 2)",
+        (1, 1, 1, 1),
+        lambda: (
+            _source_verdict(_gate("git fetch --no-tags origin staging\n" + _SHOW, _CALL)),
+            _source_verdict(_gate(
+                'git fetch --no-tags origin "$AUTHORING_BRANCH"\n' + _SHOW, _CALL
+            )),
+            _source_verdict(_gate(
+                "git fetch origin staging:refs/remotes/origin/staging\n" + _SHOW, _CALL
+            )),
+            _source_verdict(_gate(
+                'git show "staging:.github/promotion-holds.txt" > "$RUNNER_TEMP/holds.txt"', _CALL
+            )),
+        ),
+    )
+    # `git show FETCH_HEAD:` reads the first ref fetched, so a fetch must ask for the branch
+    # alone: `main refs/heads/staging` reads main's list (measured with git 2.50.1, #272).
+    case(
+        "SOURCE RED - a fetch that asks for another ref too, or for none, is refused (#272)",
+        (1, 1, 1),
+        lambda: (
+            _source_verdict(_gate(
+                "git fetch --no-tags origin main refs/heads/staging\n" + _SHOW, _CALL
+            )),
+            _source_verdict(_gate(
+                "git fetch --no-tags origin refs/heads/staging && git fetch --no-tags origin main\n"
+                + _SHOW,
+                _CALL,
+            )),
+            _source_verdict(_gate("git fetch --no-tags origin\n" + _SHOW, _CALL)),
+        ),
+    )
+    # A redirect's file is not a ref, but a real second ref beside a redirect still is. An empty
+    # word is no redirect: git fetches the remote's HEAD for it (measured with git 2.50.1).
+    case(
+        "SOURCE RED - a second ref beside a redirect, or after an empty word, is refused (#272)",
+        (1, 1, 1),
+        lambda: (
+            _source_verdict(_gate(
+                "git fetch --no-tags origin refs/heads/staging 2>/dev/null main\n" + _SHOW, _CALL
+            )),
+            _source_verdict(_gate(
+                "git fetch --no-tags origin refs/heads/staging main > /dev/null\n" + _SHOW, _CALL
+            )),
+            _source_verdict(_gate(
+                'git fetch --no-tags origin "" main refs/heads/staging\n' + _SHOW, _CALL
+            )),
+        ),
+    )
+    case(
+        "SOURCE RED - cp over the shown file before the checker reads it is refused (#272 3)",
+        1,
+        lambda: _source_verdict(
+            _gate(_FETCH_AND_SHOW, f'cp {_OTHER_LIST} "$RUNNER_TEMP/holds.txt"', _CALL)
+        ),
+    )
+    case(
+        "SOURCE RED - `: >` emptying the shown file before the checker reads it is refused (#272 4)",
+        1,
+        lambda: _source_verdict(_gate(_FETCH_AND_SHOW, ': > "$RUNNER_TEMP/holds.txt"', _CALL)),
+    )
+    case(
+        "SOURCE RED - mv over the shown file before the checker reads it is refused (#272 5)",
+        1,
+        lambda: _source_verdict(
+            _gate(_FETCH_AND_SHOW, f'mv {_OTHER_LIST} "$RUNNER_TEMP/holds.txt"', _CALL)
+        ),
+    )
+    case(
+        "SOURCE RED - >, >>, tee and rm on the shown file are refused too",
+        (1, 1, 1, 1),
+        lambda: tuple(
+            _source_verdict(_gate(_FETCH_AND_SHOW, write, _CALL))
+            for write in (
+                # A `#` inside a word is not a comment to the shell, so it must not end the line.
+                'echo held#0 > "$RUNNER_TEMP/holds.txt"',
+                f'cat {_OTHER_LIST} >> "$RUNNER_TEMP/holds.txt"',
+                f'cat {_OTHER_LIST} | tee "$RUNNER_TEMP/holds.txt"',
+                # Unquoted, as people often write it, so the path must stay one word.
+                "rm -f $RUNNER_TEMP/holds.txt",
+            )
+        ),
+    )
+    case(
+        "SOURCE RED - a write on the show's own line or the call's own line is refused",
+        (1, 1, 1, 1),
+        lambda: (
+            _source_verdict(_gate(
+                _FETCH_AND_SHOW + f'; cp {_OTHER_LIST} "$RUNNER_TEMP/holds.txt"', _CALL
+            )),
+            _source_verdict(_gate(
+                _FETCH_AND_SHOW, f'cp {_OTHER_LIST} "$RUNNER_TEMP/holds.txt" && ' + _CALL
+            )),
+            _source_verdict(_gate(_FETCH_AND_SHOW, _CALL + ' > "$RUNNER_TEMP/holds.txt"')),
+            # The line is cut after the checker, not after the first python command on it.
+            _source_verdict(_gate(
+                _FETCH_AND_SHOW,
+                "python -m pip install pyyaml && " + _CALL + ' > "$RUNNER_TEMP/holds.txt"',
+            )),
+        ),
+    )
+    case(
+        "SOURCE RED - a write joined by &&, ||, & or |&, or in a subshell, is refused",
+        (1, 1, 1, 1, 1),
+        lambda: tuple(
+            _source_verdict(_gate(_FETCH_AND_SHOW, write, _CALL))
+            for write in (
+                f'test -s "$RUNNER_TEMP/holds.txt" && cp {_OTHER_LIST} "$RUNNER_TEMP/holds.txt"',
+                f'false || cp {_OTHER_LIST} "$RUNNER_TEMP/holds.txt"',
+                f'true & cp {_OTHER_LIST} "$RUNNER_TEMP/holds.txt"',
+                f'cat {_OTHER_LIST} |& tee "$RUNNER_TEMP/holds.txt"',
+                f'(cp {_OTHER_LIST} "$RUNNER_TEMP/holds.txt")',
+            )
+        ),
+    )
+    case(
+        "SOURCE RED - a write that also reads from `<` is still refused",
+        (1, 1),
+        lambda: tuple(
+            _source_verdict(_gate(_FETCH_AND_SHOW, write, _CALL))
+            for write in (
+                f'tee "$RUNNER_TEMP/holds.txt" < {_OTHER_LIST}',
+                f'cp {_OTHER_LIST} "$RUNNER_TEMP/holds.txt" < /dev/null',
+            )
+        ),
+    )
+    case(
+        "SOURCE RED - a write joined to the checker by |, |& or & runs alongside it, so is refused",
+        (1, 1, 1),
+        lambda: tuple(
+            _source_verdict(_gate(_FETCH_AND_SHOW, _CALL + write))
+            for write in (
+                ' | tee "$RUNNER_TEMP/holds.txt"',
+                ' |& tee "$RUNNER_TEMP/holds.txt"',
+                f' & cp {_OTHER_LIST} "$RUNNER_TEMP/holds.txt"',
+            )
+        ),
+    )
+    case(
+        "SOURCE RED - $RUNNER_TEMP and ${RUNNER_TEMP} are the same file, either way round",
+        (1, 1),
+        lambda: (
+            _source_verdict(
+                _gate(_FETCH_AND_SHOW, f'cp {_OTHER_LIST} "${{RUNNER_TEMP}}/holds.txt"', _CALL)
+            ),
+            _source_verdict(_gate(
+                _FETCH + '\ngit show "FETCH_HEAD:.github/promotion-holds.txt" '
+                '> "${RUNNER_TEMP}/holds.txt"',
+                f'cp {_OTHER_LIST} "$RUNNER_TEMP/holds.txt"',
+                'python promotion-hold-check.py --commit "$HEAD_SHA" --holds "${RUNNER_TEMP}/holds.txt"',
+            )),
+        ),
+    )
+
+    # The two shipped jobs, line for line as documentation-pipeline.yml runs them on
+    # 2026-12-03. --check-wiring proves the real file; this pins the lines in the self-test.
+    _SHIPPED_GATE = {
+        "steps": [
+            {"run": "python scripts/promotion-hold-check.py --self-test"},
+            {
+                "run": "python -m pip install --upgrade pyyaml\n"
+                       "python scripts/promotion-hold-check.py --check-wiring\n"
+            },
+            {
+                "env": {"AUTHORING_BRANCH": "staging"},
+                "run": 'git fetch --no-tags origin "refs/heads/$AUTHORING_BRANCH"\n'
+                       'git show "FETCH_HEAD:.github/promotion-holds.txt" > "$RUNNER_TEMP/holds.txt"\n'
+                       'test -s "$RUNNER_TEMP/holds.txt"\n'
+                       'echo "Hold list taken from origin/$AUTHORING_BRANCH:"\n'
+                       'cat "$RUNNER_TEMP/holds.txt"\n',
+            },
+            {
+                "env": {
+                    "HEAD_SHA": "${{ github.event.workflow_run.head_sha }}",
+                    "HEAD_BRANCH": "${{ github.event.workflow_run.head_branch }}",
+                },
+                "run": "python scripts/promotion-hold-check.py --commit \"$HEAD_SHA\" "
+                       "--branch \"$HEAD_BRANCH\" \\\n"
+                       '  --holds "$RUNNER_TEMP/holds.txt"\n',
+            },
+        ]
+    }
+    _SHIPPED_SYNC = {
+        "steps": [
+            {
+                "run": "git fetch --no-tags origin refs/heads/staging\n"
+                       'git show "FETCH_HEAD:.github/promotion-holds.txt" '
+                       '> "$RUNNER_TEMP/source-holds.txt"\n'
+                       'test -s "$RUNNER_TEMP/source-holds.txt"\n'
+                       "python scripts/promotion-hold-check.py \\\n"
+                       "  --commit HEAD \\\n"
+                       '  --holds "$RUNNER_TEMP/source-holds.txt" \\\n'
+                       "  --emit-effective-holds target-repo/promotion-holds.txt\n"
+                       "test -s target-repo/promotion-holds.txt \\\n"
+                       '  || { echo "::error::effective hold list is missing or empty after '
+                       'emit"; exit 1; }\n'
+                       "python scripts/promotion-hold-check.py \\\n"
+                       "  --holds target-repo/promotion-holds.txt --branch staging --commit HEAD \\\n"
+                       '  || { echo "::error::emitted hold list does not parse"; exit 1; }\n'
+                       'echo "effective hold list synced: '
+                       '$(wc -l < target-repo/promotion-holds.txt) line(s)"\n'
+            }
+        ]
+    }
+    case(
+        "SOURCE GREEN - the shipped gate and sync lines are accepted",
+        (0, 0),
+        lambda: (
+            _source_verdict(_SHIPPED_GATE),
+            1 if check_hold_source(_SHIPPED_SYNC, "--emit-effective-holds", PUBLISH_JOB) else 0,
+        ),
+    )
+
+    # Every correctly written shape the guard accepted before #272, which it must still accept.
+    # The actual value is the list of shapes refused, so a failure names them.
+    _CORRECT_SHAPES = {
+        "fetch refs/heads/${AUTHORING_BRANCH}":
+            _gate('git fetch --no-tags origin "refs/heads/${AUTHORING_BRANCH}"\n' + _SHOW, _CALL),
+        "fetch refs/heads/$AUTHORING_BRANCH unquoted":
+            _gate("git fetch --no-tags origin refs/heads/$AUTHORING_BRANCH\n" + _SHOW, _CALL),
+        "fetch without --no-tags":
+            _gate('git fetch origin "refs/heads/$AUTHORING_BRANCH"\n' + _SHOW, _CALL),
+        "fetch with --depth=1":
+            _gate("git fetch --depth=1 origin refs/heads/staging\n" + _SHOW, _CALL),
+        # The 1 is the value of --depth, not a second ref.
+        "fetch with --depth 1":
+            _gate("git fetch --depth 1 origin refs/heads/staging\n" + _SHOW, _CALL),
+        "options after the ref": _gate(
+            "git fetch origin refs/heads/staging --no-tags --depth=1\n" + _SHOW, _CALL
+        ),
+        "a retry loop around the fetch": _gate(
+            "for i in 1 2 3; do git fetch --no-tags origin refs/heads/staging && break; sleep 5; "
+            "done\n" + _SHOW,
+            _CALL,
+        ),
+        "the word fetch in another command on the fetch's line": _gate(
+            "git fetch --no-tags origin refs/heads/staging && echo fetch done\n" + _SHOW, _CALL
+        ),
+        "fetch refs/heads/staging": _gate("git fetch origin refs/heads/staging\n" + _SHOW, _CALL),
+        "fetch +refs/heads/staging:refs/remotes/origin/staging": _gate(
+            "git fetch origin +refs/heads/staging:refs/remotes/origin/staging\n" + _SHOW, _CALL
+        ),
+        "fetch refs/heads/staging:refs/remotes/origin/staging": _gate(
+            "git fetch origin refs/heads/staging:refs/remotes/origin/staging\n" + _SHOW, _CALL
+        ),
+        "fetch and show in separate steps": _gate(_FETCH, _SHOW, _CALL),
+        "a cd first": _gate('cd "$GITHUB_WORKSPACE"\n' + _FETCH_AND_SHOW, _CALL),
+        "unrelated git commands around the fetch": _gate(
+            'git config --global --add safe.directory "$GITHUB_WORKSPACE"\n'
+            + _FETCH + "\ngit rev-parse FETCH_HEAD\n" + _SHOW,
+            _CALL,
+        ),
+        "the target fetched before the authoring branch": _gate(
+            "git fetch --no-tags origin main\n" + _FETCH_AND_SHOW, _CALL
+        ),
+        "the target fetched after the show": _GATE_FETCHES_TARGET_AFTER,
+        "show from origin/staging": _GATE_EXPLICIT_RIGHT_REF,
+        "show from refs/remotes/origin/staging": _gate(
+            'git show "refs/remotes/origin/staging:.github/promotion-holds.txt" '
+            '> "$RUNNER_TEMP/holds.txt"',
+            _CALL,
+        ),
+        "show from refs/heads/staging": _gate(
+            'git show "refs/heads/staging:.github/promotion-holds.txt" > "$RUNNER_TEMP/holds.txt"',
+            _CALL,
+        ),
+        "show from origin/staging, unquoted": _gate(
+            "git show origin/staging:.github/promotion-holds.txt > $RUNNER_TEMP/holds.txt", _CALL
+        ),
+        "no space after >": _gate(
+            _FETCH + '\ngit show "FETCH_HEAD:.github/promotion-holds.txt" >"$RUNNER_TEMP/holds.txt"',
+            _CALL,
+        ),
+        "--holds=PATH": _gate(
+            _FETCH_AND_SHOW,
+            'python promotion-hold-check.py --commit "$HEAD_SHA" --branch "$HEAD_BRANCH" '
+            '--holds="$RUNNER_TEMP/holds.txt"',
+        ),
+        "${RUNNER_TEMP} on both sides": _gate(
+            _FETCH + '\ngit show "FETCH_HEAD:.github/promotion-holds.txt" > "${RUNNER_TEMP}/holds.txt"',
+            'python promotion-hold-check.py --commit "$HEAD_SHA" --holds "${RUNNER_TEMP}/holds.txt"',
+        ),
+        "a heredoc between the show and the call": _gate(
+            _FETCH_AND_SHOW,
+            "cat > \"$RUNNER_TEMP/summary.md\" <<'EOF'\nHold list taken from staging.\nEOF",
+            _CALL,
+        ),
+        "reads of the shown file between the show and the call": _gate(
+            _FETCH_AND_SHOW,
+            'cat "$RUNNER_TEMP/holds.txt" >> "$GITHUB_STEP_SUMMARY"\n'
+            'wc -l < "$RUNNER_TEMP/holds.txt"\n'
+            'cp "$RUNNER_TEMP/holds.txt" "$RUNNER_TEMP/holds-copy.txt"\n'
+            'cat "$RUNNER_TEMP/holds.txt" | tee -a "$GITHUB_STEP_SUMMARY"',
+            _CALL,
+        ),
+        "tee reading the shown file from `<`": _gate(
+            _FETCH_AND_SHOW,
+            'tee -a "$GITHUB_STEP_SUMMARY" < "$RUNNER_TEMP/holds.txt"\n'
+            'tee "$RUNNER_TEMP/holds-copy.txt" < "$RUNNER_TEMP/holds.txt" > /dev/null',
+            _CALL,
+        ),
+        "a tidy-up after the call, on its own line": _gate(
+            _FETCH_AND_SHOW, _CALL, 'rm -f "$RUNNER_TEMP/holds.txt"'
+        ),
+        "a tidy-up after the call, joined by &&": _gate(
+            _FETCH_AND_SHOW, _CALL + ' && rm -f "$RUNNER_TEMP/holds.txt"'
+        ),
+        "a tidy-up after the call, joined by ;": _gate(
+            _FETCH_AND_SHOW, _CALL + '; rm -f "$RUNNER_TEMP/holds.txt"'
+        ),
+        "the show and the call on one line": _gate(_FETCH + "\n" + _SHOW + " && " + _CALL),
+        "fetch heads/staging": _gate("git fetch --no-tags origin heads/staging\n" + _SHOW, _CALL),
+        "show from heads/staging": _gate(
+            'git show "heads/staging:.github/promotion-holds.txt" > "$RUNNER_TEMP/holds.txt"',
+            _CALL,
+        ),
+        "show from remotes/origin/staging": _gate(
+            'git show "remotes/origin/staging:.github/promotion-holds.txt" '
+            '> "$RUNNER_TEMP/holds.txt"',
+            _CALL,
+        ),
+        "quoted text holding > before the shown path": _gate(
+            _FETCH_AND_SHOW, 'echo "Hold list ->" "$RUNNER_TEMP/holds.txt"', _CALL
+        ),
+        "a quoted string over two lines": _gate(
+            _FETCH_AND_SHOW, 'echo "Hold list shown above,\nchecked below."', _CALL
+        ),
+        # A redirect names a file, not a ref (#272).
+        "fetch with 2>&1": _gate(_FETCH + " 2>&1\n" + _SHOW, _CALL),
+        "fetch with > /dev/null": _gate(
+            "git fetch --no-tags origin refs/heads/staging > /dev/null\n" + _SHOW, _CALL
+        ),
+        "fetch with 2>/dev/null and a retry after ||": _gate(
+            "git fetch -q --no-tags origin refs/heads/staging 2>/dev/null"
+            " || git fetch --no-tags origin refs/heads/staging\n" + _SHOW,
+            _CALL,
+        ),
+        "fetch with &>/dev/null": _gate(
+            "git fetch --no-tags origin refs/heads/staging &>/dev/null\n" + _SHOW, _CALL
+        ),
+        "fetch with its errors kept in a file": _gate(
+            'git fetch --no-tags origin refs/heads/staging 2>"$RUNNER_TEMP/fetch.err"\n' + _SHOW,
+            _CALL,
+        ),
+    }
+    case(
+        f"SOURCE GREEN - all {len(_CORRECT_SHAPES)} other correct shapes are still accepted",
+        [],
+        lambda: [name for name, job in _CORRECT_SHAPES.items() if _source_verdict(job)],
+    )
+
     # main()'s --holds plumbing, driven through argv rather than by calling check() directly.
     # Nothing else executes it: a main() that parsed --holds and then read the promoted tree's
     # copy anyway passed every other arm here and --check-wiring at the same time.
@@ -759,8 +1179,8 @@ def self_test():
 def _error_kind(fn, *args):
     try:
         fn(*args)
-    except CheckerError:
-        return "CheckerError"
+    except CheckerError as exc:
+        return f"CheckerError:{exc.kind}"
     return "no error"
 
 
@@ -827,7 +1247,10 @@ def emit_effective_holds(repo, commit, holds_path, out_path):
 
     out_dir = os.path.dirname(os.path.abspath(out_path))
     if out_dir and not os.path.isdir(out_dir):
-        raise CheckerError(f"cannot write effective hold list, no such directory: {out_dir}")
+        raise CheckerError(
+            f"cannot write effective hold list, no such directory: {out_dir}",
+            kind="emit-dir-missing",
+        )
     with open(out_path, "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines) + "\n")
 
@@ -901,21 +1324,203 @@ def _strip_comment(line):
 
 
 def _names_branch(ref, branch):
-    """`origin/staging` yes. `origin/staging-archive` and `origin/not-staging` no.
+    """`origin/staging` yes. `staging`, `origin/staging-archive`, `tags/staging` and
+    `upstream/staging` no.
 
-    A substring test accepts both of those, and either is a different branch whose hold list
-    may say anything.
+    Five spellings name the branch: `heads/<branch>`, `refs/heads/<branch>`, `origin/<branch>`,
+    `remotes/origin/<branch>` and `refs/remotes/origin/<branch>`. A tag named `<branch>` cannot
+    stand in for any of them. The bare name is refused because a tag can: git looks up
+    `refs/tags/<branch>` before `refs/heads/<branch>`, so in a clone holding a tag named
+    staging, `git show staging:...` reads the tag (measured with git 2.50.1, #272). A substring
+    test accepts `origin/staging-archive`, and a suffix test accepts `tags/staging` and
+    `upstream/staging`, another remote's branch. Each of those may hold a different list.
     """
-    return ref == branch or ref.endswith("/" + branch)
+    return ref in (
+        "heads/" + branch,
+        "refs/heads/" + branch,
+        "origin/" + branch,
+        "remotes/origin/" + branch,
+        "refs/remotes/origin/" + branch,
+    )
+
+
+# Options of `git fetch` that may take their value as the next word, as in `--depth 1`. That
+# word is a value, not a ref. Taken from `git fetch -h` (git 2.50.1).
+FETCH_VALUE_OPTIONS = (
+    "--upload-pack", "-j", "--jobs", "--depth", "--shallow-since", "--shallow-exclude",
+    "--deepen", "--refmap", "-o", "--server-option", "--negotiation-tip", "--filter",
+)
+
+
+def _fetch_sources(words):
+    """The refs one `git fetch` asks the remote for, given the command's words.
+
+    The words after `fetch`, options and their values left out, are the remote and then the
+    refspecs. Each refspec gives its source, the left side of `src:dst`, which is the ref the
+    remote sends: `main:refs/remotes/origin/staging` fetches main, whatever the right side
+    calls it (#272). ['git', 'fetch', '--depth', '1', 'origin', '+main:x'] gives ['main'].
+    """
+    positional, value_next = [], False
+    for word in words[words.index("fetch") + 1:]:
+        if value_next:
+            value_next = False
+        elif word in FETCH_VALUE_OPTIONS:
+            value_next = True
+        elif not word.startswith("-"):
+            positional.append(word)
+    return [refspec.lstrip("+").split(":", 1)[0] for refspec in positional[1:]]
 
 
 def _fetches_branch(command, branch):
-    """True when a `git fetch` command names the branch as a whole argument."""
+    """True when every `git fetch` on a command line fetches the branch and nothing else.
+
+    The branch must be spelled `refs/heads/<branch>` or `heads/<branch>`. A bare `<branch>` is
+    refused: git looks for a tag of that name on the remote before the branch, so if a tag
+    named staging is ever pushed, `git fetch origin staging` fetches the tag and FETCH_HEAD
+    holds its list (measured with git 2.50.1, #272). `refs/heads/` and `heads/` are looked up
+    before `refs/tags/`, so no tag can stand in for them, and a tag spelled out
+    (`tags/staging`, `refs/tags/staging`) is refused too.
+
+    One ref per fetch: `git show FETCH_HEAD:` reads the first ref fetched, so
+    `git fetch origin main refs/heads/staging` reads main's list. A second fetch on the same
+    line, as in `... && git fetch origin main`, is judged the same way. A fetch that names no
+    ref is refused, since what it leaves in FETCH_HEAD depends on how the clone is configured.
+    Redirects such as `2>&1` or `> /dev/null` are dropped first: they name files, not refs.
+    """
+    branch_refs = ("refs/heads/" + branch, "heads/" + branch)
+    fetched = False
+    for words, _ in _simple_commands(command):
+        words = _without_redirects(words, _is_redirect)
+        if "fetch" not in words or "git" not in words[:words.index("fetch")]:
+            continue
+        sources = _fetch_sources(words)
+        if not sources:
+            return False
+        if any(source not in branch_refs for source in sources):
+            return False
+        fetched = True
+    return fetched
+
+
+# Words that join simple commands on one line. A redirect such as `>&` or `&>` is a word of its
+# own, so it is not among them.
+SHELL_SEPARATORS = (";", "&&", "||", "|", "|&", "&", "(", ")")
+# The separators after which the next command waits for the one before it to finish. After
+# `|`, `|&` or `&` the next command runs at the same time, and brackets only group.
+SHELL_SEQUENCE = (";", "&&", "||")
+
+
+def _simple_commands(command):
+    """Split one command line into its simple commands: (words, the separator that ends it).
+
+    `cp a b && : > c` gives [(['cp', 'a', 'b'], '&&'), ([':', '>', 'c'], '')]. Quotes are
+    removed, `$VAR` is left as written, and a redirect is a word of its own. A command can have
+    no words, as the one before the `(` in `(cp a b)` does.
+    """
+    lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
+    lexer.whitespace_split = True
+    lexer.commenters = ""
     try:
-        tokens = shlex.split(command)
+        words = list(lexer)
     except ValueError:
-        tokens = command.split()
-    return any(_names_branch(token, branch) for token in tokens)
+        words = command.split()
+    simple, current = [], []
+    for word in words:
+        if word in SHELL_SEPARATORS:
+            simple.append((current, word))
+            current = []
+        else:
+            current.append(word)
+    simple.append((current, ""))
+    return simple
+
+
+def _unbrace(word):
+    """`${RUNNER_TEMP}/holds.txt` becomes `$RUNNER_TEMP/holds.txt`, so both spellings match."""
+    return re.sub(r"\$\{(\w+)\}", r"$\1", word)
+
+
+def _is_redirect(word):
+    """True for a redirect operator as `_simple_commands` gives it, such as `>`, `>>`, `<`, `>&`
+    or `&>`. Separators such as `|` and `&&` are split off before, so never reach here."""
+    return ("<" in word or ">" in word) and set(word) <= set("<>&|")
+
+
+def _without_redirects(words, operator):
+    """Drop each redirect whose operator passes `operator`, with the word after it, which is the
+    file or descriptor it names, and a descriptor number just before it.
+
+    The lexer gives `2>&1` as '2', '>&', '1', and `> /dev/null` as '>', '/dev/null', so
+    `_without_redirects(['git', 'fetch', 'origin', 'x', '2', '>&', '1'], _is_redirect)` gives
+    ['git', 'fetch', 'origin', 'x']. A ref named only by digits just before a redirect is dropped
+    too; the shapes listed above check_hold_source() include it.
+    """
+    kept, naming = [], False
+    for word in words:
+        if naming:
+            naming = False
+        elif operator(word):
+            naming = True
+            if kept and kept[-1].isdigit():
+                kept.pop()
+        else:
+            kept.append(word)
+    return kept
+
+
+def _without_inputs(words):
+    """Drop each `<` redirect and the word after it, which is a file the command reads.
+
+    `tee -a "$GITHUB_STEP_SUMMARY" < "$RUNNER_TEMP/holds.txt"` reads the list and writes only
+    the summary, so the list must not count as a file tee writes to.
+    """
+    return _without_redirects(words, lambda word: set(word) == {"<"})
+
+
+def _command_writes_path(words, path):
+    """True when one simple command, given as its words, writes to `path` or removes it.
+
+    That is a redirect into it (`>`, `>>`, `: >` and the like), `cp` with it as the destination,
+    or `mv`, `tee` or `rm` naming it. Only the first word of a simple command is read as its
+    program, so a write behind `sudo`, a shell keyword or a function is not seen.
+    """
+    path = _unbrace(path)
+    words = _without_inputs([_unbrace(word) for word in words])
+    if not words:
+        return False
+    program, args = words[0], words[1:]
+    if program == "cp" and args[-1:] == [path]:
+        return True
+    if program in ("mv", "tee", "rm") and path in args:
+        return True
+    for word, following in zip(words, words[1:]):
+        if ">" in word and _is_redirect(word) and following == path:
+            return True
+    return False
+
+
+def _writes_path(command, path):
+    """True when any simple command on a command line writes to `path` or removes it."""
+    return any(_command_writes_path(words, path) for words, _ in _simple_commands(command))
+
+
+def _until_checker_ends(command, marker):
+    """The simple commands on the checker's own line that run before the checker has finished.
+
+    Kept: what comes before the python command, the command itself, where `> file` would empty
+    the list before it is read, and anything joined to it by `|`, `|&` or `&`, which runs at
+    the same time. Left out: what follows `;`, `&&` or `||` after it, such as a tidy-up
+    `&& rm -f "$RUNNER_TEMP/holds.txt"`, which runs once the checker has exited.
+    """
+    kept, call_seen = [], False
+    for words, separator in _simple_commands(command):
+        kept.append(words)
+        call_seen = call_seen or (
+            any("python" in word for word in words) and any(marker in word for word in words)
+        )
+        if call_seen and separator in SHELL_SEQUENCE:
+            break
+    return kept
 
 
 def _shell_commands(job):
@@ -950,6 +1555,27 @@ def _shell_commands(job):
     return commands
 
 
+# Shapes this check still accepts on purpose. Reading the workflow's text can list some ways to
+# move FETCH_HEAD or a ref, or to write a file, but never all of them, so these are left to the
+# person reviewing the workflow. Each was measured accepted by this version, and all but the
+# last by the one before it (#272):
+#   - `git pull`, `git -c <setting> fetch` or `git -C <dir> fetch`, run after the honest fetch.
+#     Each can rewrite FETCH_HEAD, and none is read as a fetch.
+#   - A shell function that fetches, called between the honest fetch and the show, and a
+#     `.git/FETCH_HEAD` written by hand. Neither is read as a fetch.
+#   - A fetch of the branch from another remote or a URL. Only the ref is checked, not the remote.
+#   - A local ref rewritten before a show that names it, as `git fetch origin
+#     +main:refs/remotes/origin/staging` or `git update-ref`. Only a FETCH_HEAD show has its fetch
+#     judged.
+#   - A write by a program other than cp, mv, tee, rm or a redirect, such as `curl -o`, `sed -i`,
+#     `truncate`, `ln`, `dd`, `install` or `python -c`; a write behind `sudo`, `xargs` or
+#     `if ...; then`; and a cp whose destination is hidden (`cp -t`, a directory, a trailing
+#     `2>/dev/null`).
+#   - The checker run before the show, or after a `cd` with a relative --holds.
+#   - Shape 6: a variable reassigned between the show and the call.
+#   - A ref named only by digits, before the honest ref and just before a redirect, as in
+#     `git fetch origin 7 >/dev/null refs/heads/staging`. The 7 is read as the redirect's
+#     descriptor, while git fetches it first.
 def check_hold_source(job, marker, job_name):
     """Prove a job READS the hold list from the authoring branch and HANDS THAT FILE over.
 
@@ -964,7 +1590,7 @@ def check_hold_source(job, marker, job_name):
     pattern = (
         r"git\s+show\s+[\"']?([^\"'\s:]+):[^\"'\s]*"
         + re.escape(HOLDS_FILE)
-        + r"[\"']?\s*>\s*[\"']?([^\"'\s]+)"
+        + r"[\"']?\s*>\s*[\"']?([^\"'\s]+)[\"']?"
     )
     shows = [(i, m) for i, c in enumerate(commands) for m in [re.search(pattern, c)] if m]
     if not shows:
@@ -995,26 +1621,50 @@ def check_hold_source(job, marker, job_name):
         if not _fetches_branch(earlier[-1] if earlier else "", AUTHORING_BRANCH):
             problems.append(
                 f"job {job_name!r} reads the hold list from FETCH_HEAD, but the last fetch "
-                f"before it is {(earlier[-1] if earlier else None)!r}, not a fetch of "
-                f"{AUTHORING_BRANCH!r}. FETCH_HEAD "
-                f"follows the most recent fetch (see #270)."
+                f"before it is {(earlier[-1] if earlier else None)!r}, which does not fetch "
+                f"refs/heads/{AUTHORING_BRANCH} alone. FETCH_HEAD follows the most recent "
+                f"fetch (see #270), and a bare {AUTHORING_BRANCH!r} fetches a tag of that name "
+                f"if one exists (see #272)."
             )
     elif not _names_branch(ref, AUTHORING_BRANCH):
         problems.append(
-            f"job {job_name!r} reads the hold list from {ref!r}, which is not "
-            f"{AUTHORING_BRANCH!r} nor a remote-tracking ref for it (see #270)."
+            f"job {job_name!r} reads the hold list from {ref!r}, which is not a spelling of "
+            f"the {AUTHORING_BRANCH!r} branch that a tag cannot stand in for, such as "
+            f"refs/heads/{AUTHORING_BRANCH} or origin/{AUTHORING_BRANCH} (see #270, #272)."
         )
 
     # Matched on `python` plus the marker rather than on this file's own name: keying on
     # __file__ breaks the moment the script is copied or renamed, including by a mutation
     # battery testing this very function, and then every job reads as "invokes nothing".
-    invocations = [c for c in commands if marker in c and "python" in c]
+    invocations = [(i, c) for i, c in enumerate(commands) if marker in c and "python" in c]
     if not invocations:
         problems.append(
             f"job {job_name!r} never invokes the checker with {marker}, so it checks nothing."
         )
         return problems
-    for command in invocations:
+    for call_index, command in invocations:
+        # The checker must read the file the show wrote, so nothing after the show may write
+        # to that file or remove it before the checker has read it (#272, shapes 3 to 5). That
+        # covers the rest of the show's own line, every line between, and the call's own line
+        # up to where the checker has finished (see _until_checker_ends).
+        # Shape 6 is accepted: the guard cannot see a variable reassigned between the show and the call.
+        show_rest = commands[show_index][show.end():]
+        if call_index == show_index:
+            # The show and the call on one line: the show itself writes the file, so only what
+            # follows it on that line is read.
+            between, call_line = [], show_rest
+        else:
+            between, call_line = [show_rest] + commands[show_index + 1:call_index], command
+        writes = [c for c in between if _writes_path(c, target)]
+        if any(_command_writes_path(words, target)
+               for words in _until_checker_ends(call_line, marker)):
+            writes.append(call_line)
+        if writes:
+            problems.append(
+                f"job {job_name!r} writes to {target!r} after the hold list is shown into it and "
+                f"before the checker reads it, in {writes[0]!r}. The checker would then read "
+                f"something other than the list from {AUTHORING_BRANCH!r} (see #272)."
+            )
         passed = re.search(r"--holds[=\s]+[\"']?([^\"'\s]+)", command)
         if not passed:
             problems.append(
@@ -1034,16 +1684,16 @@ def check_wiring(workflow_path):
     try:
         import yaml
     except ImportError:
-        raise CheckerError("pyyaml is required for --check-wiring")
+        raise CheckerError("pyyaml is required for --check-wiring", kind="pyyaml-missing")
     if not os.path.isfile(workflow_path):
-        raise CheckerError(f"workflow not found at {workflow_path}")
+        raise CheckerError(f"workflow not found at {workflow_path}", kind="workflow-missing")
     with open(workflow_path, encoding="utf-8") as fh:
         doc = yaml.safe_load(fh)
     jobs = doc.get("jobs") or {}
     if not jobs:
-        raise CheckerError(f"{workflow_path} declares no jobs")
+        raise CheckerError(f"{workflow_path} declares no jobs", kind="workflow-no-jobs")
     if GATE_JOB not in jobs:
-        raise CheckerError(f"{workflow_path} has no {GATE_JOB!r} job")
+        raise CheckerError(f"{workflow_path} has no {GATE_JOB!r} job", kind="gate-job-missing")
 
     def needs_of(name):
         raw = (jobs.get(name) or {}).get("needs") or []
@@ -1152,7 +1802,7 @@ def main(argv=None):
                 args.repo, args.commit, holds_path, args.emit_effective_holds
             )
         if not args.branch:
-            raise CheckerError("--branch is required for the check")
+            raise CheckerError("--branch is required for the check", kind="branch-missing")
         holds_path = args.holds
         if not os.path.isabs(holds_path):
             holds_path = os.path.join(args.repo, holds_path)

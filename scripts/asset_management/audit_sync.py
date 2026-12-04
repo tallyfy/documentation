@@ -18,8 +18,9 @@ and scan the docs tree):
 
   sync   - safe-auto only. For every image URL referenced in docs but absent
            from the inventory, appends a SKELETON row (no caption yet) for the
-           caption workflow to fill (`worklist`, then `orchestrator.py caption
-           --url` in a Claude Code session, or `set-caption`). HEAD-checks
+           caption workflow to fill (`worklist`, then `orchestrator.py caption`
+           or `set-caption`, with the three captions a Claude Code session wrote
+           after reading the image). HEAD-checks
            each URL, dedupes by normalized URL, refreshes article_ids on
            existing referenced rows. It leaves repository image paths
            (/screenshots/...) alone: the job that uploads those owns their rows.
@@ -225,7 +226,8 @@ def write_report(a: dict, out_path: Path):
           a['dead_rows'], lambda r: f"`{r.get('production_url','')}` (source_type={r.get('source_type')})")
     block("Orphaned rows - not referenced anywhere (GATED - human decides cleanup)",
           a['orphaned_rows'], lambda r: f"`{r.get('filename','')}` ({r.get('file_type','')})")
-    block("Image rows missing captions (caption them in batches: worklist, then orchestrator.py caption --url)",
+    block("Image rows missing captions (caption them in batches: worklist, then orchestrator.py caption "
+          "with --url, --alt, --descriptive and --seo)",
           a['missing_caption_rows'], lambda r: f"`{r.get('production_url','')}`")
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -353,13 +355,15 @@ def set_caption(inv: AssetInventory, url: str, alt: str, descriptive: str, seo: 
 
 
 def _self_test() -> int:
-    """Prove audit maps /screenshots/ paths by repo_path and sync leaves them alone (#462).
+    """Prove audit maps /screenshots/ paths by repo_path and sync leaves them alone (#462), and
+    that set_caption finds a url-encoded row and refuses an unknown URL (#186, #529).
 
     Works on a docs folder and a CSV it builds in a temporary directory, with no network
     (sync runs without its HEAD check). Never reads or writes documentation_assets.csv.
     Returns 0 when every case passes, 1 when one fails.
     """
     import csv
+    import hashlib
     import tempfile
 
     results = []
@@ -425,6 +429,29 @@ def _self_test() -> int:
               str(by_url[mapped_url].get('article_ids')))
         check('sync still refreshes a URL row', by_url[known].get('article_ids') == article_id,
               str(by_url[known].get('article_ids')))
+
+        # set_caption matches a URL whether or not it carries %2F, in either direction, and
+        # returns False without writing for a URL no row has (#186, #529). The CSV's sha256
+        # changing on a write shows the "unchanged" check below can see one.
+        def csv_sha():
+            return hashlib.sha256(csv_path.read_bytes()).hexdigest()
+
+        encoded = f'{PUBLIC_BASE}/tallyfy%2Fpro%2Fenc.png'
+        inv.write_inventory(inv.read_inventory() + [inv._fill_defaults(
+            {'filename': 'enc.png', 'r2_key': 'tallyfy/pro/enc.png', 'production_url': encoded,
+             'file_type': '.png'})])
+        for label, given, stored in (
+                ('a row stored with %2F from the slash form of its URL', f'{PUBLIC_BASE}/tallyfy/pro/enc.png', encoded),
+                ('a row stored with slashes from the %2F form of its URL', f'{PUBLIC_BASE}/tallyfy%2Fpro%2Fknown.png', known)):
+            before = csv_sha()
+            found = set_caption(inv, given, 'Alt', 'Descriptive', 'Seo')
+            alt = next((r.get('ai_caption_alt') for r in inv.read_inventory() if r['production_url'] == stored), None)
+            check(f'set_caption finds {label} and writes it', found is True and alt == 'Alt' and csv_sha() != before,
+                  str((found, alt)))
+        before = csv_sha()
+        found = set_caption(inv, f'{PUBLIC_BASE}/tallyfy/pro/no-such-image.png', 'Alt', 'Descriptive', 'Seo')
+        check('set_caption returns False for a URL no row has and leaves the CSV sha256 unchanged',
+              found is False and csv_sha() == before, str(found))
 
     passed = sum(results)
     print(f"SELF-TEST {'PASSED' if passed == len(results) else 'FAILED'}: "

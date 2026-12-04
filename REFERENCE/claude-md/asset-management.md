@@ -40,7 +40,9 @@ python3 orchestrator.py sync                              # apply (atomic; refre
 
 Since 2026-11-05 (#462) `audit` also finds images an article links by repository path (`/screenshots/...`), matches them to rows by `repo_path`, and lists any path with no row on its own. `sync` leaves those paths alone, because their rows belong to the job that uploads them. A skeleton row `sync` adds gets `source=legacy-unknown`.
 
-**🗂️ Bulk caption backlog.** Captioning hundreds of uncaptioned images is multi-hour and rate-limited, so do NOT try to caption the whole backlog in one session. The one-off asset-sync Large Job that captioned the earlier backlog is finished and its working folder is gone, so there is no runner to hand work to. Work what is left in small batches from `scripts/asset_management/`: `python3 audit_sync.py worklist --limit 10` prints the next uncaptioned image URLs (it skips the blank captures listed in `caption-skip.txt`), and `python3 orchestrator.py caption --url ...` captions one of them inside a Claude Code session. If you already have the three captions, `python3 audit_sync.py set-caption --url ... --alt ... --descriptive ... --seo ...` writes them to the CSV; like `audit` and `sync`, it never builds the R2 uploader. The CSV is the done-ledger, so a batch can stop anywhere and the next `worklist` call picks up where it left off. `python3 orchestrator.py audit` gives the full count of what is still missing.
+**🗂️ Bulk caption backlog.** Captioning hundreds of uncaptioned images is multi-hour and rate-limited, so do NOT try to caption the whole backlog in one session. The one-off asset-sync Large Job that captioned the earlier backlog is finished and its working folder is gone, so there is no runner to hand work to. Work what is left in small batches from `scripts/asset_management/`: `python3 audit_sync.py worklist --limit 10` prints the next uncaptioned image URLs (it skips the blank captures listed in `caption-skip.txt`). In a Claude Code session, read each image, write its three captions, and save them with `python3 orchestrator.py caption --url ... --alt ... --descriptive ... --seo ...`. `python3 audit_sync.py set-caption` takes the same four flags and is the same writer; like `audit` and `sync`, neither builds the R2 uploader. The CSV is the done-ledger, so a batch can stop anywhere and the next `worklist` call picks up where it left off. `python3 orchestrator.py audit` gives the full count of what is still missing.
+
+Dated 2026-12-03 (#529): until then this paragraph said `orchestrator.py caption --url ...` captions an image inside a Claude Code session. It never could: it took no caption text and asked a stub for it, so `set-caption` was the only command that wrote captions.
 
 ### Asset Storage Architecture
 
@@ -73,8 +75,8 @@ The asset management scripts in `scripts/asset_management/` provide automated wo
 #### Upload New Screenshot
 
 Captioning is **two phase, on purpose**. `upload` puts the file on R2 and inventories it. It does
-NOT caption. `caption` writes the caption text, and it only works inside a Claude Code session,
-because that is what can actually read the image. Run both, in order:
+NOT caption. `caption` writes the three captions you give it. Write them in a Claude Code
+session, because that is what can actually read the image. Run both, in order:
 
 ```bash
 # Phase 1: upload + inventory (no captions)
@@ -84,10 +86,18 @@ python3 orchestrator.py upload \
   --key "tallyfy/pro/desktop-light-new-feature.png" \
   --articles "pro-feature-guide,pro-getting-started"
 
-# Phase 2: caption it, in a Claude Code session, using the URL phase 1 printed
+# Phase 2: in a Claude Code session, read the image, write its three captions,
+# then save them against the URL phase 1 printed (no R2 credentials needed)
 python3 orchestrator.py caption \
-  --url "https://screenshots.tallyfy.com/tallyfy/pro/desktop-light-new-feature.png"
+  --url "https://screenshots.tallyfy.com/tallyfy/pro/desktop-light-new-feature.png" \
+  --alt "<alt text>" \
+  --descriptive "<descriptive caption>" \
+  --seo "<SEO caption>"
 ```
+
+Dated 2026-12-03 (#529): until then phase 2 passed only `--url`, and `caption` asked
+`image_captioner.py` for the text. That is a stub that returns a placeholder, so the command
+exited 1 every time and never wrote.
 
 **`upload` returns**:
 - Public URL: `https://screenshots.tallyfy.com/tallyfy/pro/desktop-light-new-feature.png`
@@ -101,9 +111,27 @@ An image that never gets phase 2 ships with empty alt text, so treat the pair as
 drops unknown keys silently. Both now report what actually happened, and `caption` exits non-zero
 when it produced nothing. See tallyfy/documentation#117.
 
+Dated 2026-12-03 (#529, #186): `caption` now writes through the same function as
+`audit_sync.py set-caption`, which finds the row by URL with or without `%2F` encoding. It
+exits 1 and writes nothing when no row has the URL, or when a caption is empty or a
+placeholder. It no longer builds the R2 uploader, so it needs no credentials.
+
 `upload` records `source=manual` and the SHA-256 of the bytes it sent in `content_sha256`. It
 refuses any key under `launchbrightly/`, which is kept for LaunchBrightly images the pipeline
 uploads from `screenshots/launchbrightly/` (#462).
+
+Dated 2026-12-03 (#217): `upload` and `replace` now send `Cache-Control: public, max-age=259200`
+(three days) with each object, through `r2_uploader.py`. It is not `immutable`, because
+`replace` puts new bytes under the same key. Objects uploaded before that were sent without it,
+and none was re-uploaded. The Cloudflare rule that gives every response on
+screenshots.tallyfy.com three days, a missing image's 404 included, is unchanged. No live upload
+has yet shown that R2's REST object API keeps the header on the object.
+
+Dated 2026-12-03 (#217): a live upload has now shown that R2 keeps it. 54 email pictures sent
+through `r2_uploader.py` that day each read back `cache-control: public, max-age=259200` from
+screenshots.tallyfy.com. An image uploaded before the change reads no `cache-control` line, and a
+made-up key's 404 reads `max-age=259200` without `public`, which is the Cloudflare rule's own
+header. So `public` comes from the object.
 
 #### Replace Existing Screenshot
 
@@ -130,6 +158,10 @@ articles, and none for the website (owner decision 2026-11-16, #542).
 In the manual, LaunchBrightly makes only the main shots of a page. Smaller views and places are
 not LaunchBrightly's. Until another way to show them exists, nothing changes in how screenshots
 are made.
+
+Dated 2026-12-03 (#115): since 2026-11-26 LaunchBrightly also makes the smaller views and
+close-ups, so the paragraph above no longer holds. Their shot list has 142 main shots and 60
+smaller views. The pictures of Tallyfy's emails stay ours and are not on that list.
 
 #### Screenshots committed to this repository (LaunchBrightly)
 
@@ -399,10 +431,15 @@ python3 orchestrator.py upload \
 
 ### AI-Generated Captions
 
-The `caption` command writes three types of caption, and it only works inside a Claude Code
-session, where the image can be read with native vision. Nothing generates these automatically:
-an uploaded image has empty captions until someone runs that command. If it produces no usable
-text it writes nothing and exits non-zero, rather than reporting success.
+The `caption` command writes three types of caption, which you write in a Claude Code session,
+where the image can be read with native vision, and pass as `--alt`, `--descriptive` and
+`--seo`. `ImageCaptioner.PROMPTS` holds what each one should say. Nothing generates these
+automatically: an uploaded image has empty captions until someone runs that command. If no row
+has the URL, or a caption is empty or a placeholder, it writes nothing and exits non-zero,
+rather than reporting success.
+
+Dated 2026-12-03 (#529): until then this said the command itself produced the text inside a
+Claude Code session. It took no caption text, so it never produced any.
 
 1. **Alt Text** (Accessibility):
    - Concise, 1-2 sentences
@@ -442,7 +479,7 @@ text it writes nothing and exits non-zero, rather than reporting success.
 - `needs_caption` - `yes`|`no` (based on file type)
 - `source` - who made the image: `manual` (sent with `orchestrator.py upload` or `replace`), `launchbrightly` (committed under `screenshots/launchbrightly/` and uploaded by the `repo-screenshots` pipeline job, see "Screenshots committed to this repository (LaunchBrightly)" above), or `legacy-unknown` (a row from before 2026-11-05, or a skeleton row `sync` added)
 - `repo_path` - for an image committed to this repository, the root-relative path articles link, such as `/screenshots/launchbrightly/task-list.png`; the support-docs build is to swap it for `production_url`. Empty for an image that lives only on R2
-- `app_screen` - where in the app the image was taken, in plain words, such as `Template editor, step settings`
+- `app_screen` - where in the app the image was taken, such as `Template editor, step settings`
 - `app_url` - the app URL of that screen, path only
 - `location_source` - who supplied `app_screen` and `app_url`: `launchbrightly`, or `inferred` when it was worked out from the image and its article
 - `captured_at` - when the image was captured, ISO 8601
@@ -480,9 +517,12 @@ schema, and the PR validation workflow runs it.
 
 **Skill Scripts**:
 - `r2_uploader.py` - Upload files to R2
-- `image_captioner.py` - Generate AI captions with Claude Vision
+- `image_captioner.py` - The three caption prompts (`PROMPTS`); its generator is a stub that returns placeholders
 - `asset_inventory.py` - Manage CSV inventory
-- `orchestrator.py` - Complete workflow automation
+- `orchestrator.py` - Upload, replace, caption, stats, audit and sync
+
+Dated 2026-12-03 (#529): until then this list said `image_captioner.py` generates AI captions with
+Claude Vision and `orchestrator.py` automates the whole workflow. Neither was true of captions.
 
 ### Asset Management Best Practices
 
@@ -533,6 +573,7 @@ python3 orchestrator.py verify
 python3 asset_inventory.py --self-test
 python3 orchestrator.py --self-test
 python3 audit_sync.py --self-test
+python3 r2_uploader.py --self-test
 ```
 
 ### Troubleshooting Asset Issues
@@ -580,11 +621,17 @@ done
 #### Generate Captions for Existing Assets
 
 ```bash
-# Regenerate captions for specific image
+# Rewrite the captions for one image: read it in a Claude Code session, write the three
+# captions, then save them
 cd /documentation/scripts/asset_management
 python3 orchestrator.py caption \
-    --url "https://screenshots.tallyfy.com/tallyfy/pro/desktop-light-tasks.png"
+    --url "https://screenshots.tallyfy.com/tallyfy/pro/desktop-light-tasks.png" \
+    --alt "<alt text>" \
+    --descriptive "<descriptive caption>" \
+    --seo "<SEO caption>"
 ```
+
+Dated 2026-12-03 (#529): until then this example passed only `--url`, which could not write.
 
 #### Cleanup Orphaned Assets
 
@@ -603,9 +650,14 @@ When adding screenshots to articles:
 Product screenshots come from LaunchBrightly going forward (see "Screenshots committed to this repository (LaunchBrightly)" above, #539). These steps are for any other image.
 
 1. **Capture screenshot** at appropriate resolution
-2. **Upload via orchestrator**: Use asset management system for complete workflow
-3. **Copy public URL**: Use returned `production_url` in markdown
-4. **Use AI captions**: AI-generated alt text is automatically injected at build time
+2. **Upload via orchestrator**: `python3 orchestrator.py upload ...` puts the file on R2 and records it in the inventory. It writes no captions.
+3. **Caption it** in a Claude Code session, which can read the image: write the three captions, then run `python3 orchestrator.py caption --url <the URL upload printed> --alt "..." --descriptive "..." --seo "..."`
+4. **Copy public URL**: Use returned `production_url` in markdown
+5. **Alt text comes from the inventory**: the site copies the inventory's alt text into the page at build time and writes none itself, so an image that skips step 3 ships with empty alt text
+
+Dated 2026-12-03 (#187): until then this list had no caption step. It called the upload the
+whole workflow and ended with AI alt text "automatically injected at build time", which read as
+if captions appeared on their own.
 
 Example in MDX:
 ```markdown
