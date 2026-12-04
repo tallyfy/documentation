@@ -1,8 +1,8 @@
 ---
 about_tallyfy: true
-description: Tallyfy's API lets you disable a guest with no open tasks to block their
-  guest link and enable them again with a new link or permanently delete a disabled
-  guest so they lose access in every organization that uses them.
+description: Tallyfy's API lets an administrator disable a guest with no open tasks
+  to block their guest link, enable them again with a new link, or permanently delete
+  a disabled guest from your organization.
 id: d154a231dafa49c08393ad584d5693e2
 lastUpdated: 2026-09-22
 sidebar:
@@ -17,14 +17,16 @@ import { Tabs, TabItem } from '@astrojs/starlight/components';
 
 Disabling a guest stops them using their guest link in your organization, and you can undo it by enabling them again. Permanent deletion can't be undone, and it only works on a guest you've already disabled.
 
+Only an administrator can disable, enable or permanently delete a guest. Anyone else gets a `403`.
+
 Replace `{org_id}` with your organization ID. Disable and enable take the guest's URL-encoded email address as `{guest_email}`. Permanent delete takes either the guest's numeric ID or their URL-encoded email address as `{guest_id}`. None of them takes a request body.
 
 - `Authorization: Bearer {your_access_token}`
 - `Accept: application/json`
 - `X-Tallyfy-Client: APIClient`
 
-:::caution[Permanent deletion reaches beyond your organization]
-Permanent deletion removes the guest's record itself, not only their place in your organization. It doesn't check whether other Tallyfy organizations also use that guest, so they lose guest access there too. If you only want them out of your organization, use [delete guest](/products/pro/integrations/open-api/code-samples/guests/delete-guest/) instead, which removes them from your organization and keeps a record that other organizations still use.
+:::caution[Permanent deletion can't be undone]
+If another Tallyfy organization also has this guest, permanent deletion only takes them out of yours, and they keep their guest access there. If yours is the only organization they belong to, Tallyfy deletes the guest's record too. If you might want them back, disable them and stop there. To take a guest out of your organization without disabling them first, use [delete guest](/products/pro/integrations/open-api/code-samples/guests/delete-guest/).
 :::
 
 ## Disable a guest
@@ -43,7 +45,7 @@ This gives a disabled guest their access back. Enabling also gives them a new gu
 
 `DELETE /organizations/{org_id}/guests/{guest_id}/delete`
 
-The guest must be disabled first. Tallyfy adds "(Deleted)" to their last name, changes their email to `{email}.deleted.{guest_id}`, and deletes the guest record. There's no endpoint to undo this.
+The guest must be disabled first. Tallyfy takes them out of your organization. If no other organization has them, Tallyfy also adds "(Deleted)" to their last name, changes their email to `{email}.deleted.{guest_id}`, and deletes the guest record. There's no endpoint to undo this.
 
 ## Code samples
 
@@ -133,6 +135,7 @@ Each endpoint returns `200 OK` with the guest's details in a `data` object.
 
 | Status | Error message | What to do |
 |--------|--------------|------------|
+| 403 | `Forbidden.` | You're not an administrator. Ask an administrator to make the change. |
 | 403 | `Cannot disable guest with incomplete tasks.` | Complete or reassign the guest's open tasks, then disable them. |
 | 404 | `Guest not found with email: {email}` | Check the email address and that it's URL-encoded. |
 | 404 | `Resource not found` | On permanent delete, check that the guest belongs to this organization. |
