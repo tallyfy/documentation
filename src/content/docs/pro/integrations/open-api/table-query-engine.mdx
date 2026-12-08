@@ -75,7 +75,7 @@ Which operators a column takes usually depends on its type:
 
 A number, date, enum or id column takes `is_empty` and `is_not_empty` too when it can be empty. `between` takes a pair of values, `in` and `not_in` take a list of up to 100, and `is_empty` and `is_not_empty` take none. A text value can be up to 500 characters.
 
-These are the usual sets, and a few columns differ. The task column `mentioned` takes only `eq`, and `step` takes only `eq` and `in`. A multiselect form field column also takes `in`. The `operators` list for each column in the catalog is the final word, and any other operator gets a `422` with the code `QUERY_UNKNOWN_OPERATOR`.
+These are the usual sets, and a few columns differ. The task column `mentioned` takes only `eq`. The task columns `step`, `created_by`, `state` and `job_titles` take only `eq` and `in`. The process columns `assignees`, `involves` and `next_step_assignees` take `eq`, `neq`, `in` and `not_in`, with no `is_empty` or `is_not_empty`. A multiselect form field column also takes `in`. The `operators` list for each column in the catalog is the final word, and any other operator gets a `422` with the code `QUERY_UNKNOWN_OPERATOR`.
 
 Two kinds of value are worked out when the query runs. A column whose catalog entry has `accepts_me` set takes `"me"`, which means you. A date column takes `"now"`, `"today"`, `"today+7"` or `"today-30"`, counted in the request's time zone, up to 36,500 days either way.
 
@@ -145,6 +145,8 @@ This answer is shortened to one column. The real one lists every column.
 ```
 
 The task and process catalogs also carry `form_fields`. A form field is a column too, named `field:<timeline_id>`, and it sorts and filters as text, a number or a date. Templates have no form field columns.
+
+Some columns are for display only. You can ask for them in `columns`, but the catalog marks them not sortable, not filterable and not groupable, such as the task column `status_label`. On templates, the `can_read`, `can_edit`, `can_launch`, `can_duplicate`, `can_archive` and `can_restore` columns say what you may do with each row.
 
 ## What does a lean row look like?
 
@@ -362,7 +364,7 @@ With `count` at `none`, `meta.count` and both flags are `null`. A count only eve
 
 ## How do I group rows?
 
-Name 1 to 3 columns in `group_by`, outermost first. The catalog marks which columns are `groupable`. No template column can be grouped yet.
+Name 1 to 3 columns in `group_by`, outermost first. The catalog marks which columns are `groupable`. Only task and process columns can be grouped.
 
 With no `group_keys`, the answer is one page of groups, each with a `key`, a `label` and a `count`:
 
@@ -447,7 +449,9 @@ A task with several assignees, tags or folders sits in the group of each one, so
 
 ## How do I export rows to a file?
 
-Send an export body to `POST tasks/query/export`, `POST runs/query/export` or `POST checklists/query/export`. It's the query body without `cursor`, `page_size`, `count`, `group_by` or `group_keys`, because an export always holds every matching row in one flat list. It adds these keys:
+Send an export body to `POST tasks/query/export`, `POST runs/query/export` or `POST checklists/query/export`. Members, guests, groups, tags and the system, email and AI logs export the same way, each at `query/export` under its own path, such as `POST users/query/export`. Exporting members or a log needs an administrator. Files and template steps have no export.
+
+An export body is the query body without `cursor`, `page_size`, `count`, `group_by` or `group_keys`, because an export always holds every matching row in one flat list. It adds these keys:
 
 - `format` is `csv` or `xlsx`, and it's required.
 - `all_columns` set to `true` exports every column in catalog order.
@@ -502,6 +506,37 @@ The download gets `409` with `EXPORT_NOT_READY` until the export has finished, a
 
 A task or process export writes each cell as the tasks or processes page shows it: statuses in words, Yes or No for a flag, and dates to the minute in the request's time zone. A CSV file is UTF-8 with a byte order mark, so Excel reads accented names correctly. Text that a spreadsheet would run as a formula gets a leading apostrophe in a CSV file. An XLSX file keeps that text as it is and marks the cell as plain text, so it never runs.
 
+## How do I save and reload a view?
+
+Save it as a bookmark. A bookmark keeps a query and the way the table showed it, under a name. Any member can save a personal one. Only an administrator can save one for the whole organization.
+
+| Method and path | What it does |
+|---|---|
+| `GET bookmarks` | Lists your personal bookmarks and every org-wide one. Add `table_id` or `dataset` to narrow the list |
+| `POST bookmarks` | Saves a new bookmark |
+| `GET bookmarks/{bookmark_id}` | Returns one bookmark |
+| `PUT bookmarks/{bookmark_id}` | Changes its name, query, layout or org default |
+| `DELETE bookmarks/{bookmark_id}` | Deletes it |
+| `POST bookmarks/{bookmark_id}/copy` | Saves a personal copy, with an optional new `name` |
+
+A body for `POST bookmarks` needs `name`, `table_id`, `dataset` and `query`:
+
+- `name` is 1 to 255 characters.
+- `table_id` names the list the bookmark belongs to, such as `tracker.processes`. Every view of that list shares its bookmarks.
+- `dataset` is what the query runs on: `tasks`, `runs`, `checklists`, `steps`, `tags`, `guests`, `users`, `groups`, `assets`, `system-log`, `email-log` or `ai-log`.
+- `query` is a query body without `cursor` and `count`. It's checked just as `POST {dataset}/query` checks it.
+- `scope` is `personal`, the default, or `org`.
+- `layout` is optional, and can hold `columns`, `group_by`, `view` and `density`.
+- `is_org_default` set to `true` makes an org-wide bookmark the default for its list. A list has at most one.
+
+To load a bookmark, send `POST {dataset}/bookmarks/{bookmark_id}/query`, such as `POST runs/bookmarks/{bookmark_id}/query`. A template steps bookmark loads at `POST checklists/{template_id}/steps/bookmarks/{bookmark_id}/query`. The body can carry only `cursor`, `page_size`, `count` and `timezone`, and you get the same page `POST {dataset}/query` gives.
+
+A bookmark runs as the person who loads it, so an org-wide one shows each person only the rows they can see. It never grants access.
+
+- A member can keep up to 500 personal bookmarks, and an organization up to 500 org-wide ones. Saving past that gets `422` with the code `BOOKMARK_LIMIT_REACHED`.
+- A saved view copied from the classic app has no query until it's saved again. Loading it gets `409` with the code `BOOKMARK_NEEDS_UPGRADE`.
+- Only the owner can change or delete a personal bookmark, and only an administrator an org-wide one. Bookmarks of the system, email and AI logs are for administrators only.
+
 ## Which rows can I see?
 
 The engine shows you only the items you're allowed to see, in one organization only.
@@ -553,6 +588,8 @@ This body names a column that doesn't exist:
 | `EXPORT_TOO_LARGE` | 422 | More than 50,000 rows match the export |
 | `EXPORT_NOT_READY` | 409 | The background export hasn't finished, or it failed |
 | `EXPORT_EXPIRED` | 410 | The export's file is gone |
+| `BOOKMARK_LIMIT_REACHED` | 422 | You or the organization already have 500 bookmarks |
+| `BOOKMARK_NEEDS_UPGRADE` | 409 | A bookmark copied from the classic app has no query until it's saved again |
 
 A missing or wrong token gets `401`, and a caller who isn't an active member of the organization gets `403`. Those two come before the engine runs, so they use the API's usual error format, not a problem document.
 
