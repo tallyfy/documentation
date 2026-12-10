@@ -79,9 +79,14 @@ jobs:
       # red, and checks the lb-pr-guard job the gate trusts. It needs the Node the runner image
       # already has (built-in modules only), python3 with PyYAML (from the lint step above), git
       # and bash.
+      # promotion-hold-check.py is the gate that keeps held pages off production (#118, #640). Its
+      # self-test builds throwaway git repositories and needs only git and python, so a change to
+      # the checker or to how it reads .github/promotion-holds.txt goes red here before it merges,
+      # rather than first in the pipeline's own gate run after the merge (#642).
       - name: "Pipeline script self-tests (#296, #295)"
         run: |
           python -m pip install --upgrade python-frontmatter requests python-dotenv
+          python scripts/promotion-hold-check.py --self-test
           python scripts/pipeline-guard.py --self-test
           python scripts/pipeline-guard.py --check-wiring
           node --version
