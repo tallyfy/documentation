@@ -17,6 +17,20 @@ Three modes, all used by the `promotion-hold-gate` job in documentation-pipeline
                   does not block `sync` is decoration.
   (default)       The check itself, against a promoted commit.
 
+Pages held as on main (tallyfy/documentation#640). An `as-on-main <path> <blob>` line in the
+hold list keeps main's own copy of a page until the app it describes is live: the check refuses
+a promotion whose copy of that path is not the pinned blob (or, for `absent`, that has the path
+at all). These helpers keep those lines, run by a person, never by the pipeline:
+
+  --pin-as-on-main RANGE    Pin every page under src/content/docs/ that RANGE changes to its
+                            copy on --pin-from (default origin/main), or `absent`.
+  --repin-as-on-main RANGE  The same for pages already held only. Run it on staging before a
+                            subset ship that changes a held page, with --pin-from the ship.
+  --restore-as-on-main      On a checked-out promotion branch, put back main's copy of every
+                            held page in one commit, and remove every path on a presence hold
+                            that main doesn't have, so a full promotion passes the check.
+  --empty-as-on-main        Remove every `as-on-main` line, for the day customers move.
+
 Exit codes: 0 pass, 1 a hold was violated (or a self-test/wiring assertion failed), 2 the
 checker could not run - a broken checker is never a pass.
 """
@@ -36,6 +50,13 @@ MIN_REASON_CHARS = 10
 # releases everything would get typed by muscle memory, and a keyword that matches anywhere
 # in free text fires from inside a sentence that meant the opposite.
 RELEASE_RE = re.compile(r"\[release-hold:\s*([a-z0-9][a-z0-9-]*)\s*\]")
+
+# A line `as-on-main <path> <blob>` pins one page to main's copy (#640). It has no release
+# marker: only removing the line releases it, so the list is the one place that says what ships.
+AS_ON_MAIN = "as-on-main"
+ABSENT = "absent"
+BLOB_RE = re.compile(r"^[0-9a-f]{40}$")
+CONTENT_ROOT = "src/content/docs/"
 
 
 class CheckerError(Exception):
@@ -84,12 +105,8 @@ class Hold:
         self.line_no = line_no
 
 
-def parse_holds(path):
-    """Parse the hold list. Any malformed line is fatal.
-
-    A hold that silently fails to parse is the exact failure this whole control exists to
-    prevent, so there is no lenient path here and no skipping.
-    """
+def read_hold_list(path):
+    """Return the hold list's text. A missing or unreadable list is fatal."""
     if not os.path.isfile(path):
         raise CheckerError(
             f"hold list not found at {path}. The list is required even when it holds "
@@ -98,10 +115,18 @@ def parse_holds(path):
         )
     try:
         with open(path, encoding="utf-8") as fh:
-            raw = fh.read()
+            return fh.read()
     except OSError as exc:
         raise CheckerError(f"cannot read hold list at {path}: {exc}", kind="hold-list-unreadable")
 
+
+def parse_holds(path):
+    """Parse the hold list. Any malformed line is fatal.
+
+    A hold that silently fails to parse is the exact failure this whole control exists to
+    prevent, so there is no lenient path here and no skipping.
+    """
+    raw = read_hold_list(path)
     holds = []
     seen = {}
     for line_no, line in enumerate(raw.splitlines(), start=1):
@@ -109,6 +134,8 @@ def parse_holds(path):
         if not stripped or stripped.startswith("#"):
             continue
         parts = stripped.split(None, 2)
+        if parts[0] == AS_ON_MAIN:
+            continue  # a page held as on main: parse_pins reads these lines
         if len(parts) < 3:
             raise CheckerError(
                 f"{path}:{line_no}: expected three fields '<id> <glob> <reason>', got "
@@ -153,6 +180,92 @@ def released_ids(commit_message):
     return set(RELEASE_RE.findall(commit_message or ""))
 
 
+class Pin:
+    """One page held as on main: `blob` is main's copy when the line was written, or ABSENT."""
+
+    def __init__(self, path, blob, line_no):
+        self.path = path
+        self.blob = blob
+        self.line_no = line_no
+
+
+def parse_pins(path):
+    """Read the `as-on-main <path> <blob>` lines. Any malformed one is fatal, as for holds."""
+    raw = read_hold_list(path)
+    pins = []
+    seen = {}
+    for line_no, line in enumerate(raw.splitlines(), start=1):
+        parts = line.split()
+        if not parts or parts[0] != AS_ON_MAIN:
+            continue
+        where = f"{path}:{line_no}"
+        if len(parts) != 3:
+            raise CheckerError(
+                f"{where}: expected '{AS_ON_MAIN} <path> <blob>', got {line.strip()!r}",
+                kind="pin-line-malformed",
+            )
+        page, blob = parts[1], parts[2]
+        if any(ch in page for ch in "*?[") or page.startswith("/") or ".." in page:
+            raise CheckerError(
+                f"{where}: {page!r} must be one exact repo path, not a pattern",
+                kind="pin-path-invalid",
+            )
+        if blob != ABSENT and not BLOB_RE.match(blob):
+            raise CheckerError(
+                f"{where}: {blob!r} must be a 40 character blob id or '{ABSENT}'",
+                kind="pin-blob-invalid",
+            )
+        if page in seen:
+            raise CheckerError(
+                f"{where}: {page} is already held on line {seen[page]}",
+                kind="pin-path-duplicate",
+            )
+        seen[page] = line_no
+        pins.append(Pin(page, blob, line_no))
+    return pins
+
+
+def tree_blobs(repo, rev):
+    """Map every file path in `rev` to its blob id."""
+    blobs = {}
+    for entry in git(repo, "ls-tree", "-r", "-z", rev).split("\0"):
+        if not entry:
+            continue
+        meta, page = entry.split("\t", 1)
+        _mode, kind, blob = meta.split()
+        if kind == "blob":
+            blobs[page] = blob
+    return blobs
+
+
+def check_as_on_main(repo, commit, pins, holds_path):
+    """Return 0 when every held page in `commit` is its pinned copy, 1 when one is not."""
+    if not pins:
+        log("No page is held as on main.")
+        return 0
+    blobs = tree_blobs(repo, commit)
+    wrong = [(pin, blobs.get(pin.path, ABSENT)) for pin in pins]
+    wrong = [(pin, found) for pin, found in wrong if found != pin.blob]
+    if not wrong:
+        log(f"PASS: all {len(pins)} page(s) held as on main are main's own copy.")
+        return 0
+    log("")
+    log(f"FAIL: {len(wrong)} of {len(pins)} page(s) held as on main would change on main.")
+    for pin, found in wrong[:20]:
+        log(f"  {pin.path}  ({holds_path}:{pin.line_no})")
+        log(f"    held as {pin.blob}, this promotion has {found}")
+    if len(wrong) > 20:
+        log(f"  ... and {len(wrong) - 20} more (not truncated silently: {len(wrong)} total)")
+    annotate(
+        "error",
+        f"Promotion blocked: {len(wrong)} page(s) held as on main differ from main's copy.",
+    )
+    log("")
+    log("To proceed, run this on the promotion branch, then push it again:")
+    log("  python3 scripts/promotion-hold-check.py --restore-as-on-main")
+    return 1
+
+
 # --------------------------------------------------------------------------------------
 # the check
 
@@ -160,7 +273,8 @@ def released_ids(commit_message):
 def check(repo, commit, holds_path, branch, require_on_branch=True):
     """Return 0 to pass, 1 to fail. Raises CheckerError when it cannot answer."""
     holds = parse_holds(holds_path)
-    log(f"Hold list {holds_path}: {len(holds)} active hold(s).")
+    pins = parse_pins(holds_path)
+    log(f"Hold list {holds_path}: {len(holds)} active hold(s), {len(pins)} page(s) held as on main.")
     for hold in holds:
         log(f"  - {hold.id}: {hold.glob}  ({hold.reason})")
 
@@ -198,6 +312,14 @@ def check(repo, commit, holds_path, branch, require_on_branch=True):
         )
     log(f"Promoted tree {commit[:9]}: {len(tracked)} tracked path(s).")
 
+    presence = check_presence(repo, commit, holds, holds_path, tracked)
+    log("")
+    as_on_main = check_as_on_main(repo, commit, pins, holds_path)
+    return 1 if presence or as_on_main else 0
+
+
+def check_presence(repo, commit, holds, holds_path, tracked):
+    """Return 0 when no held path is present (or each is released), 1 when one is."""
     if not holds:
         log("No active holds. Nothing can be violated.")
         return 0
@@ -267,6 +389,166 @@ def check(repo, commit, holds_path, branch, require_on_branch=True):
 
 
 # --------------------------------------------------------------------------------------
+# pages held as on main: the three helpers a person runs (#640)
+
+
+def write_pins(holds_path, pins):
+    """Rewrite the list's `as-on-main` lines as `pins`, sorted, after every other line.
+
+    Holds, comments and blank lines are kept as they were, so writing no pins gives back the
+    list as it was before any pin was written.
+    """
+    kept = [line for line in read_hold_list(holds_path).splitlines() if line.split()[:1] != [AS_ON_MAIN]]
+    while kept and not kept[-1].strip():
+        kept.pop()
+    kept += [f"{AS_ON_MAIN} {pin.path} {pin.blob}" for pin in sorted(pins, key=lambda p: p.path)]
+    with open(holds_path, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(kept) + "\n")
+
+
+def changed_pages(repo, rev_range):
+    """The pages under CONTENT_ROOT that `rev_range` (A..B or A...B) changes, adds or deletes."""
+    if ".." not in rev_range:
+        raise CheckerError(
+            f"{rev_range!r} is not a range. Give A..B (or A...B): one name alone would compare "
+            f"against the working tree.",
+            kind="pin-range-invalid",
+        )
+    out = git(repo, "diff", "--name-only", "--no-renames", "-z", rev_range, "--", CONTENT_ROOT)
+    return sorted(page for page in out.split("\0") if page)
+
+
+def pin_as_on_main(repo, holds_path, rev_range, pin_from, held_only=False):
+    """Pin each page `rev_range` changes to its copy on `pin_from`, or `absent` if it has none.
+
+    With `held_only`, touch only pages already held: that is the re-pin a subset ship needs
+    before it changes a held page on main, so the gate expects the ship's copy.
+    """
+    pages = changed_pages(repo, rev_range)
+    if not pages:
+        raise CheckerError(
+            f"{rev_range} changes no page under {CONTENT_ROOT}. Nothing would be pinned, which "
+            f"is more likely a wrong range than a right answer.",
+            kind="pin-range-empty",
+        )
+    source = git(repo, "rev-parse", "--verify", f"{pin_from}^{{commit}}").strip()
+    blobs = tree_blobs(repo, source)
+    pins = {pin.path: pin for pin in parse_pins(holds_path)}
+    if held_only:
+        pages = [page for page in pages if page in pins]
+        if not pages:
+            log(f"None of the pages {rev_range} changes is held as on main. Nothing to re-pin.")
+            return 0
+    new = [page for page in pages if page not in pins]
+    moved = [page for page in pages if page in pins and pins[page].blob != blobs.get(page, ABSENT)]
+    for page in pages:
+        pins[page] = Pin(page, blobs.get(page, ABSENT), 0)
+    write_pins(holds_path, pins.values())
+    absent = [page for page in pages if blobs.get(page, ABSENT) == ABSENT]
+    log(
+        f"Pinned {len(pages)} page(s) that {rev_range} changes to their copy on {pin_from} "
+        f"({source[:9]}): {len(new)} newly held, {len(moved)} re-pinned, {len(absent)} held as "
+        f"absent. {len(pins)} page(s) are held in all, in {holds_path}."
+    )
+    return 0
+
+
+def _batches(items, size=200):
+    return [items[i:i + size] for i in range(0, len(items), size)]
+
+
+def restore_as_on_main(repo, holds_path, main_ref):
+    """On a checked-out promotion branch, make the one commit that lets a full promotion pass.
+
+    It puts back main's copy of every page held as on main, removes every page held as
+    `absent`, and removes every path on a presence hold that main doesn't have, as #627's
+    restore commit did by hand for the two-factor page.
+    """
+    holds = parse_holds(holds_path)
+    pins = parse_pins(holds_path)
+    proc = subprocess.run(
+        ["git", "-C", repo, "symbolic-ref", "--short", "-q", "HEAD"], capture_output=True, text=True
+    )
+    branch = proc.stdout.strip()
+    if proc.returncode != 0 or not branch:
+        raise CheckerError("HEAD is not on a branch. Check out the promotion branch first.",
+                           kind="restore-not-on-branch")
+    if branch in ("main", AUTHORING_BRANCH):
+        raise CheckerError(
+            f"refusing to restore on {branch!r}. The restore commit belongs on a promotion "
+            f"branch: on staging it would undo the pages it holds, and main takes changes by "
+            f"pull request.",
+            kind="restore-wrong-branch",
+        )
+    if git(repo, "status", "--porcelain", "--untracked-files=no").strip():
+        raise CheckerError("the working tree has uncommitted changes. Commit or remove them first.",
+                           kind="restore-dirty")
+    main_sha = git(repo, "rev-parse", "--verify", f"{main_ref}^{{commit}}").strip()
+    main_blobs = tree_blobs(repo, main_sha)
+    stale = [pin for pin in pins if main_blobs.get(pin.path, ABSENT) != pin.blob]
+    if stale:
+        first = stale[0]
+        raise CheckerError(
+            f"{len(stale)} pin(s) no longer match {main_ref}, so restoring them would undo a "
+            f"change main already has. First: {first.path} is held as {first.blob}, "
+            f"{main_ref} has {main_blobs.get(first.path, ABSENT)}. Re-pin on staging with "
+            f"--repin-as-on-main <range of that change> --pin-from {main_ref}, then retry.",
+            kind="pin-stale",
+        )
+    head = tree_blobs(repo, "HEAD")
+    held = sorted({p for _hold, files in matching_paths(holds, list(head)).values() for p in files})
+    published = [path for path in held if path in main_blobs]
+    if published:
+        raise CheckerError(
+            f"{len(published)} path(s) on a presence hold are on {main_ref} already, first "
+            f"{published[0]}. No restore commit can make this promotion pass: lift that hold, "
+            f"or release it with [release-hold: <id>].",
+            kind="restore-held-published",
+        )
+    put_back = [pin.path for pin in pins if pin.blob != ABSENT and head.get(pin.path) != pin.blob]
+    remove = sorted({pin.path for pin in pins if pin.blob == ABSENT and pin.path in head} | set(held))
+    if not put_back and not remove:
+        log(f"All {len(pins)} held page(s) are already main's copy, and no path on a presence "
+            f"hold is here. No commit made.")
+        return 0
+    for chunk in _batches(put_back):
+        git(repo, "checkout", main_sha, "--", *chunk)
+    for chunk in _batches(remove):
+        git(repo, "rm", "-q", "--", *chunk)
+    git(
+        repo, "commit", "-q",
+        "-m", f"Keep main's copy of {len(put_back) + len(remove)} held page(s) for this promotion",
+        "-m", f"Written by scripts/promotion-hold-check.py --restore-as-on-main from {main_ref} "
+              f"{main_sha[:9]}: {len(put_back)} put back, {len(remove)} removed, of which "
+              f"{len(held)} on a presence hold (#640).",
+    )
+    if check(repo, "HEAD", holds_path, "main", require_on_branch=False) != 0:
+        raise CheckerError("the restore commit still fails the check", kind="restore-incomplete")
+    log(f"Restore commit {git(repo, 'rev-parse', '--short', 'HEAD').strip()} on {branch}: "
+        f"{len(put_back)} page(s) put back, {len(remove)} removed ({len(held)} on a presence "
+        f"hold). Push the branch again.")
+    log("")
+    log("After this promotion merges into main, merge main back into staging without changing")
+    log("staging's tree, by a pull request into staging, as #628 did:")
+    log("  git fetch origin")
+    log("  git switch -c catchup/main-into-staging-<date> origin/staging")
+    log("  git merge -s ours origin/main -m \"Merge main into staging after the promotion, keeping staging's tree\"")
+    log("  git push -u origin HEAD")
+    log("Without it, a later promotion keeps main's copy of these pages even after the list is emptied.")
+    return 0
+
+
+def empty_as_on_main(holds_path):
+    """Remove every `as-on-main` line: the move-day undo."""
+    pins = parse_pins(holds_path)
+    write_pins(holds_path, [])
+    log(f"Removed {len(pins)} {AS_ON_MAIN} line(s) from {holds_path}. Every page they held ships "
+        f"with the next promotion. After it merges, this must list only paths on a presence hold:")
+    log("  git fetch origin && git diff --stat <promoted staging commit> origin/main -- src/content/docs/")
+    return 0
+
+
+# --------------------------------------------------------------------------------------
 # self-test: the red/green control, run on every invocation
 
 
@@ -298,6 +580,42 @@ def _build_fixture(tmp, files, hold_lines, commit_message="fixture commit"):
 HELD_PAGE = "src/content/docs/pro/settings/how-to-configure-sso.mdx"
 OTHER_PAGE = "src/content/docs/pro/tracking-and-tasks/tasks/index.mdx"
 FIXTURE_HOLD = "sso-screens  src/content/docs/pro/*sso*  Screen not in production yet."
+
+# Pages held as on main (#640). None of them matches FIXTURE_HOLD's glob, so a red verdict in
+# these cases comes from the pins, never from the presence hold beside them.
+PIN_PAGE = "src/content/docs/pro/launching/index.mdx"
+PIN_ADDED = "src/content/docs/pro/launching/select-multiple.mdx"
+PIN_GONE = "src/content/docs/pro/launching/old-launch-screen.mdx"
+
+
+def _commit_from(repo, base, changes, message):
+    """Commit `changes` (path to text, or None to delete) on top of `base`; return its sha."""
+    git(repo, "checkout", "-q", "--detach", base)
+    for rel, text in changes.items():
+        path = os.path.join(repo, rel)
+        if text is None:
+            os.remove(path)
+        else:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(text)
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", message)
+    return git(repo, "rev-parse", "HEAD").strip()
+
+
+def _pin_fixture(tmp):
+    """main has three pages. The rewrite changes one, adds one and deletes one, and a later
+    staging commit fixes a page nobody holds. The list's pins are written from the rewrite."""
+    repo, main_sha, holds = _build_fixture(tmp, [PIN_PAGE, PIN_GONE, OTHER_PAGE], [FIXTURE_HOLD])
+    git(repo, "update-ref", "refs/remotes/origin/main", main_sha)
+    rewrite = _commit_from(
+        repo, main_sha, {PIN_PAGE: "next-gen\n", PIN_ADDED: "next-gen\n", PIN_GONE: None}, "rewrite"
+    )
+    later = _commit_from(repo, rewrite, {OTHER_PAGE: "a fix for both apps\n"}, "a later fix")
+    unpinned = read_hold_list(holds)
+    pin_as_on_main(repo, holds, f"{main_sha}..{rewrite}", "origin/main")
+    return repo, main_sha, later, holds, unpinned
 
 
 def self_test():
@@ -1340,6 +1658,191 @@ def self_test():
         _release_still_changes_bytes,
     )
 
+    # ---- pages held as on main (#640) ----
+
+    def _pins_written():
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, main_sha, _later, holds, _ = _pin_fixture(tmp)
+            want = [
+                (PIN_ADDED, ABSENT),
+                (PIN_PAGE, git(repo, "rev-parse", f"{main_sha}:{PIN_PAGE}").strip()),
+                (PIN_GONE, git(repo, "rev-parse", f"{main_sha}:{PIN_GONE}").strip()),
+            ]
+            got = sorted((pin.path, pin.blob) for pin in parse_pins(holds))
+            return (got == sorted(want), len(parse_holds(holds)))
+
+    case(
+        "PIN - the writer holds the changed, added and deleted page as main has them, and "
+        "keeps the presence hold",
+        (True, 1),
+        _pins_written,
+    )
+
+    def _pinned_verdict(changes, branch="main"):
+        """The check's answer on main's tree plus `changes`, or on the later staging commit."""
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, main_sha, later, holds, _ = _pin_fixture(tmp)
+            commit = later if changes is None else _commit_from(repo, main_sha, changes, "promote")
+            return check(repo, commit, holds, branch, require_on_branch=False)
+
+    case("AS-ON-MAIN RED - the rewrite promoted as it stands is refused", 1,
+         lambda: _pinned_verdict(None))
+    case("AS-ON-MAIN RED - changing one held page is refused", 1,
+         lambda: _pinned_verdict({PIN_PAGE: "next-gen\n"}))
+    case("AS-ON-MAIN RED - deleting one held page is refused", 1,
+         lambda: _pinned_verdict({PIN_GONE: None}))
+    case("AS-ON-MAIN RED - adding one page held as absent is refused", 1,
+         lambda: _pinned_verdict({PIN_ADDED: "next-gen\n"}))
+    case("AS-ON-MAIN GREEN - held pages as main has them, with an unheld fix, passes", 0,
+         lambda: _pinned_verdict({OTHER_PAGE: "a fix for both apps\n"}))
+    case("AS-ON-MAIN SCOPE - the rewrite on staging is not refused", 0,
+         lambda: _pinned_verdict(None, branch="staging"))
+    case("AS-ON-MAIN + PRESENCE - a presence hold still refuses when every pin passes", 1,
+         lambda: _pinned_verdict({HELD_PAGE: "the sso screen\n"}))
+
+    def _restore_end_to_end():
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, _main, later, holds, _ = _pin_fixture(tmp)
+            git(repo, "checkout", "-q", "-b", "promote", later)
+            before = check(repo, "HEAD", holds, "main", require_on_branch=False)
+            restore_as_on_main(repo, holds, "origin/main")
+            after = check(repo, "HEAD", holds, "main", require_on_branch=False)
+            commits = int(git(repo, "rev-list", "--count", f"{later}..HEAD").strip())
+            with open(os.path.join(repo, OTHER_PAGE), encoding="utf-8") as fh:
+                kept = fh.read() == "a fix for both apps\n"
+            return (before, after, commits, kept)
+
+    case(
+        "RESTORE - refused before, passes after, in one commit, and the unheld fix is kept",
+        (1, 0, 1, True),
+        _restore_end_to_end,
+    )
+
+    def _restore_refusal(branch, ship_first):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, main_sha, later, holds, _ = _pin_fixture(tmp)
+            if ship_first:
+                ship = _commit_from(repo, main_sha, {PIN_PAGE: "a fix for both apps\n"}, "ship")
+                git(repo, "update-ref", "refs/remotes/origin/main", ship)
+            git(repo, "checkout", "-q", "-b", branch, later)
+            return _error_kind(restore_as_on_main, repo, holds, "origin/main")
+
+    def _restore_with_presence_hold(on_main):
+        """A path on the presence hold comes with the promotion; main has it or not."""
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, main_sha, later, holds, _ = _pin_fixture(tmp)
+            if on_main:
+                git(repo, "update-ref", "refs/remotes/origin/main",
+                    _commit_from(repo, main_sha, {HELD_PAGE: "the sso screen\n"}, "published"))
+            promotion = _commit_from(repo, later, {HELD_PAGE: "the sso screen\n"}, "sso page")
+            git(repo, "checkout", "-q", "-b", "promote", promotion)
+            if on_main:
+                return _error_kind(restore_as_on_main, repo, holds, "origin/main")
+            before = check(repo, "HEAD", holds, "main", require_on_branch=False)
+            restore_as_on_main(repo, holds, "origin/main")
+            after = check(repo, "HEAD", holds, "main", require_on_branch=False)
+            return (before, after, os.path.exists(os.path.join(repo, HELD_PAGE)))
+
+    case(
+        "RESTORE also removes a path on a presence hold that main doesn't have, in the same commit",
+        (1, 0, False),
+        lambda: _restore_with_presence_hold(False),
+    )
+    case(
+        "RESTORE refuses when a path on a presence hold is on main already",
+        "CheckerError:restore-held-published",
+        lambda: _restore_with_presence_hold(True),
+    )
+    case("RESTORE refuses to write on staging", "CheckerError:restore-wrong-branch",
+         lambda: _restore_refusal("staging", False))
+    case("RESTORE refuses a pin main has moved past", "CheckerError:pin-stale",
+         lambda: _restore_refusal("promote", True))
+
+    def _repin_for_subset_ship():
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, main_sha, _later, holds, _ = _pin_fixture(tmp)
+            ship = _commit_from(
+                repo, main_sha, {PIN_PAGE: "a fix for both apps\n", OTHER_PAGE: "fix\n"}, "ship"
+            )
+            git(repo, "update-ref", "refs/remotes/origin/main", ship)
+            before = check(repo, ship, holds, "main", require_on_branch=False)
+            pin_as_on_main(repo, holds, f"{main_sha}..{ship}", ship, held_only=True)
+            pins = {pin.path: pin.blob for pin in parse_pins(holds)}
+            moved = pins.get(PIN_PAGE) == git(repo, "rev-parse", f"{ship}:{PIN_PAGE}").strip()
+            after = check(repo, ship, holds, "main", require_on_branch=False)
+            return (before, len(pins), moved, after)
+
+    case(
+        "REPIN - a subset ship changing a held page is refused until re-pinned, and the "
+        "re-pin holds nothing new",
+        (1, 3, True, 0),
+        _repin_for_subset_ship,
+    )
+
+    def _empty_undo():
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, _main, later, holds, unpinned = _pin_fixture(tmp)
+            pinned = check(repo, later, holds, "main", require_on_branch=False)
+            empty_as_on_main(holds)
+            emptied = check(repo, later, holds, "main", require_on_branch=False)
+            return (pinned, emptied, read_hold_list(holds) == unpinned)
+
+    case(
+        "EMPTY - the move-day undo lets the whole rewrite through and gives back the list as "
+        "it was",
+        (1, 0, True),
+        _empty_undo,
+    )
+
+    def _emit_ignores_pins():
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, _main, later, holds, unpinned = _pin_fixture(tmp)
+            plain = os.path.join(tmp, "unpinned.txt")
+            with open(plain, "w", encoding="utf-8") as fh:
+                fh.write(unpinned)
+            bodies = []
+            for source in (plain, holds):
+                out = os.path.join(tmp, "emitted.txt")
+                emit_effective_holds(repo, later, source, out)
+                bodies.append(read_hold_list(out))
+            return (bodies[0] == bodies[1], "sso-screens" in bodies[1], AS_ON_MAIN in bodies[1])
+
+    case(
+        "EMIT - pins change nothing support-docs reads, and the presence hold is still there",
+        (True, True, False),
+        _emit_ignores_pins,
+    )
+
+    with tempfile.TemporaryDirectory() as tmp_pins:
+        repo, sha, _ = _build_fixture(tmp_pins, [OTHER_PAGE], [])
+        good_blob = git(repo, "rev-parse", f"{sha}:{OTHER_PAGE}").strip()
+        pin_lists = {
+            "well-formed": [f"as-on-main {OTHER_PAGE} {good_blob}", f"as-on-main {PIN_ADDED} absent"],
+            "malformed": [f"as-on-main {OTHER_PAGE}"],
+            "pattern": [f"as-on-main src/content/docs/pro/*.mdx {good_blob}"],
+            "bad-blob": [f"as-on-main {OTHER_PAGE} 1234"],
+            "duplicate": [f"as-on-main {OTHER_PAGE} {good_blob}", f"as-on-main {OTHER_PAGE} absent"],
+        }
+        lists = {}
+        for name, lines in pin_lists.items():
+            lists[name] = os.path.join(tmp_pins, f"{name}.txt")
+            with open(lists[name], "w", encoding="utf-8") as fh:
+                fh.write("\n".join(lines) + "\n")
+        case("PIN PARSE - a well-formed list reads as two pins", 2,
+             lambda: len(parse_pins(lists["well-formed"])))
+        case("PIN PARSE - a line without its blob is fatal", "CheckerError:pin-line-malformed",
+             lambda: _error_kind(check, repo, sha, lists["malformed"], "main", False))
+        case("PIN PARSE - a pattern is not a page", "CheckerError:pin-path-invalid",
+             lambda: _error_kind(parse_pins, lists["pattern"]))
+        case("PIN PARSE - a blob that is not 40 hex or absent is fatal", "CheckerError:pin-blob-invalid",
+             lambda: _error_kind(parse_pins, lists["bad-blob"]))
+        case("PIN PARSE - one page held twice is fatal", "CheckerError:pin-path-duplicate",
+             lambda: _error_kind(parse_pins, lists["duplicate"]))
+        case("PIN RANGE - one name is not a range", "CheckerError:pin-range-invalid",
+             lambda: _error_kind(pin_as_on_main, repo, lists["well-formed"], sha, sha))
+        case("PIN RANGE - a range that changes no page is refused", "CheckerError:pin-range-empty",
+             lambda: _error_kind(pin_as_on_main, repo, lists["well-formed"], f"{sha}..{sha}", sha))
+
     failed = [c for c in cases if not c[3]]
     log("")
     if failed:
@@ -2131,8 +2634,23 @@ def main(argv=None):
         help="write the hold list with this promotion's release markers applied, for the "
         "support-docs build gate to enforce (#135)",
     )
+    held = parser.add_argument_group("pages held as on main (#640)")
+    pin_mode = held.add_mutually_exclusive_group()
+    pin_mode.add_argument("--pin-as-on-main", default="", metavar="RANGE",
+                          help="hold every page RANGE changes as its copy on --pin-from")
+    pin_mode.add_argument("--repin-as-on-main", default="", metavar="RANGE",
+                          help="the same, for pages already held only (before a subset ship)")
+    held.add_argument("--pin-from", default="origin/main", metavar="REF")
+    held.add_argument("--restore-as-on-main", action="store_true",
+                      help="put back the held pages' main copy on this promotion branch")
+    held.add_argument("--main-ref", default="origin/main", metavar="REF")
+    held.add_argument("--empty-as-on-main", action="store_true",
+                      help="remove every as-on-main line (move day)")
     args = parser.parse_args(argv)
 
+    holds_path = args.holds
+    if not os.path.isabs(holds_path):
+        holds_path = os.path.join(args.repo, holds_path)
     try:
         if args.self_test:
             log("Self-test: proving the gate can go RED and GREEN before trusting it.")
@@ -2140,17 +2658,18 @@ def main(argv=None):
         if args.check_wiring:
             return check_wiring(os.path.join(args.repo, args.workflow))
         if args.emit_effective_holds:
-            holds_path = args.holds
-            if not os.path.isabs(holds_path):
-                holds_path = os.path.join(args.repo, holds_path)
             return emit_effective_holds(
                 args.repo, args.commit, holds_path, args.emit_effective_holds
             )
+        if args.pin_as_on_main or args.repin_as_on_main:
+            return pin_as_on_main(args.repo, holds_path, args.pin_as_on_main or args.repin_as_on_main,
+                                  args.pin_from, held_only=bool(args.repin_as_on_main))
+        if args.restore_as_on_main:
+            return restore_as_on_main(args.repo, holds_path, args.main_ref)
+        if args.empty_as_on_main:
+            return empty_as_on_main(holds_path)
         if not args.branch:
             raise CheckerError("--branch is required for the check", kind="branch-missing")
-        holds_path = args.holds
-        if not os.path.isabs(holds_path):
-            holds_path = os.path.join(args.repo, holds_path)
         return check(args.repo, args.commit, holds_path, args.branch)
     except CheckerError as exc:
         log(f"CHECKER ERROR: {exc}")

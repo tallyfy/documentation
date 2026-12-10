@@ -439,6 +439,7 @@ edit it there, not here.
 - Before any push or merge into `staging` or `main`, to know what deploys: section "Deployment Pipeline Architecture".
 - Before promoting `staging` to `main`, in full or in part: section "Deploying staging to production".
 - Before adding, releasing or relying on a promotion hold: section "Holding a path back from production (`.github/promotion-holds.txt`)".
+- Before holding a page as on main, promoting while pages are held, shipping a subset that changes a held page, or emptying the list on move day: section "Holding pages as on main (#640)".
 - After a promotion, before saying it is live or purging the cache: section "Verifying deployment".
 - Before adding an external link: section "External Link Requirements".
 
