@@ -303,10 +303,12 @@ python3 scripts/promotion-hold-check.py --empty-as-on-main --keep-as-on-main <pa
 
 A name the list does not hold is refused, and then nothing is removed. Merge that into
 `staging`, then promote in full as in step 2. While a presence hold is active,
-the restore still removes its paths; with no hold left, the restore makes no commit and the
+the restore still removes its paths, and while a kept line is left, the restore still puts back
+`main`'s copy of its page. With neither left, the restore makes no commit and the
 promotion can be `staging` itself. After the promotion merges,
 `git diff --stat <promoted staging commit> origin/main -- src/content/docs/` must list only paths
-on a presence hold. Any other page it lists kept `main`'s copy because a merge-back was skipped;
+on a presence hold or a kept line. Leave a kept page alone: it ships when its own line is
+deleted, as its comment says. Any other page it lists kept `main`'s copy because a merge-back was skipped;
 ship it by a pull request into `main` that checks it out from `staging`. Until that promotion, reverting the
 emptying commit on `staging` brings the lines back exactly as they were.
 
