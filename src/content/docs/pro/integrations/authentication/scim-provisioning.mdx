@@ -2,7 +2,7 @@
 about_tallyfy: true
 description: Turn on SCIM 2.0 directory sync in Tallyfy so your identity provider
   adds, updates, and deactivates members automatically. Generate and rotate the bearer
-  token, map IdP groups to Tallyfy roles with reserved group names, and free up seats
+  token, map IdP groups to Tallyfy roles, and free up seats
   when people leave. Available on any paid plan with Tallyfy's new seat-based billing,
   which is rolling out.
 id: 1dc7a1b555d6b04fac0875a46aa59e77
@@ -32,13 +32,13 @@ SCIM (System for Cross-domain Identity Management)[^1] is the standard most iden
 
 ### Turn on SCIM and get your credentials
 
-Each organization gets its own SCIM Base URL and a bearer token. The token authenticates your IdP to Tallyfy, so treat it like a password.
+Each organization gets its own SCIM base URL and bearer token. The token authenticates your IdP to Tallyfy, so treat it like a password.
 
 <Steps>
-1. Go to **Settings** > **Security** > **Directory sync (SCIM)** and switch SCIM on.
-2. Copy the **Base URL**. You'll paste this into your IdP's SCIM connector.
-3. Generate the **bearer token**. Tallyfy shows it once, right after you generate it, so copy it now and store it in a safe place. You can't view it again later.
-4. In your identity provider, open the Tallyfy provisioning settings and paste the **Base URL** and the **bearer token**. Per-IdP steps live in the [Okta](/products/pro/integrations/authentication/how-to-integrate-okta-samlsso-with-tallyfy/), [Microsoft Entra ID](/products/pro/integrations/authentication/how-to-integrate-azure-ad-samlsso-with-tallyfy/), and [OneLogin](/products/pro/integrations/authentication/how-to-integrate-onelogin-samlsso-with-tallyfy/) guides.
+1. Go to **Settings** > **Security** > **Directory sync (SCIM)** and click **Turn on**. You need a verified domain first.
+2. The first time you turn it on, Tallyfy makes a token and shows it under **Copy your token now**. Copy the **Bearer token**, store it in a safe place and click **I've saved it**. You can't view it again later.
+3. Copy the **SCIM base URL**. You'll paste this into your IdP's SCIM connector.
+4. In your identity provider, open the Tallyfy provisioning settings and paste the **SCIM base URL** and the **Bearer token**. Per-IdP steps live in the [Okta](/products/pro/integrations/authentication/how-to-integrate-okta-samlsso-with-tallyfy/), [Microsoft Entra ID](/products/pro/integrations/authentication/how-to-integrate-azure-ad-samlsso-with-tallyfy/), and [OneLogin](/products/pro/integrations/authentication/how-to-integrate-onelogin-samlsso-with-tallyfy/) guides.
 5. Test the connection from your IdP, then assign users or groups to start syncing.
 </Steps>
 
@@ -47,22 +47,25 @@ Each organization gets its own SCIM Base URL and a bearer token. The token authe
 If a token is exposed, or an admin who set it up leaves, regenerate it. Regenerating immediately revokes the old token, so any IdP still using the old one stops syncing until you paste the new one in.
 
 <Steps>
-1. On the SCIM panel, click **Regenerate**, then click **Regenerate token** in the confirm box.
+1. On **Directory sync (SCIM)**, click **Regenerate**, then click **Regenerate token** in the confirm box.
 2. Copy the new token (shown once) and update it in your identity provider's SCIM settings.
 3. Confirm the next sync from your IdP succeeds with the new token.
 </Steps>
 
 ### Map IdP groups to Tallyfy roles
 
-You can drive each member's Tallyfy role from their group in your identity provider. Tallyfy reads reserved group names: provision a group whose name matches the reserved name for a role, and members of that group get that role.
+You can drive each member's Tallyfy role from their group in your identity provider. You set this up on **Settings** > **Security** > **Single sign-on**, under **Group to role mapping**.
 
-| Reserved group name | Tallyfy role |
-|---------------------|--------------|
-| `tallyfy-admins` | Administrator |
-| `tallyfy-standard` | Standard |
-| `tallyfy-light` | Light |
+<Steps>
+1. Click **Add mapping**.
+2. In **IdP group**, type the group's name exactly as your identity provider sends it, such as `tallyfy-admins`.
+3. In **Tallyfy role**, pick **Administrator**, **Standard member** or **Light member**.
+4. Add a row for each group you want to map. Each group can map to only one role.
+5. In **Default role**, pick the role for people who aren't in any mapped group.
+6. Click **Save mappings**. Nothing is saved until you do.
+</Steps>
 
-Name the groups in your IdP to match, then provision them through SCIM. People who aren't in any mapped group get your connection's default role. If you change someone's group in your IdP, their Tallyfy role updates on the next sync.
+Someone in more than one mapped group gets the highest of their roles: Administrator, then Standard member, then Light member. The mappings apply to people SCIM adds and to people who sign in through SSO. If you change someone's group in your IdP, their Tallyfy role updates on the next sync. Until you add a mapping, Tallyfy keeps the roles your admins set by hand.
 
 :::caution[With SCIM on, SSO doesn't add new members]
 When SCIM is on, it's the source of truth for who's in your org. SSO sign-in then never adds someone new to your org, so the two can't create the same member or count the same seat twice. Someone who isn't in your org yet, and has no open invitation, is turned away at sign-in and asked to get added in your identity provider. Members SCIM has already added sign in as usual.
@@ -76,10 +79,10 @@ When your IdP sends a deactivation (the user is set inactive or unassigned), Tal
 
 Sync not working as expected? Check these:
 
-- The **bearer token** in your IdP matches the current Tallyfy token. If you regenerated it, the old one no longer works.
-- The **Base URL** is the exact one from your org's SCIM panel.
+- The **Bearer token** in your IdP matches the current Tallyfy token. If you regenerated it, the old one no longer works.
+- The **SCIM base URL** is the exact one from **Directory sync (SCIM)**.
 - The user or group is actually assigned to the Tallyfy app in your IdP.
-- For role mapping, the IdP group name matches a reserved name exactly, including the `tallyfy-` prefix.
+- For role mapping, the name in **IdP group** matches the group name your IdP sends exactly.
 - Your IdP's provisioning logs show what it sent. Most providers expose a per-user provisioning status that names the failing attribute.
 
 [^1]: SCIM is an open standard (RFC 7644) for automating user provisioning and deprovisioning between identity providers and apps.
