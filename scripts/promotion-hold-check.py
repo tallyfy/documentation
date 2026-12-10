@@ -27,7 +27,8 @@ at all). These helpers keep those lines, run by a person, never by the pipeline:
   --repin-as-on-main RANGE  The same for pages already held only. Run it on staging before a
                             subset ship that changes a held page, with --pin-from the ship.
   --restore-as-on-main      On a checked-out promotion branch, put back main's copy of every
-                            held page in one commit, so a full promotion passes the check.
+                            held page in one commit, and remove every path on a presence hold
+                            that main doesn't have, so a full promotion passes the check.
   --empty-as-on-main        Remove every `as-on-main` line, for the day customers move.
 
 Exit codes: 0 pass, 1 a hold was violated (or a self-test/wiring assertion failed), 2 the
@@ -457,11 +458,14 @@ def _batches(items, size=200):
 
 
 def restore_as_on_main(repo, holds_path, main_ref):
-    """On a checked-out promotion branch, put back main's copy of every held page in one commit."""
+    """On a checked-out promotion branch, make the one commit that lets a full promotion pass.
+
+    It puts back main's copy of every page held as on main, removes every page held as
+    `absent`, and removes every path on a presence hold that main doesn't have, as #627's
+    restore commit did by hand for the two-factor page.
+    """
+    holds = parse_holds(holds_path)
     pins = parse_pins(holds_path)
-    if not pins:
-        log("No page is held as on main. Nothing to restore.")
-        return 0
     proc = subprocess.run(
         ["git", "-C", repo, "symbolic-ref", "--short", "-q", "HEAD"], capture_output=True, text=True
     )
@@ -492,10 +496,20 @@ def restore_as_on_main(repo, holds_path, main_ref):
             kind="pin-stale",
         )
     head = tree_blobs(repo, "HEAD")
+    held = sorted({p for _hold, files in matching_paths(holds, list(head)).values() for p in files})
+    published = [path for path in held if path in main_blobs]
+    if published:
+        raise CheckerError(
+            f"{len(published)} path(s) on a presence hold are on {main_ref} already, first "
+            f"{published[0]}. No restore commit can make this promotion pass: lift that hold, "
+            f"or release it with [release-hold: <id>].",
+            kind="restore-held-published",
+        )
     put_back = [pin.path for pin in pins if pin.blob != ABSENT and head.get(pin.path) != pin.blob]
-    remove = [pin.path for pin in pins if pin.blob == ABSENT and pin.path in head]
+    remove = sorted({pin.path for pin in pins if pin.blob == ABSENT and pin.path in head} | set(held))
     if not put_back and not remove:
-        log(f"All {len(pins)} held page(s) are already main's copy. No commit made.")
+        log(f"All {len(pins)} held page(s) are already main's copy, and no path on a presence "
+            f"hold is here. No commit made.")
         return 0
     for chunk in _batches(put_back):
         git(repo, "checkout", main_sha, "--", *chunk)
@@ -503,14 +517,16 @@ def restore_as_on_main(repo, holds_path, main_ref):
         git(repo, "rm", "-q", "--", *chunk)
     git(
         repo, "commit", "-q",
-        "-m", f"Keep main's copy of {len(put_back) + len(remove)} page(s) held as on main",
+        "-m", f"Keep main's copy of {len(put_back) + len(remove)} held page(s) for this promotion",
         "-m", f"Written by scripts/promotion-hold-check.py --restore-as-on-main from {main_ref} "
-              f"{main_sha[:9]}: {len(put_back)} put back, {len(remove)} removed (#640).",
+              f"{main_sha[:9]}: {len(put_back)} put back, {len(remove)} removed, of which "
+              f"{len(held)} on a presence hold (#640).",
     )
-    if check_as_on_main(repo, "HEAD", pins, holds_path) != 0:
-        raise CheckerError("the restore commit still differs from main's copy", kind="restore-incomplete")
+    if check(repo, "HEAD", holds_path, "main", require_on_branch=False) != 0:
+        raise CheckerError("the restore commit still fails the check", kind="restore-incomplete")
     log(f"Restore commit {git(repo, 'rev-parse', '--short', 'HEAD').strip()} on {branch}: "
-        f"{len(put_back)} page(s) put back, {len(remove)} removed. Push the branch again.")
+        f"{len(put_back)} page(s) put back, {len(remove)} removed ({len(held)} on a presence "
+        f"hold). Push the branch again.")
     log("")
     log("After this promotion merges into main, merge main back into staging without changing")
     log("staging's tree, by a pull request into staging, as #628 did:")
@@ -527,7 +543,7 @@ def empty_as_on_main(holds_path):
     pins = parse_pins(holds_path)
     write_pins(holds_path, [])
     log(f"Removed {len(pins)} {AS_ON_MAIN} line(s) from {holds_path}. Every page they held ships "
-        f"with the next promotion. After it merges, check that main has staging's copy of every page:")
+        f"with the next promotion. After it merges, this must list only paths on a presence hold:")
     log("  git fetch origin && git diff --stat <promoted staging commit> origin/main -- src/content/docs/")
     return 0
 
@@ -1711,6 +1727,32 @@ def self_test():
             git(repo, "checkout", "-q", "-b", branch, later)
             return _error_kind(restore_as_on_main, repo, holds, "origin/main")
 
+    def _restore_with_presence_hold(on_main):
+        """A path on the presence hold comes with the promotion; main has it or not."""
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, main_sha, later, holds, _ = _pin_fixture(tmp)
+            if on_main:
+                git(repo, "update-ref", "refs/remotes/origin/main",
+                    _commit_from(repo, main_sha, {HELD_PAGE: "the sso screen\n"}, "published"))
+            promotion = _commit_from(repo, later, {HELD_PAGE: "the sso screen\n"}, "sso page")
+            git(repo, "checkout", "-q", "-b", "promote", promotion)
+            if on_main:
+                return _error_kind(restore_as_on_main, repo, holds, "origin/main")
+            before = check(repo, "HEAD", holds, "main", require_on_branch=False)
+            restore_as_on_main(repo, holds, "origin/main")
+            after = check(repo, "HEAD", holds, "main", require_on_branch=False)
+            return (before, after, os.path.exists(os.path.join(repo, HELD_PAGE)))
+
+    case(
+        "RESTORE also removes a path on a presence hold that main doesn't have, in the same commit",
+        (1, 0, False),
+        lambda: _restore_with_presence_hold(False),
+    )
+    case(
+        "RESTORE refuses when a path on a presence hold is on main already",
+        "CheckerError:restore-held-published",
+        lambda: _restore_with_presence_hold(True),
+    )
     case("RESTORE refuses to write on staging", "CheckerError:restore-wrong-branch",
          lambda: _restore_refusal("staging", False))
     case("RESTORE refuses a pin main has moved past", "CheckerError:pin-stale",

@@ -229,7 +229,7 @@ doesn't have yet, and a deletion.
   releases the page. The lines live in the same file, which the gate already reads from `staging`,
   so no workflow changed.
 - Write the lines with `scripts/promotion-hold-check.py`, never by hand. Each command below is run
-  from a checkout after `git fetch origin`, and its result goes to `staging` by pull request.
+  from a checkout after `git fetch origin`. A change to the list reaches `staging` by pull request.
 - **The order rule.** The checker that reads these lines must be on `main` before the first line
   reaches `staging`. `main`'s older checker reads an `as-on-main` line as a presence hold, or
   rejects it as a duplicate id or a short reason. Either way every run on `main` stops at the gate
@@ -260,10 +260,14 @@ python3 scripts/promotion-hold-check.py --restore-as-on-main
 git push -u origin HEAD
 ```
 
-The restore writes one commit that puts back `main`'s copy of every held page and removes every
-page held as `absent`, then checks the result and prints the merge-back. It refuses to run on
-`main` or `staging`, on a dirty tree, or when `main` has moved past a pin. Run it last, after any
-other change to the branch. Open the pull request into `main`, merge it with `--merge`, and then
+The restore writes one commit that puts back `main`'s copy of every held page, removes every
+page held as `absent`, and removes every path on a presence hold that `main` doesn't have, as
+#627's restore commit did by hand for the two-factor page. It then runs the whole check on the
+result and prints the merge-back. It refuses to run on `main` or `staging`, on a dirty tree, when
+`main` has moved past a pin, or when a path on a presence hold is on `main` already, because no
+commit can make that promotion pass. Run it last, after any other change to the branch. To ship a
+presence-held path with a `[release-hold: <id>]` marker instead, put that path back after the
+restore. Open the pull request into `main`, merge it with `--merge`, and then
 merge `main` back into `staging` with `-s ours`, as "After a promotion that carried a restore
 commit" says. Skip that merge-back and a later promotion keeps `main`'s copy of those pages even
 after the list is emptied.
@@ -286,16 +290,19 @@ The same applies to a LaunchBrightly picture ship that edits a held page.
 python3 scripts/promotion-hold-check.py --empty-as-on-main
 ```
 
-Merge that into `staging`, then promote in full with no restore commit. After the promotion
-merges, `git diff --stat <promoted staging commit> origin/main -- src/content/docs/` must print
-nothing. A page it lists kept `main`'s copy because a merge-back was skipped; ship it by a pull
-request into `main` that checks it out from `staging`. Until that promotion, reverting the
+Merge that into `staging`, then promote in full as in step 2. While a presence hold is active,
+the restore still removes its paths; with no hold left, the restore makes no commit and the
+promotion can be `staging` itself. After the promotion merges,
+`git diff --stat <promoted staging commit> origin/main -- src/content/docs/` must list only paths
+on a presence hold. Any other page it lists kept `main`'s copy because a merge-back was skipped;
+ship it by a pull request into `main` that checks it out from `staging`. Until that promotion, reverting the
 emptying commit on `staging` brings the lines back exactly as they were.
 
-**Proof.** `python3 scripts/promotion-hold-check.py --self-test` runs 21 cases for these lines,
+**Proof.** `python3 scripts/promotion-hold-check.py --self-test` runs 23 cases for these lines,
 each with a red and a green arm: a changed, deleted or added held page refused; held pages as on
-`main` with an unheld fix passing; the restore end to end; the stale-pin and wrong-branch
-refusals; the subset-ship re-pin; the move-day undo; and the support-docs list unchanged by pins.
+`main` with an unheld fix passing; the restore end to end, with and without a presence-held path;
+the stale-pin, published-hold and wrong-branch refusals; the subset-ship re-pin; the move-day
+undo; and the support-docs list unchanged by pins.
 
 #### Verifying deployment
 - Staging: `curl -s https://staging.tallyfy.com/products/pro/ | head -50`
