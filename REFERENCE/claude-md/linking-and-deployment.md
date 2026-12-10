@@ -293,13 +293,16 @@ older copy. It touches only pages already held, so the ship's other pages stay u
 no held page it says so and writes nothing, which also answers whether the ship needs a re-pin.
 The same applies to a LaunchBrightly picture ship that edits a held page.
 
-**4. Move day.** When customers move to the new app, remove every line:
+**4. Move day.** When customers move to the new app, remove every line, except a line whose
+comment in the list says its page waits for something else. Name each of those pages with
+`--keep-as-on-main`, once per page:
 
 ```bash
-python3 scripts/promotion-hold-check.py --empty-as-on-main
+python3 scripts/promotion-hold-check.py --empty-as-on-main --keep-as-on-main <path>
 ```
 
-Merge that into `staging`, then promote in full as in step 2. While a presence hold is active,
+A name the list does not hold is refused, and then nothing is removed. Merge that into
+`staging`, then promote in full as in step 2. While a presence hold is active,
 the restore still removes its paths; with no hold left, the restore makes no commit and the
 promotion can be `staging` itself. After the promotion merges,
 `git diff --stat <promoted staging commit> origin/main -- src/content/docs/` must list only paths
@@ -307,11 +310,11 @@ on a presence hold. Any other page it lists kept `main`'s copy because a merge-b
 ship it by a pull request into `main` that checks it out from `staging`. Until that promotion, reverting the
 emptying commit on `staging` brings the lines back exactly as they were.
 
-**Proof.** `python3 scripts/promotion-hold-check.py --self-test` runs 23 cases for these lines,
+**Proof.** `python3 scripts/promotion-hold-check.py --self-test` runs 24 cases for these lines,
 each with a red and a green arm: a changed, deleted or added held page refused; held pages as on
 `main` with an unheld fix passing; the restore end to end, with and without a presence-held path;
 the stale-pin, published-hold and wrong-branch refusals; the subset-ship re-pin; the move-day
-undo; and the list sent to support-docs, which carries every pin after a body that pins leave
+undo, with and without a kept page; and the list sent to support-docs, which carries every pin after a body that pins leave
 unchanged, whatever their order or the source commit.
 
 #### Verifying deployment
