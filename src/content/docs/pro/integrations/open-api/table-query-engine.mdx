@@ -33,6 +33,8 @@ Every path below starts with `https://go.tallyfy.com/api/organizations/{org_id}/
 
 Processes have the same eight routes under `runs/query`. Templates have six of them under `checklists/query`, with no `values` or `fields` route, plus `GET checklists/query/{template_id}/starred-by`, which lists who else starred a template.
 
+Members have a values route too, `POST users/query/values`, for the Groups column.
+
 ### Required headers
 
 ```text
@@ -211,7 +213,7 @@ curl -X POST "https://go.tallyfy.com/api/organizations/{org_id}/tasks/query" \
 }
 ```
 
-A process row works the same way. Its `template` and `owner` are `{"id": ..., "label": ...}`, and its progress is two numbers, `progress_complete` and `progress_total`. A template row's `id` is the template's timeline id, and its steps, kickoff fields and processes come as counts.
+A process row works the same way. Its `template` and `owner` are `{"id": ..., "label": ...}`, and its progress is two numbers, `progress_complete` and `progress_total`. A template row's `id` is the template's timeline id, and its steps, kick-off fields and processes come as counts.
 
 ## How do I get a full description or form field values?
 
@@ -274,7 +276,7 @@ Fields come in the order the item's screen lists them. Each field's `id` is its 
 }
 ```
 
-`GET runs/query/{process_id}/fields` returns the process's kickoff fields.
+`GET runs/query/{process_id}/fields` returns the process's kick-off fields.
 
 ```json
 {
@@ -356,7 +358,7 @@ Set `count` to `exact`. The answer's `meta.count` is then the number of rows tha
 
 Both `exact` and `estimate` try a true count first. When that takes too long:
 
-- An administrator gets an estimate, and `meta.countIsEstimate` is `true`. It can be above or below the real number.
+- An administrator gets an estimate, and `meta.countIsEstimate` is `true`. It can be above or below the real number. This holds only when the query has no filter condition, no search and no open group. With any of those, an administrator gets no count instead: `meta.count` and both flags are `null`, and the rows still come.
 - Anyone else gets a count that stops at 10,000. When it reaches 10,000, `meta.countIsAtLeast` is `true`, so show it as 10,000+.
 - If even that takes too long, `meta.count` is `null`.
 
@@ -380,9 +382,9 @@ With no `group_keys`, the answer is one page of groups, each with a `key`, a `la
 {
   "v": 1,
   "data": [
-    { "key": "completed", "label": "completed", "count": 120 },
+    { "key": "not-started", "label": "not-started", "count": 54 },
     { "key": "in-progress", "label": "in-progress", "count": 31 },
-    { "key": "not-started", "label": "not-started", "count": 54 }
+    { "key": "completed", "label": "completed", "count": 120 }
   ],
   "meta": {
     "pageSize": 50,
@@ -405,6 +407,8 @@ With no `group_keys`, the answer is one page of groups, each with a `key`, a `la
 
 In a page of groups, `meta.count` is the number of groups at that level, not the number of rows.
 
+Status groups come in workflow order, not by name: not started, in progress, completed, auto-skipped and cancelled for tasks, and active, problem, issue, complete, archived and cancelled for processes.
+
 To open a group, send its `key` back in `group_keys`. With one key per `group_by` column, the answer is the rows of that group, paged like any query. With fewer keys than columns, it's the next level's groups. A `null` key opens the group of rows with no value.
 
 ```json
@@ -421,7 +425,7 @@ A task with several assignees, tags or folders sits in the group of each one, so
 
 ### How do I list a column's values?
 
-`POST tasks/query/values` and `POST runs/query/values` list the values one column holds, each with how many of your rows carry it. The catalog marks the columns that have them `distinct_values`. You can add a `filter`, a `search` on the label, a `cursor` and a `page_size`.
+`POST tasks/query/values`, `POST runs/query/values` and `POST users/query/values` list the values one column holds, each with how many of your rows carry it. The catalog marks the columns that have them `distinct_values`. You can add a `filter`, a `search` on the label, a `cursor` and a `page_size`.
 
 ```json
 {
@@ -534,7 +538,7 @@ To load a bookmark, send `POST {dataset}/bookmarks/{bookmark_id}/query`, such as
 A bookmark runs as the person who loads it, so an org-wide one shows each person only the rows they can see. It never grants access.
 
 - A member can keep up to 500 personal bookmarks, and an organization up to 500 org-wide ones. Saving past that gets `422` with the code `BOOKMARK_LIMIT_REACHED`.
-- A saved view copied from the classic app has no query until it's saved again. Loading it gets `409` with the code `BOOKMARK_NEEDS_UPGRADE`.
+- A bookmark carried over from an older saved view has no query until it's saved again. Loading it gets `409` with the code `BOOKMARK_NEEDS_UPGRADE`.
 - Only the owner can change or delete a personal bookmark, and only an administrator an org-wide one. Bookmarks of the system, email and AI logs are for administrators only.
 
 ## Which rows can I see?
@@ -589,7 +593,7 @@ This body names a column that doesn't exist:
 | `EXPORT_NOT_READY` | 409 | The background export hasn't finished, or it failed |
 | `EXPORT_EXPIRED` | 410 | The export's file is gone |
 | `BOOKMARK_LIMIT_REACHED` | 422 | You or the organization already have 500 bookmarks |
-| `BOOKMARK_NEEDS_UPGRADE` | 409 | A bookmark copied from the classic app has no query until it's saved again |
+| `BOOKMARK_NEEDS_UPGRADE` | 409 | A bookmark carried over from an older saved view has no query until it's saved again |
 
 A missing or wrong token gets `401`, and a caller who isn't an active member of the organization gets `403`. Those two come before the engine runs, so they use the API's usual error format, not a problem document.
 
