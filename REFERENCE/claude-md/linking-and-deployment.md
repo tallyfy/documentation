@@ -48,6 +48,8 @@ Dated 2026-10-03 (owner decision 218): those three now reconcile the whole tree 
 
 **After the line-ending change (#215), merge an older branch with `-X renormalize`.** Every `.mdx` file is stored with LF line endings since #215. A branch cut before that change still has CRLF on the card lines of about 590 pages, and so does `main` until the first full promotion after it. A plain merge of such a branch reports a conflict on every page whose card lines that branch also changed, for example by a newer card run or a card copy. `git merge -X renormalize <branch>` treats the two line endings as the same and leaves only the real content conflicts. `gh pr merge --merge` cannot pass that option, so do that merge locally first. For a promotion, merge `main` into `staging` with `-X renormalize` and push it, then open the promotion pull request, which merges with no conflict. To read that promotion's diff by hand, use `git diff --ignore-cr-at-eol --stat origin/main origin/staging`: it leaves out the pages whose only change is their line endings, and a deleted page still shows. For an older work branch, merge `staging` into it the same way before its pull request. Measured on 2026-12-03: merging `main` into the renormalized tree gave 35 conflicted pages plainly and 5 with the option, the same 5 as before the change. Measured again on 2026-12-04, on the branch rebuilt on that day's `staging`: `main` was an ancestor of `staging` by then, so merging it gave no conflict, plainly or with the option. Afterwards, `git ls-files --eol 'src/content/docs/*.mdx' | grep -c -v 'i/lf'` must print 0; if it does not, run `git add --renormalize src/content/docs` and commit.
 
+**After a promotion that carried a restore commit, merge `main` back into `staging` with `-s ours` (#627).** A promotion branch can carry commits that `staging` never gets. #627's branch carried two: a restore commit that kept `main`'s copy of 45 pages held on `staging`, hand-ported 8 and deleted the two-factor page, and a commit that set the ported pages' dates. A plain merge of `main` into `staging`, with or without `-X renormalize`, applies both to `staging`, putting the older copies back and deleting the two-factor page there. Merge back with `git merge -s ours origin/main` instead: it records `main` as merged and keeps `staging`'s tree. It also drops anything else that only `main` has, so first check that `git log --oneline origin/staging..origin/main` lists only the promotion's merge and its branch's own commits. Before you push, prove the merge: `git rev-parse HEAD^{tree} origin/staging^{tree}` prints one SHA twice, `git rev-list --parents -n1 HEAD` names two parents, and `git merge-base --is-ancestor origin/main HEAD` exits 0. Merge its pull request with `--merge`, never a squash, so `main`'s history lands in `staging`. If a promotion is ever reverted on `main`, revert that revert before the next promotion, or merge `main` back into `staging` with `-s ours` again after it. Otherwise the revert is a change only `main` made, and the next promotion keeps `main`'s reverted copies of those pages. Measured on 2026-12-04, after #627: a plain merge of `main` into `staging` gave a tree that differed from `staging`'s in 54 paths, the 53 kept or ported pages and the deleted two-factor page, while the `-s ours` merge back kept `staging`'s tree. The revert case was checked the same day in a scratch repository: with neither fix the next promotion kept the reverted copy, and each fix brought `staging`'s copy through.
+
 **A subset ship that changes a page's `description` also copies that page's cards onto `main` (owner decision 2026-11-07, #500).** The card teasers in `## Related articles` come from each linked page's description, and the pipeline regenerates them only on `staging`, never on `main`. So after a subset ship changes a description, every card on `main` that links to that page keeps the old text, and tallyfy.com shows it until a full promotion. #484 and #488 left seven such cards saying "automated reminders" and "native notifications" after the pages were corrected; #493 fixed them. This step is the one exception to never editing Related articles by hand, and it applies only on `main`:
 - For each page whose `description` the ship changes, find every `LinkTitleCard` line on `main` whose `href` is that page. Check the page's `description` is identical on `main` and `staging` once the ship is in, so no staging-only text is published. Also check staging's cards for that page are current: each teaser should equal what `scripts/generate-related-articles.py` makes from that description, which cuts it to two sentences or 100 characters (a cut ends in "..."), turns braces into square brackets and swaps a few words. A teaser that still shows an older description means staging's cards haven't caught up, because a card run failed or the search index was still updating when it ran. Wait for the next green staging pipeline run, check again, and copy only once the check passes.
 - Replace each such line with the line `staging`'s generator wrote for the same `href`, byte for byte, keeping the file's line endings. Where staging has rebuilt a file's whole card block, so that line no longer exists there, copy that file's whole `## Related articles` block from `staging` instead; #493 did this for the reminders page. Until the first full promotion after #215, always copy the whole block: `staging`'s card lines are LF and `main`'s are CRLF, so one copied line, with either ending, makes the next promotion conflict on that page.
@@ -64,7 +66,7 @@ python scripts/update-last-modified.py --promotion-base origin/main
 - It rewrites only the `lastUpdated` line, and only on pages whose content the branch changes. The date is that page's newest authored change in the branch's own history, by the same rule as staging's date job with the Related articles block left out. A cherry-pick keeps its commit's author date, so the page gets the staging change's own date, the one staging.tallyfy.com shows. A page that only a card copy, a rewrap or a date edit touched keeps its date, and so does every page the branch doesn't change. A page that already shows a later date keeps it, so shipping an older staging change after a newer one never moves a date back.
 - Commit the result on its own. The `promotion-dates` job in `pr-validate.yml` runs the same command with `--check` on every pull request into `main`, and fails while a changed page lacks its date. It reads the pull request's own commits, so build the branch with `git cherry-pick`: a page copied with `git checkout origin/staging -- <file>` gets the date of the commit that copied it.
 - A full promotion needs nothing. The merge brings staging's dates, and the check passes.
-- The cost: a page that staging edits again before the next full promotion, or before `main` is merged back into `staging` as #460 did, then conflicts on its `lastUpdated` line, because both branches changed it. Take staging's side, as step 3 below says. A merge back soon after the ship avoids the conflict.
+- The cost: a page that staging edits again before the next full promotion, or before `main` is merged back into `staging` as #460 did, then conflicts on its `lastUpdated` line, because both branches changed it. Take staging's side, as step 3 below says. A merge back soon after the ship avoids the conflict. Dated 2026-12-04 (#627): after a full promotion that carried a restore commit, make the merge back with `git merge -s ours origin/main`, as "After a promotion that carried a restore commit" above says, because a plain merge back reverts the held pages on `staging`.
 
 ```bash
 # 1. Ensure staging is clean and pipeline has passed
@@ -174,7 +176,9 @@ issue (#88, #118).
   present → `rc=1` blocked, held path absent → `rc=0` ships (tallyfy/documentation#135). There
   is no mechanism here for holding a deletion back: read the promotion's diff by hand, or do
   not promote. Covering deletions would need a previous-`main` base to diff against, which is
-  the thing the presence-based design deliberately avoided.
+  the thing the presence-based design deliberately avoided. Dated 2026-12-10 (#640): an
+  `as-on-main` line holds back the deletion of one exact page, because it pins the page's copy
+  instead of diffing; see "Holding pages as on main (#640)" below.
 - ⚠️ **The hold only guards the road through this repo.** Production content can also be
   published by merging `support-docs` `staging` into `support-docs` `production`. That is a
   merge in another repository which this pipeline never observes, `support-docs` `staging`
@@ -208,6 +212,107 @@ issue (#88, #118).
   tracked by a pinned issue instead. Before any promotion or subset ship, read the repo's pinned
   issues and leave out every commit they name. Dated 2026-11-14: #537 names squash commit
   9acbec4de4 (#540, next app version pages), held until the new app launches.
+- Dated 2026-12-10 (#640): an edit to a page `main` already has can now be held, and so can a
+  deletion, by an `as-on-main` line. The next section says how.
+
+#### Holding pages as on main (#640)
+
+When `staging` rewrites a page for an app customers don't use yet, an `as-on-main` line in
+`.github/promotion-holds.txt` keeps production's own copy of that page. A promotion whose copy of
+a listed page differs from the listed one fails the `promotion-hold-gate` job, so `sync` copies
+nothing to support-docs. Unlike a presence hold, this covers a page `main` already has, a page it
+doesn't have yet, and a deletion.
+
+- The line is `as-on-main <exact path> <blob>`. The blob is `main`'s copy when the line was
+  written, or `absent` when `main` had no such page. The gate compares the promoted tree's copy
+  with it, so it needs no previous-`main` base. There is no release marker: only removing the line
+  releases the page. The lines live in the same file, which the gate already reads from `staging`,
+  so no workflow changed.
+- Write the lines with `scripts/promotion-hold-check.py`, never by hand. Each command below is run
+  from a checkout after `git fetch origin`. A change to the list reaches `staging` by pull request.
+- **The order rule.** The checker that reads these lines must be on `main` before the first line
+  reaches `staging`. `main`'s older checker reads an `as-on-main` line as a presence hold, or
+  rejects it as a duplicate id or a short reason. Either way every run on `main` stops at the gate
+  and nothing publishes, LaunchBrightly pictures included. It fails closed, but it stops every ship.
+- **The support-docs road.** The `sync` job writes the `as-on-main` lines into the list it sends
+  to support-docs, after the presence holds and sorted by path, and support-docs' production build
+  fails when a held page is not `main`'s copy (`tallyfy/support-docs#404`). So a merge of
+  support-docs `staging` into `production` cannot publish the rewritten pages. Never ship content
+  that way all the same, as the section above says. The list `sync` sends is read from `staging`
+  on both roads, so the support-docs gate must be on support-docs `production` before the first
+  `as-on-main` line reaches `staging` here. The gate before it reads such a line as a presence
+  hold named `as-on-main`, and fails every support-docs production build.
+
+**1. Hold the pages.** On the branch that carries the rewrite, or on a branch off `staging`
+before it, pin every page the rewrite changes:
+
+```bash
+python3 scripts/promotion-hold-check.py --pin-as-on-main origin/staging...<rewrite branch>
+```
+
+The three-dot range is what the rewrite branch changes since it left `staging`. Each page gets
+its copy on `origin/main` (`--pin-from` changes that), or `absent`. Commit the list. The lines
+must reach `staging` no later than the pages they hold. A page already held is re-pinned, and
+every other line in the file is kept.
+
+**2. Promote in full with a restore commit.** A promotion can no longer be `staging` itself,
+because the restore commit must never land on `staging`:
+
+```bash
+git switch -c promote/<date> origin/staging
+python3 scripts/promotion-hold-check.py --restore-as-on-main
+git push -u origin HEAD
+```
+
+The restore writes one commit that puts back `main`'s copy of every held page, removes every
+page held as `absent`, and removes every path on a presence hold that `main` doesn't have, as
+#627's restore commit did by hand for the two-factor page. It then runs the whole check on the
+result and prints the merge-back. It refuses to run on `main` or `staging`, on a dirty tree, when
+`main` has moved past a pin, or when a path on a presence hold is on `main` already, because no
+commit can make that promotion pass. Run it last, after any other change to the branch. The
+`promotion-dates` check, and `update-last-modified.py --promotion-base`, skip a page whose copy
+on the branch is byte for byte `main`'s, so a restored page needs no date and gets none: a date
+written on it would break its pin. To ship a
+presence-held path with a `[release-hold: <id>]` marker instead, put that path back after the
+restore. Open the pull request into `main`, merge it with `--merge`, and then
+merge `main` back into `staging` with `-s ours`, as "After a promotion that carried a restore
+commit" says. Skip that merge-back and a later promotion keeps `main`'s copy of those pages even
+after the list is emptied.
+
+**3. A subset ship that changes a held page.** A fix true for both apps still reaches `main` by a
+subset ship off `main`. If the ship changes a held page, re-pin that page to the ship's copy on
+`staging` first, or the gate refuses the ship:
+
+```bash
+python3 scripts/promotion-hold-check.py --repin-as-on-main origin/main...<ship branch> --pin-from <ship branch>
+```
+
+Use three dots, as in step 1. They name what the ship changes since it left `main`. Two dots
+would also name a held page that `main` changed after the ship branched, and pin it to the ship's
+older copy. It touches only pages already held, so the ship's other pages stay unheld. When the ship changes
+no held page it says so and writes nothing, which also answers whether the ship needs a re-pin.
+The same applies to a LaunchBrightly picture ship that edits a held page.
+
+**4. Move day.** When customers move to the new app, remove every line:
+
+```bash
+python3 scripts/promotion-hold-check.py --empty-as-on-main
+```
+
+Merge that into `staging`, then promote in full as in step 2. While a presence hold is active,
+the restore still removes its paths; with no hold left, the restore makes no commit and the
+promotion can be `staging` itself. After the promotion merges,
+`git diff --stat <promoted staging commit> origin/main -- src/content/docs/` must list only paths
+on a presence hold. Any other page it lists kept `main`'s copy because a merge-back was skipped;
+ship it by a pull request into `main` that checks it out from `staging`. Until that promotion, reverting the
+emptying commit on `staging` brings the lines back exactly as they were.
+
+**Proof.** `python3 scripts/promotion-hold-check.py --self-test` runs 23 cases for these lines,
+each with a red and a green arm: a changed, deleted or added held page refused; held pages as on
+`main` with an unheld fix passing; the restore end to end, with and without a presence-held path;
+the stale-pin, published-hold and wrong-branch refusals; the subset-ship re-pin; the move-day
+undo; and the list sent to support-docs, which carries every pin after a body that pins leave
+unchanged, whatever their order or the source commit.
 
 #### Verifying deployment
 - Staging: `curl -s https://staging.tallyfy.com/products/pro/ | head -50`
