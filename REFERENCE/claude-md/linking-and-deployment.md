@@ -176,7 +176,9 @@ issue (#88, #118).
   present → `rc=1` blocked, held path absent → `rc=0` ships (tallyfy/documentation#135). There
   is no mechanism here for holding a deletion back: read the promotion's diff by hand, or do
   not promote. Covering deletions would need a previous-`main` base to diff against, which is
-  the thing the presence-based design deliberately avoided.
+  the thing the presence-based design deliberately avoided. Dated 2026-12-10 (#640): an
+  `as-on-main` line holds back the deletion of one exact page, because it pins the page's copy
+  instead of diffing; see "Holding pages as on main (#640)" below.
 - ⚠️ **The hold only guards the road through this repo.** Production content can also be
   published by merging `support-docs` `staging` into `support-docs` `production`. That is a
   merge in another repository which this pipeline never observes, `support-docs` `staging`
@@ -210,6 +212,90 @@ issue (#88, #118).
   tracked by a pinned issue instead. Before any promotion or subset ship, read the repo's pinned
   issues and leave out every commit they name. Dated 2026-11-14: #537 names squash commit
   9acbec4de4 (#540, next app version pages), held until the new app launches.
+- Dated 2026-12-10 (#640): an edit to a page `main` already has can now be held, and so can a
+  deletion, by an `as-on-main` line. The next section says how.
+
+#### Holding pages as on main (#640)
+
+When `staging` rewrites a page for an app customers don't use yet, an `as-on-main` line in
+`.github/promotion-holds.txt` keeps production's own copy of that page. A promotion whose copy of
+a listed page differs from the listed one fails the `promotion-hold-gate` job, so `sync` copies
+nothing to support-docs. Unlike a presence hold, this covers a page `main` already has, a page it
+doesn't have yet, and a deletion.
+
+- The line is `as-on-main <exact path> <blob>`. The blob is `main`'s copy when the line was
+  written, or `absent` when `main` had no such page. The gate compares the promoted tree's copy
+  with it, so it needs no previous-`main` base. There is no release marker: only removing the line
+  releases the page. The lines live in the same file, which the gate already reads from `staging`,
+  so no workflow changed.
+- Write the lines with `scripts/promotion-hold-check.py`, never by hand. Each command below is run
+  from a checkout after `git fetch origin`, and its result goes to `staging` by pull request.
+- **The order rule.** The checker that reads these lines must be on `main` before the first line
+  reaches `staging`. `main`'s older checker reads an `as-on-main` line as a presence hold, or
+  rejects it as a duplicate id or a short reason. Either way every run on `main` stops at the gate
+  and nothing publishes, LaunchBrightly pictures included. It fails closed, but it stops every ship.
+- **The support-docs road is not covered.** The list emitted to support-docs carries no
+  `as-on-main` line, so a merge of support-docs `staging` into `production` would publish the
+  rewritten pages. Never ship content that way, as the section above says; the guard for that road
+  is `tallyfy/support-docs#270`.
+
+**1. Hold the pages.** On the branch that carries the rewrite, or on a branch off `staging`
+before it, pin every page the rewrite changes:
+
+```bash
+python3 scripts/promotion-hold-check.py --pin-as-on-main origin/staging...<rewrite branch>
+```
+
+The three-dot range is what the rewrite branch changes since it left `staging`. Each page gets
+its copy on `origin/main` (`--pin-from` changes that), or `absent`. Commit the list. The lines
+must reach `staging` no later than the pages they hold. A page already held is re-pinned, and
+every other line in the file is kept.
+
+**2. Promote in full with a restore commit.** A promotion can no longer be `staging` itself,
+because the restore commit must never land on `staging`:
+
+```bash
+git switch -c promote/<date> origin/staging
+python3 scripts/promotion-hold-check.py --restore-as-on-main
+git push -u origin HEAD
+```
+
+The restore writes one commit that puts back `main`'s copy of every held page and removes every
+page held as `absent`, then checks the result and prints the merge-back. It refuses to run on
+`main` or `staging`, on a dirty tree, or when `main` has moved past a pin. Run it last, after any
+other change to the branch. Open the pull request into `main`, merge it with `--merge`, and then
+merge `main` back into `staging` with `-s ours`, as "After a promotion that carried a restore
+commit" says. Skip that merge-back and a later promotion keeps `main`'s copy of those pages even
+after the list is emptied.
+
+**3. A subset ship that changes a held page.** A fix true for both apps still reaches `main` by a
+subset ship off `main`. If the ship changes a held page, re-pin that page to the ship's copy on
+`staging` first, or the gate refuses the ship:
+
+```bash
+python3 scripts/promotion-hold-check.py --repin-as-on-main origin/main..<ship branch> --pin-from <ship branch>
+```
+
+It touches only pages already held, so the ship's other pages stay unheld. When the ship changes
+no held page it says so and writes nothing, which also answers whether the ship needs a re-pin.
+The same applies to a LaunchBrightly picture ship that edits a held page.
+
+**4. Move day.** When customers move to the new app, remove every line:
+
+```bash
+python3 scripts/promotion-hold-check.py --empty-as-on-main
+```
+
+Merge that into `staging`, then promote in full with no restore commit. After the promotion
+merges, `git diff --stat <promoted staging commit> origin/main -- src/content/docs/` must print
+nothing. A page it lists kept `main`'s copy because a merge-back was skipped; ship it by a pull
+request into `main` that checks it out from `staging`. Until that promotion, reverting the
+emptying commit on `staging` brings the lines back exactly as they were.
+
+**Proof.** `python3 scripts/promotion-hold-check.py --self-test` runs 21 cases for these lines,
+each with a red and a green arm: a changed, deleted or added held page refused; held pages as on
+`main` with an unheld fix passing; the restore end to end; the stale-pin and wrong-branch
+refusals; the subset-ship re-pin; the move-day undo; and the support-docs list unchanged by pins.
 
 #### Verifying deployment
 - Staging: `curl -s https://staging.tallyfy.com/products/pro/ | head -50`

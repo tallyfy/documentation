@@ -92,6 +92,8 @@
 #    This is a consequence of the presence-based design above, not a bug to patch casually.
 #    Making holds cover deletions means finding a previous-main base to diff against, which
 #    is the exact thing that design avoided because no reliable base exists on this event.
+#    Dated 2026-12-10 (#640): an `as-on-main` line, last section of this file, does hold back
+#    the deletion of one exact page, because it pins the page's copy instead of diffing.
 #
 # 2. THE OTHER ROAD INTO PRODUCTION IS GATED SEPARATELY, AND NOT BY THIS JOB.
 #    This gate lives in this repository's pipeline, so it only sees this repository's road.
@@ -145,3 +147,26 @@
 # Dated 2026-12-04: the note above was written on a work branch on 2026-11-29. The hold line
 # below reached `staging`, where the gate reads it, with #622 on 2026-12-04 (UTC).
 two-factor-new-client  src/content/docs/pro/settings/personal-settings/two-factor-authentication.mdx  The new client's two-factor screens are not in production yet. Lift when they and their API ship there.
+
+# ---------------------------------------------------------------------------------------
+# PAGES HELD AS ON MAIN (tallyfy/documentation#640, added 2026-12-10)
+#
+# A line `as-on-main <path> <blob>` keeps production's own copy of one page until the app it
+# describes is live. It exists for the next-gen manual: staging describes the new client while
+# customers still use the old one. A promotion FAILS when its copy of a listed page is not the
+# listed blob, which was main's copy when the line was written. `absent` means main had no such
+# page, so a promotion that adds it FAILS. Unlike a hold above, this also refuses a deletion.
+#
+#   as-on-main  <one exact repo path, no pattern>  <40 character blob id, or absent>
+#
+# These lines have no release marker. Only removing a line releases its page, so this file is
+# the one place that says what ships. Write them with scripts/promotion-hold-check.py, not by
+# hand:
+#
+#   --pin-as-on-main A..B                          hold every page A..B changes, as main has it
+#   --repin-as-on-main A..B --pin-from <ship>      before a subset ship that changes a held page
+#   --restore-as-on-main                           on a promotion branch, one commit of main's copy
+#   --empty-as-on-main                             move day: remove every line, the pages ship
+#
+# The steps for each are in REFERENCE/claude-md/linking-and-deployment.md, section "Holding
+# pages as on main (#640)". The commands keep these lines last in the file, sorted by path.
