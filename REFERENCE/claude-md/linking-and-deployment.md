@@ -265,7 +265,10 @@ page held as `absent`, and removes every path on a presence hold that `main` doe
 #627's restore commit did by hand for the two-factor page. It then runs the whole check on the
 result and prints the merge-back. It refuses to run on `main` or `staging`, on a dirty tree, when
 `main` has moved past a pin, or when a path on a presence hold is on `main` already, because no
-commit can make that promotion pass. Run it last, after any other change to the branch. To ship a
+commit can make that promotion pass. Run it last, after any other change to the branch. The
+`promotion-dates` check, and `update-last-modified.py --promotion-base`, skip a page whose copy
+on the branch is byte for byte `main`'s, so a restored page needs no date and gets none: a date
+written on it would break its pin. To ship a
 presence-held path with a `[release-hold: <id>]` marker instead, put that path back after the
 restore. Open the pull request into `main`, merge it with `--merge`, and then
 merge `main` back into `staging` with `-s ours`, as "After a promotion that carried a restore
