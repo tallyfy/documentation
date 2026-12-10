@@ -234,10 +234,14 @@ doesn't have yet, and a deletion.
   reaches `staging`. `main`'s older checker reads an `as-on-main` line as a presence hold, or
   rejects it as a duplicate id or a short reason. Either way every run on `main` stops at the gate
   and nothing publishes, LaunchBrightly pictures included. It fails closed, but it stops every ship.
-- **The support-docs road is not covered.** The list emitted to support-docs carries no
-  `as-on-main` line, so a merge of support-docs `staging` into `production` would publish the
-  rewritten pages. Never ship content that way, as the section above says; the guard for that road
-  is `tallyfy/support-docs#270`.
+- **The support-docs road.** The `sync` job writes the `as-on-main` lines into the list it sends
+  to support-docs, after the presence holds and sorted by path, and support-docs' production build
+  fails when a held page is not `main`'s copy (`tallyfy/support-docs#404`). So a merge of
+  support-docs `staging` into `production` cannot publish the rewritten pages. Never ship content
+  that way all the same, as the section above says. The list `sync` sends is read from `staging`
+  on both roads, so the support-docs gate must be on support-docs `production` before the first
+  `as-on-main` line reaches `staging` here. The gate before it reads such a line as a presence
+  hold named `as-on-main`, and fails every support-docs production build.
 
 **1. Hold the pages.** On the branch that carries the rewrite, or on a branch off `staging`
 before it, pin every page the rewrite changes:
@@ -307,7 +311,8 @@ emptying commit on `staging` brings the lines back exactly as they were.
 each with a red and a green arm: a changed, deleted or added held page refused; held pages as on
 `main` with an unheld fix passing; the restore end to end, with and without a presence-held path;
 the stale-pin, published-hold and wrong-branch refusals; the subset-ship re-pin; the move-day
-undo; and the support-docs list unchanged by pins.
+undo; and the list sent to support-docs, which carries every pin after a body that pins leave
+unchanged, whatever their order or the source commit.
 
 #### Verifying deployment
 - Staging: `curl -s https://staging.tallyfy.com/products/pro/ | head -50`
