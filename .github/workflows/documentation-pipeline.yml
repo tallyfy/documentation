@@ -1259,13 +1259,22 @@ jobs:
       # the length of a build, about 5 to 7 minutes, so a third push in that time drops the
       # waiting run; the next run's whole-tree jobs cover it.
       # Skipped when the push changed no watch path, because a skipped build writes no check run.
+      #
+      # The wait, measured 2026-12-10 (#650): 900 seconds called a healthy production build hung,
+      # because it finished 943 seconds after its push. Across 55 sync pushes from 2026-11-09 to
+      # 2026-12-10, from the sync commit to Pages' check run completing, the median was 333
+      # seconds, 90 percent took 525 or less, and the slowest healthy ones took 1404, 943 and 707.
+      # One took 10686, the hang this step is for. 1800 seconds covers every healthy build with
+      # room to spare. The step's timeout-minutes must stay above the wait, or the runner kills
+      # the step before it can say which ending it reached. Size it again from the check runs
+      # when builds get slower.
       - name: Check that Cloudflare Pages built the pushed commit
         if: ${{ steps.commit-push.outputs.expect_build == 'true' }}
-        timeout-minutes: 20
+        timeout-minutes: 40
         env:
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
           PUSHED_SHA: ${{ steps.commit-push.outputs.pushed_sha }}
-          WAIT_SECONDS: '900'
+          WAIT_SECONDS: '1800'
           SITE: ${{ github.event.workflow_run.head_branch == 'main' && 'tallyfy.com/products' || 'staging.tallyfy.com/products' }}
         run: |
           set -u

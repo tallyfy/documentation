@@ -92,6 +92,8 @@
 #    This is a consequence of the presence-based design above, not a bug to patch casually.
 #    Making holds cover deletions means finding a previous-main base to diff against, which
 #    is the exact thing that design avoided because no reliable base exists on this event.
+#    Dated 2026-12-10 (#640): an `as-on-main` line, last section of this file, does hold back
+#    the deletion of one exact page, because it pins the page's copy instead of diffing.
 #
 # 2. THE OTHER ROAD INTO PRODUCTION IS GATED SEPARATELY, AND NOT BY THIS JOB.
 #    This gate lives in this repository's pipeline, so it only sees this repository's road.
@@ -145,3 +147,93 @@
 # Dated 2026-12-04: the note above was written on a work branch on 2026-11-29. The hold line
 # below reached `staging`, where the gate reads it, with #622 on 2026-12-04 (UTC).
 two-factor-new-client  src/content/docs/pro/settings/personal-settings/two-factor-authentication.mdx  The new client's two-factor screens are not in production yet. Lift when they and their API ship there.
+
+# ---------------------------------------------------------------------------------------
+# PAGES HELD AS ON MAIN (tallyfy/documentation#640, added 2026-12-10)
+#
+# A line `as-on-main <path> <blob>` keeps production's own copy of one page until the app it
+# describes is live. It exists for the next-gen manual: staging describes the new client while
+# customers still use the old one. A promotion FAILS when its copy of a listed page is not the
+# listed blob, which was main's copy when the line was written. `absent` means main had no such
+# page, so a promotion that adds it FAILS. Unlike a hold above, this also refuses a deletion.
+#
+#   as-on-main  <one exact repo path, no pattern>  <40 character blob id, or absent>
+#
+# These lines have no release marker. Only removing a line releases its page, so this file is
+# the one place that says what ships. Write them with scripts/promotion-hold-check.py, not by
+# hand:
+#
+#   --pin-as-on-main A...B                         hold every page B changes since A, as main has it
+#   --repin-as-on-main A...B --pin-from <ship>     before a subset ship that changes a held page
+#   --restore-as-on-main                           on a promotion branch, one commit of main's copy
+#                                                  (it also removes presence-held paths main lacks)
+#   --empty-as-on-main                             move day: remove every line, the pages ship
+#     --keep-as-on-main <path>                     with it: keep that page's line (repeatable)
+#
+# The steps for each are in REFERENCE/claude-md/linking-and-deployment.md, section "Holding
+# pages as on main (#640)". The commands keep these lines last in the file, sorted by path.
+#
+# The `sync` job sends these lines to support-docs too, and its production build fails when a
+# held page there is not main's copy (tallyfy/support-docs#404). Add no line here before that
+# gate is on support-docs `production`: the gate before it fails every production build on one.
+# Pages held as on main (tallyfy/documentation#537 and #640). Each keeps main's own copy until
+# the new app it describes is live, and leaves with --empty-as-on-main on the day customers move.
+# One page waits for something else. On that day keep its line by naming it:
+#   --empty-as-on-main --keep-as-on-main src/content/docs/pro/integrations/open-api/code-samples/guests/delete-guest.mdx
+# It is held until the API production release that makes guest removal administrator only.
+# Delete its line then, by a pull request into staging, and not before.
+# The two-factor page has no line here: its presence hold above already keeps it off main.
+as-on-main src/content/docs/pro/by-role/editor.mdx 5ea1d4429669353c034dbb5af2febcfd08be2f39
+as-on-main src/content/docs/pro/documenting/guests/guest-user-guide.mdx aef9440239cc554abb3e002c85cf22bc1ae0291b
+as-on-main src/content/docs/pro/documenting/guests/how-can-i-assign-tasks-to-guest-users-in-tallyfy.mdx e17d870a74af8f9098c89992a244eeff0d246316
+as-on-main src/content/docs/pro/documenting/guests/index.mdx 637e413afcc88949b87cbd19b7042f56ecb07545
+as-on-main src/content/docs/pro/documenting/templates/auto-recording-steps-for-sops.mdx 69afeb31bfec583c0507dec370b3ad3b9206fbca
+as-on-main src/content/docs/pro/documenting/templates/automations/actions/asignment-actions.mdx ae0c20f7be85909b22e6fc60011877931693a81b
+as-on-main src/content/docs/pro/documenting/templates/automations/conditionals/conditionals-explained.mdx 425c498a8066694ce491186840890a384ce738a3
+as-on-main src/content/docs/pro/documenting/templates/automations/examples/assign-step-to-requestor.mdx aad02c519b2c8964026b0a3b031b1b0fa7c4b232
+as-on-main src/content/docs/pro/documenting/templates/automations/examples/dynamic-member-assignment-from-kickoff.mdx 2c3114f70132781833fbf5ea4ef2632235cfa099
+as-on-main src/content/docs/pro/documenting/templates/automations/examples/email-someone-outside-your-organization.mdx 9e24c3d9c00e8f02c206ac55f28b9b0e2835cc4e
+as-on-main src/content/docs/pro/documenting/templates/automations/examples/index.mdx 4bb40be20b0a35c8760f1b86e66070591007a457
+as-on-main src/content/docs/pro/documenting/templates/automations/examples/multi-level-approval-loops.mdx 042351f0c05da6971e3fea756d874f8a2a330655
+as-on-main src/content/docs/pro/documenting/templates/automations/examples/notify-requestor-on-completion.mdx 7efa0850c3fd1e3007d689d5776b77fd4bc11137
+as-on-main src/content/docs/pro/documenting/templates/automations/examples/synchronization.mdx 591b5ba655dda4e9e9adb89f6047436260206423
+as-on-main src/content/docs/pro/documenting/templates/edit-templates/assign-steps-in-the-tallyfy-template-builder.mdx 09d69d13081d01d95ee011d51492caad909e0e73
+as-on-main src/content/docs/pro/documenting/templates/edit-templates/edit-steps.mdx e62b3b94e5b22a1a0e07a3867cf0eb42775370cc
+as-on-main src/content/docs/pro/documenting/templates/edit-templates/understanding-assignment-types.mdx 16c0c4636f5b383ea8ae6974f51b425e242b6105
+as-on-main src/content/docs/pro/documenting/templates/how-do-i-duplicate-a-template-on-tallyfy.mdx 49afcfc23d62d0d29e7219bf88406af2496378e4
+as-on-main src/content/docs/pro/documenting/templates/how-to-request-bulk-acknowledgement-for-template.mdx 2d5a930ae51dcc90dfe7d3abb542fbd2873b6a74
+as-on-main src/content/docs/pro/documenting/templates/import-feature.mdx aa8896ef445bd73b338427cd8d67d3e092ea5b07
+as-on-main src/content/docs/pro/documenting/templates/print-download-export-templates.mdx e3574652f83663e0e55c1eaf05d3f7fa940e5351
+as-on-main src/content/docs/pro/index.mdx 2ccdc8332cae52119894ca8be0904acf07a695e2
+as-on-main src/content/docs/pro/integrations/byo-ai/use-cases/build-a-template-through-conversation.mdx 12554a9b63193e656b1024d330e09a582bd0df8a
+as-on-main src/content/docs/pro/integrations/email/emails-tallyfy-sends/comments-mentions-and-digests.mdx fb752ad4bc7004ebcc6ce464afd629126c11738c
+as-on-main src/content/docs/pro/integrations/email/emails-tallyfy-sends/process-activity.mdx d10f9575e8869051373263a814ec73e76829b7fb
+as-on-main src/content/docs/pro/integrations/open-api/code-samples/guests/delete-guest.mdx 2d87c711c494a89207dd357ec4bf836123c37a02
+as-on-main src/content/docs/pro/integrations/robotics/abb.mdx b0847bff9156dad3aecd3cbb84a9fc1c8b209a67
+as-on-main src/content/docs/pro/integrations/robotics/apptronik.mdx eaa7a7f7bf4f44c49545cd2bfb8336899faab460
+as-on-main src/content/docs/pro/integrations/vendors/close/index.mdx 0fe68af03cd05207c4f5a4868d7e64c2e2976e9f
+as-on-main src/content/docs/pro/integrations/vendors/hubspot/index.mdx e4bb28359ffb87fda3a1144677eace9af899dbde
+as-on-main src/content/docs/pro/launching/how-can-i-launch-a-process-in-tallyfy.mdx e9d53d6ef3de8b7a3755034df75b6c63e124282e
+as-on-main src/content/docs/pro/launching/triggers/kick-off-forms.mdx 90e5234ee1320c74a93a580868e671aed2ba1c7f
+as-on-main src/content/docs/pro/launching/troubleshooting-launch-permissions.mdx db7b77508764e0c6ca039f79628647373fd910ac
+as-on-main src/content/docs/pro/miscellaneous/can-tallyfy-send-email-campaigns.mdx 8f64d5c28a82dc04d6adcd62fc81aee7921f6e0e
+as-on-main src/content/docs/pro/miscellaneous/glossary.mdx df6b4ad45b4581cad5892ee0c103d5524501e1b9
+as-on-main src/content/docs/pro/miscellaneous/how-to-find-your-tallyfy-ids.mdx 2283f62879078363c3d4e802274d4fe7bf30729f
+as-on-main src/content/docs/pro/settings/personal-settings/how-can-i-change-or-reset-my-tallyfy-password.mdx 1a6876c380848d266fe4086ff24e8bed6cd50c0c
+as-on-main src/content/docs/pro/settings/personal-settings/how-can-i-manage-email-notifications-in-tallyfy.mdx a1bd3bb8d90fe2bd9781619b6768ce693a49cd53
+as-on-main src/content/docs/pro/tracking-and-tasks/processes/edit-processes/how-can-i-edit-tasks-and-processes-in-tallyfy.mdx 65c5b682fcb168a40405ee35eaeb0b2da452473b
+as-on-main src/content/docs/pro/tracking-and-tasks/processes/index.mdx 08d857d9c0cad7034d73ffe654940279661f373c
+as-on-main src/content/docs/pro/tracking-and-tasks/tasks/duplicate-clone-tasks.mdx 41e808d616a7d5f5688003ee4ee761aa40b9c86f
+as-on-main src/content/docs/pro/tracking-and-tasks/tasks/edit-task/how-can-i-assign-members-to-tasks-in-tallyfy.mdx ba3d5e99c5a7be63128f21543b59bec73c4c9169
+as-on-main src/content/docs/pro/tracking-and-tasks/tasks/how-can-i-send-email-reminders-in-tallyfy.mdx 6a4922d0bd3f2482769cd6e092ef18eecdf36dd9
+as-on-main src/content/docs/pro/tracking-and-tasks/tasks/how-can-i-utilize-tallyfys-advanced-tab-features.mdx 5586fa4d658d9c6b9067aaaf2741c2f510ae6200
+as-on-main src/content/docs/pro/tracking-and-tasks/tasks/how-to-create-a-one-off-task-in-tallyfy.mdx 799a22f2bcca6c7eebc78272f7dc1d5a8e641a10
+as-on-main src/content/docs/pro/tracking-and-tasks/tasks/index.mdx 5a1fde1f5912a9e281dc01f53f237cf7ea2907fd
+as-on-main src/content/docs/pro/tracking-and-tasks/tasks/task-escalation-for-overdue-items.mdx b8da6ebf2bba72f6a6bd1537efa52712e78e914a
+as-on-main src/content/docs/pro/tracking-and-tasks/tasks/what-are-form-fields-in-tallyfy.mdx af0c1ff7d5f207427eb65798d3f345cc0b080ce2
+as-on-main src/content/docs/pro/tracking-and-tasks/tasks/what-types-of-tasks-can-i-create-with-tallyfy.mdx 62d6b3ebe33d8cf37dcc2254a97c80124a55de32
+as-on-main src/content/docs/pro/tutorials/how-to/ensure-task-completion.mdx 694d9bb02433d9938279a9a4cae689baec08496f
+as-on-main src/content/docs/pro/tutorials/how-to/how-to-avoid-task-debt.mdx 7d5b1ae4e22fe6ad65ccce8f49f4e62bfdd5ca0c
+as-on-main src/content/docs/pro/tutorials/how-to/make-people-accountable-for-tasks.mdx 13244530a3db3bff7d35c3df60a5928d34abec69
+as-on-main src/content/docs/pro/tutorials/how-to/track-and-run-complex-approval-workflows.mdx c9b8be8423797c9e4545697ff84d6c7ad0c401ba
+as-on-main src/content/docs/pro/tutorials/why-documentation-training-fails-forgetting-curve.mdx 932bf1a5565df3fa4eaeec0c47c67688185a4314

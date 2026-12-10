@@ -321,7 +321,8 @@ def carry_promotion_dates(base, docs_dir, check=False):
 
     Pages come from `git diff` between merge-base(base, HEAD) and HEAD under docs_dir. A page
     whose authored_key is unchanged (a card copy, a rewrap, a date edit) is left alone, as is
-    every page the branch does not change. Exit 0 done or nothing to do, 1 (check only) a page
+    every page the branch does not change, and every page whose HEAD copy is byte for byte the
+    base's, because merging the branch leaves that page as the base has it. Exit 0 done or nothing to do, 1 (check only) a page
     lacks its date, 2 the branch, the base or a page could not be read."""
     docs = os.path.realpath(docs_dir)
     if not os.path.isdir(docs):
@@ -343,13 +344,19 @@ def carry_promotion_dates(base, docs_dir, check=False):
         print(f"❌ git diff {merge_base[:12]} HEAD failed, so no page was judged")
         return 2
     print(f"📁 Pages this branch changes since {merge_base[:12]}, where it left {base}:")
-    lacking, carried, unchanged, no_date, errors = [], 0, 0, [], 0
+    lacking, carried, unchanged, same_as_base, no_date, errors = [], 0, 0, 0, [], 0
     for rel in sorted(n for n in names.split('\0') if n.endswith('.mdx')):
         if os.path.basename(rel) == "404.mdx":
             continue
         rc_new, new = _git_out(top, 'show', f'HEAD:{rel}')
         if rc_new != 0:
             continue  # the branch deletes it
+        rc_base, at_base = _git_out(top, 'show', f'{base}:{rel}')
+        if rc_base == 0 and at_base == new:
+            # The promotion leaves this page as the base has it, as a restore commit does for a
+            # page held as on main (#640). A date written here would change a pinned page.
+            same_as_base += 1
+            continue
         rc_old, old = _git_out(top, 'show', f'{merge_base}:{rel}')
         if rc_old == 0 and authored_key(old) == authored_key(new):
             unchanged += 1
@@ -388,7 +395,8 @@ def carry_promotion_dates(base, docs_dir, check=False):
     print("=" * 60)
     print(f"Pages with an authored change: {len(lacking) + carried + len(no_date)}; "
           f"already dated: {carried}; {'lacking' if check else 'carried now'}: {len(lacking)}; "
-          f"no date to give: {len(no_date)}; changed only in cards, layout or date: {unchanged}")
+          f"no date to give: {len(no_date)}; changed only in cards, layout or date: {unchanged}; "
+          f"already as {base} has them: {same_as_base}")
     if errors:
         return 2
     if check and lacking:
@@ -890,6 +898,35 @@ def _promotion_self_test(case):
              rc == 0 and rc_check == 0 and last_updated_of(read('f.mdx')) == "2026-11-04"
              and 'F says the older thing.' in read('f.mdx'),
              f"exit {rc}, check {rc_check}, lastUpdated {last_updated_of(read('f.mdx'))}")
+
+        # A page held as on main (#640). A subset ship fixes page b on main, staging rewrites b
+        # for the next release, and main is not merged back into staging. The full promotion's
+        # restore commit then puts main's copy of b back. The promotion leaves b as main has it,
+        # so b needs no date, and carrying must not touch it: one changed byte breaks b's pin.
+        _git(tmp, 'checkout', '-q', '-f', '-b', 'main2', shipped)
+        write('b.mdx', read('b.mdx').replace('B body.', 'B body, fixed for both apps.'))
+        commit("Fix page b for both apps", "2026-11-06T12:00:00+00:00", person)
+        rc_ship, _ = cli('--promotion-base', shipped, '--dir', str(docs))
+        commit("Carry b's date", "2026-11-06T12:30:00+00:00", person, '--allow-empty')
+        main2 = _git(tmp, 'rev-parse', 'HEAD').strip()
+        held_b = show(main2, 'b.mdx')
+        _git(tmp, 'checkout', '-q', '-b', 'restore', 'staging')
+        write('b.mdx', read('b.mdx').replace('B body.', 'B body, rewritten for the next app.'))
+        commit("Rewrite page b", "2026-11-08T12:00:00+00:00", person)
+        date_job()
+        write('d.mdx', read('d.mdx').replace('D body.', 'D body, changed on the promotion.'))
+        commit("Change page d", "2026-11-09T12:00:00+00:00", person)
+        _git(tmp, 'checkout', main2, '--', 'docs/b.mdx')
+        commit("Keep main's copy of 1 held page(s)", "2026-11-10T12:00:00+00:00", person)
+        rc, out = cli('--promotion-base', main2, '--dir', str(docs), '--check')
+        case("640: --check skips a page restored to main's copy, and still fails a page it changes",
+             rc_ship == 0 and rc == 1 and 'docs/d.mdx: lastUpdated is' in out
+             and 'docs/b.mdx: lastUpdated is' not in out, f"ship {rc_ship}, exit {rc}")
+        rc, out = cli('--promotion-base', main2, '--dir', str(docs))
+        case("640: carrying leaves the restored page byte for byte as main has it",
+             rc == 0 and bool(held_b) and read('b.mdx') == held_b
+             and last_updated_of(held_b) == "2026-11-06" and last_updated_of(read('d.mdx')) == "2026-11-09",
+             f"exit {rc}, b {last_updated_of(read('b.mdx'))}, d {last_updated_of(read('d.mdx'))}")
 
 if __name__ == "__main__":
     exit(main())

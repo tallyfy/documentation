@@ -303,24 +303,26 @@ def process_mdx_file(file_path: str, root_directory: str) -> Optional[Dict[str, 
 		return None
 
 
-def invalidate_collection_cache(base_url: str, collection_name: str) -> None:
+def invalidate_collection_cache(base_url: str, collection_name: str, api_key: str) -> None:
 	"""
     Best-effort invalidation of cached AI overviews for a collection after a re-index.
 
     The Answers service caches AI overviews per query for up to a day. After we push
-    fresh content, those cached overviews can be stale, so we clear them. This is the
-    no-auth endpoint DELETE /cache/collections/{collection_name} (see the Answers repo
-    app/routers/cache.py). It is intentionally best-effort: a failure here is logged but
-    NEVER fails the run, because the index itself uploaded fine and the cache will expire
-    on its own within a day even if this call doesn't land.
+    fresh content, those cached overviews can be stale, so we clear them. This is
+    DELETE /cache/collections/{collection_name} (see the Answers repo
+    app/routers/cache.py). It needs the API key, sent as the same Authorization header
+    the batch upload sends (tallyfy/documentation#644). It is intentionally best-effort:
+    a failure here is logged but NEVER fails the run, because the index itself uploaded
+    fine and the cache will expire on its own within a day even if this call doesn't land.
 
     Args:
         base_url: Base URL of the Answers API (staging vs prod, same one used for upload)
         collection_name: Name of the collection whose cache to invalidate
+        api_key: The Answers API key, as passed to the upload
     """
 	cache_url = f"{base_url}/cache/collections/{collection_name}"
 	try:
-		response = requests.delete(cache_url, timeout=60)
+		response = requests.delete(cache_url, headers={"Authorization": api_key}, timeout=60)
 		if response.status_code == 200:
 			try:
 				detail = response.json()
@@ -405,7 +407,7 @@ def upload_to_answers_api(content_list: List[Dict[str, Any]], collection_name: s
 					logger.info(f"Upload to {base_url} successful!")
 					# Re-index succeeded for this endpoint: clear its stale AI-overview cache.
 					# Best-effort - never flips all_successful, never raises.
-					invalidate_collection_cache(base_url, collection_name)
+					invalidate_collection_cache(base_url, collection_name, api_key)
 				else:
 					logger.error(f"Upload to {base_url} failed with status {response.status_code}")
 					try:
@@ -534,9 +536,46 @@ def main():
 		sys.exit(1)
 
 
+def _purge_sends_the_key() -> bool:
+	"""True when the cache purge that follows an upload carries the upload's API key.
+	`requests.post` and `requests.delete` are replaced for the call, so nothing reaches
+	the network, and the upload's JSON file goes to a temporary folder
+	(tallyfy/documentation#644)."""
+	import tempfile
+	key = "self-test-key"
+	purges = []
+
+	class _Reply:
+		status_code = 200
+		text = ""
+
+		def json(self):
+			return {"message": "Invalidated 0 cached responses"}
+
+	def fake_post(url, **kwargs):
+		return _Reply()
+
+	def fake_delete(url, **kwargs):
+		purges.append((url, kwargs.get("headers")))
+		return _Reply()
+
+	real_post, real_delete, start_dir = requests.post, requests.delete, os.getcwd()
+	requests.post, requests.delete = fake_post, fake_delete
+	try:
+		with tempfile.TemporaryDirectory() as folder:
+			os.chdir(folder)
+			try:
+				uploaded = upload_to_answers_api([{"title": "Self test"}], "tyfy", key, ["https://answers.invalid"])
+			finally:
+				os.chdir(start_dir)
+	finally:
+		requests.post, requests.delete = real_post, real_delete
+	return uploaded and purges == [("https://answers.invalid/cache/collections/tyfy", {"Authorization": key})]
+
+
 def _self_test() -> int:
-	"""Check clean_markdown's comment handling without touching the network.
-	Exit 0 when every case passes, 1 when any fails."""
+	"""Check clean_markdown's comment handling, and that the cache purge sends the API
+	key, without touching the network. Exit 0 when every case passes, 1 when any fails."""
 	archive_tag = (
 		"{/* The slug says archive-tag but tags have no archive. It stays because this repo has "
 		"no redirect mechanism; the page states it in the body instead (tallyfy/documentation#277). */}\n\n"
@@ -556,7 +595,11 @@ def _self_test() -> int:
 		bad = [m for m in must if m not in out] + [m for m in must_not if m in out]
 		print(("PASS " if not bad else "FAIL ") + name + ("" if not bad else f": {bad!r} in {out!r}"))
 		failed += bool(bad)
-	print(f"{len(cases) - failed}/{len(cases)} passed")
+	sends_key = _purge_sends_the_key()
+	print(("PASS " if sends_key else "FAIL ") + "cache purge sends the API key")
+	failed += not sends_key
+	total = len(cases) + 1
+	print(f"{total - failed}/{total} passed")
 	return 1 if failed else 0
 
 
