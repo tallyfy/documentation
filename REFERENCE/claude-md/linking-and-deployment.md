@@ -277,10 +277,12 @@ subset ship off `main`. If the ship changes a held page, re-pin that page to the
 `staging` first, or the gate refuses the ship:
 
 ```bash
-python3 scripts/promotion-hold-check.py --repin-as-on-main origin/main..<ship branch> --pin-from <ship branch>
+python3 scripts/promotion-hold-check.py --repin-as-on-main origin/main...<ship branch> --pin-from <ship branch>
 ```
 
-It touches only pages already held, so the ship's other pages stay unheld. When the ship changes
+Use three dots, as in step 1. They name what the ship changes since it left `main`. Two dots
+would also name a held page that `main` changed after the ship branched, and pin it to the ship's
+older copy. It touches only pages already held, so the ship's other pages stay unheld. When the ship changes
 no held page it says so and writes nothing, which also answers whether the ship needs a re-pin.
 The same applies to a LaunchBrightly picture ship that edits a held page.
 
