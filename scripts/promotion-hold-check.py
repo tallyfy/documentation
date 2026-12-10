@@ -1794,23 +1794,43 @@ def self_test():
         _empty_undo,
     )
 
-    def _emit_ignores_pins():
+    def _emit_carries_pins():
         with tempfile.TemporaryDirectory() as tmp:
-            repo, _main, later, holds, unpinned = _pin_fixture(tmp)
-            plain = os.path.join(tmp, "unpinned.txt")
-            with open(plain, "w", encoding="utf-8") as fh:
-                fh.write(unpinned)
-            bodies = []
-            for source in (plain, holds):
-                out = os.path.join(tmp, "emitted.txt")
+            repo, main_sha, later, holds, unpinned = _pin_fixture(tmp)
+            pin_lines = [
+                line for line in read_hold_list(holds).splitlines()
+                if line.split()[:1] == [AS_ON_MAIN]
+            ]
+            sources = {"unpinned": unpinned, "pinned": read_hold_list(holds),
+                       "reversed": unpinned.rstrip("\n") + "\n" + "\n".join(pin_lines[::-1]) + "\n"}
+            bodies, sent, ids = {}, {}, {}
+            for name, text in sources.items():
+                source = os.path.join(tmp, f"{name}.txt")
+                with open(source, "w", encoding="utf-8") as fh:
+                    fh.write(text)
+                out = os.path.join(tmp, f"{name}-emitted.txt")
                 emit_effective_holds(repo, later, source, out)
-                bodies.append(read_hold_list(out))
-            return (bodies[0] == bodies[1], "sso-screens" in bodies[1], AS_ON_MAIN in bodies[1])
+                bodies[name] = read_hold_list(out)
+                sent[name] = sorted((pin.path, pin.blob) for pin in parse_pins(out))
+                ids[name] = [hold.id for hold in parse_holds(out)]
+            other_road = os.path.join(tmp, "other-road.txt")
+            emit_effective_holds(repo, main_sha, holds, other_road)
+            wanted = sorted((pin.path, pin.blob) for pin in parse_pins(holds))
+            return (
+                AS_ON_MAIN in bodies["unpinned"] or "HELD AS ON MAIN" in bodies["unpinned"],
+                bodies["pinned"].startswith(bodies["unpinned"]),
+                len(wanted),
+                sent["pinned"] == wanted,
+                ids["pinned"],
+                bodies["reversed"] == bodies["pinned"],
+                read_hold_list(other_road) == bodies["pinned"],
+            )
 
     case(
-        "EMIT - pins change nothing support-docs reads, and the presence hold is still there",
-        (True, True, False),
-        _emit_ignores_pins,
+        "EMIT - every pin goes across after the unchanged body, with the presence hold kept, "
+        "and the body is a function of the set alone (order and source commit change nothing)",
+        (False, True, 3, True, ["sso-screens"], True, True),
+        _emit_carries_pins,
     )
 
     with tempfile.TemporaryDirectory() as tmp_pins:
@@ -1890,6 +1910,10 @@ def emit_effective_holds(repo, commit, holds_path, out_path):
     to resolve by eye. Provenance now travels in the sync COMMIT MESSAGE, which cannot conflict.
     A release marker is separately durable: it lives in the promotion's own commit message in
     `main`'s history forever. Asserted by the two EMIT-IDENTICAL cases in the self-test.
+
+    Pages held as on main follow the presence holds, sorted by path, so support-docs' build gate
+    can refuse a production build whose held page is not main's copy (support-docs#404). They
+    have no release marker, so every pin goes across. With no pin the body is unchanged.
     """
     holds = parse_holds(holds_path)
     # Still resolved, because `released_ids` reads that commit's message. It is deliberately
@@ -1921,6 +1945,15 @@ def emit_effective_holds(repo, commit, holds_path, out_path):
             lines.append(f"{hold.id}  {hold.glob}  {hold.reason}")
     else:
         lines.append("# ACTIVE HOLDS - none.")
+    # Pages held as on main go across too, so support-docs' production build refuses a merge
+    # of its staging that carries a rewrite (support-docs#404). Sorted, so the body stays a
+    # function of the set. With no pins the body is exactly what it was before pins existed.
+    pins = sorted(parse_pins(holds_path), key=lambda pin: pin.path)
+    if pins:
+        lines.append("#")
+        lines.append("# PAGES HELD AS ON MAIN - production must have main's copy (#640).")
+        for pin in pins:
+            lines.append(f"{AS_ON_MAIN}  {pin.path}  {pin.blob}")
 
     out_dir = os.path.dirname(os.path.abspath(out_path))
     if out_dir and not os.path.isdir(out_dir):
@@ -1934,6 +1967,7 @@ def emit_effective_holds(repo, commit, holds_path, out_path):
     log(
         f"Effective hold list written to {out_path}: {len(effective)} hold(s)"
         + (f", {len(dropped)} released by this promotion" if dropped else "")
+        + f", {len(pins)} page(s) held as on main"
     )
     return 0
 
