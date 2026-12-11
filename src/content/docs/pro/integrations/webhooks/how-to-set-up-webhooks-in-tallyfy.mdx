@@ -25,7 +25,7 @@ Tallyfy has three kinds of webhook: on a step, on a template, and across the who
 
 By default, template-level webhooks fire when **any step** in a process is completed, when a process is launched, or when a process is completed. They send the full process data - all form fields and step statuses.
 
-They leave out top secret tasks, other than the task that fired the webhook. A top secret task is one that only administrators and its assignees can see. [Top secret tasks](/products/pro/integrations/webhooks/webhook-payload-structure/#top-secret-tasks) lists what's left out.
+They leave out top secret tasks, other than the task that fired the webhook. A [top secret task](/products/pro/tracking-and-tasks/tasks/top-secret-tasks/) is one that only administrators and its assignees can see. [Webhook payload structure](/products/pro/integrations/webhooks/webhook-payload-structure/#top-secret-tasks) lists what's left out.
 
 **When a step has its own webhook URL set, that takes priority** over the template-level webhook for that specific step.
 
@@ -143,32 +143,33 @@ Retry -> Fail: "All 3 fail" {
 ### Setting up template-level webhooks
 
 <Steps>
-1. Navigate to the template you want to configure
-2. Click **Edit** to enter template editing mode
-3. Open the **Advanced Settings** drawer
-4. Find the Webhooks section
-5. Toggle webhook functionality on
-6. Enter the destination URL in the **Template webhook URL** field
-7. Note the **Template alias** - you'll need it in your integration
+1. Open the template you want to configure.
+2. Click **Settings** and choose **Summary**.
+3. Turn on **Advanced**, the card that says **Emit a (noisy) webhook for every task**.
+4. Enter the destination URL in **Template webhook URL**.
+5. Pick what the webhook sends in **Events**.
+6. Note the **Template alias**. You'll need it in your integration.
+7. Click **Save changes**.
 </Steps>
 
 ### Setting up step-level webhooks
 
 <Steps>
-1. Navigate to the template containing your target step
-2. Click **Edit** to enter template editing mode
-3. Select the specific step that should trigger the webhook
-4. Open the **Advanced** tab
-5. Toggle webhook functionality on
-6. Enter the destination URL in the webhook URL field
-7. Save your changes
+1. Open the template that holds your step.
+2. Press the step's name to open its panel.
+3. Open **More**, then click **More settings**.
+4. Under **Outbound webhooks**, turn on **Send webhooks from this step**.
+5. Enter the destination URL in **Target URL for webhook**.
+6. Pick what the step sends in **Events**. If you pick **Form fields updated**, **Form fields** picks which of the step's fields count. Leave it empty for every field.
 </Steps>
+
+A choice in **Events** saves as soon as you make it, apart from the rest of the step or template.
 
 You can also send a webhook from an [automation](/products/pro/documenting/templates/automations/actions/), so it fires only when the conditions you set are met.
 
 ### Choosing which events a webhook sends
 
-Each webhook sends its default events until someone chooses others. You choose them through the [webhooks API](/products/pro/integrations/webhooks/webhooks-api/) for now. The template editor has no setting for it yet.
+Each webhook sends its default events until someone chooses others. You choose them in **Events**, in the steps above, or through the [webhooks API](/products/pro/integrations/webhooks/webhooks-api/).
 
 - **Step webhook:** choose any of the task events, such as `task.created`, `task.deadline_changed` or `task.form_fields_updated`. You can also limit `task.form_fields_updated` to some of the step's form fields. Anyone who can edit the template can do this.
 - **Template webhook:** choose process events, task events, or both. Task events reach it only from steps that don't have their own webhook URL. Anyone who can edit the template can do this too.
@@ -182,6 +183,18 @@ If nobody has chosen, the setting is empty (`null`), and the webhook keeps its d
 - An organization-wide webhook sends the seven events it has always sent.
 
 A step's choices are copied to its tasks when a process launches, the same way its webhook URL is. So a change to a step reaches processes launched after it, and running processes keep what they had. [Webhook payload structure](/products/pro/integrations/webhooks/webhook-payload-structure/#the-event-field) lists every event, with an example body for each.
+
+### Setting up an organization-wide webhook
+
+An administrator goes to **Settings** > **Integrations** > **Webhooks**. **Add webhook** takes the address, a label and the events. **Send test** tries the address before you save. The [webhooks API](/products/pro/integrations/webhooks/webhooks-api/) can add one too.
+
+### Seeing every webhook in one list
+
+The same **Webhooks** page lists every webhook in your organization, wherever it's set: the whole organization, a template, a step, an automation, a webhook step or a watch. Each row shows its template and step, its address, its events, its last delivery and how many failed. **Failing only** shows just the ones that are failing. Only administrators can open it. On the **API keys and webhooks** page, an administrator also sees **See every webhook**, which opens the same list.
+
+Press a webhook in the list to see its deliveries, newest first, and to send a test. Press a delivery to open its task or process. You can edit or delete an organization-wide webhook there. A webhook that belongs to a template has **Open in template** instead. It opens the template, at the step's advanced settings when the webhook is on a step.
+
+{/* SCREENSHOT OWED (LaunchBrightly): Settings > Integrations > Webhooks with a few webhooks listed, one pressed to show its deliveries. */}
 
 ### Example: Slack notifications via middleware
 
@@ -234,15 +247,12 @@ If you have a developer, a serverless function that receives the webhook and cal
 #### Step 3: Configure the Tallyfy webhook
 
 <Steps>
-1. Navigate to your onboarding template in Tallyfy.
-2. Enter **Edit** mode.
-3. For template-level notifications, open the **Advanced Settings** drawer.
-4. Toggle webhooks on.
-5. Paste the middleware webhook URL into the **Template webhook URL** field.
-6. For step-specific notifications, select the relevant step instead.
-7. Open the **Advanced** tab for that step.
-8. Toggle webhooks on and paste the middleware webhook URL.
-9. Save your changes.
+1. Open your onboarding template in Tallyfy.
+2. For template-level notifications, click **Settings**, choose **Summary** and turn on **Advanced**.
+3. Paste the middleware webhook URL into **Template webhook URL**, then click **Save changes**.
+4. For step-specific notifications, press the relevant step's name instead.
+5. Open **More**, then click **More settings**.
+6. Turn on **Send webhooks from this step** and paste the middleware webhook URL into **Target URL for webhook**.
 </Steps>
 
 #### Step 4: Test the integration
@@ -273,7 +283,7 @@ Webhooks can fire multiple times for the same event. For example, if a task is c
 
 1. **Verify the URL is correct** - Copy and paste it fresh, don't type it manually
 2. **Use a public URL** - Tallyfy can't send to `localhost`, so the address must be reachable from the internet. Send it a test request with Postman first
-3. **Confirm webhook is enabled** - Both the toggle AND the URL field must be set
+3. **Confirm webhook is enabled** - Both the switch and the URL field must be set
 4. **Check for HTTPS** - Many receivers require HTTPS, not HTTP
 5. **Look for auth requirements** - Your receiver might be rejecting unauthenticated requests
 6. **Verify step completion** - Unless you've chosen other events, step webhooks only fire when steps are actually completed (not just opened)
@@ -286,7 +296,7 @@ Webhooks can fire multiple times for the same event. For example, if a task is c
 :::
 
 :::note[Webhook delivery behavior]
-Tallyfy makes up to 3 attempts at each webhook delivery. An attempt fails when your server can't be reached, takes longer than 10 seconds to answer, or answers with anything other than a 2xx status. After a failed first attempt, Tallyfy waits 30 seconds and tries again. After a failed second attempt, it waits 300 seconds (5 minutes) and tries one last time before giving up. Deliveries, retries, and failures are recorded for the [System Log](/products/pro/settings/org-settings/system-log/), whose screens ship with the new Tallyfy client and aren't generally available yet. The [delivery history](/products/pro/integrations/webhooks/webhooks-api/#how-do-i-check-whether-a-webhook-was-delivered) in the webhooks API holds the same attempts for 90 days.
+Tallyfy makes up to 3 attempts at each webhook delivery. An attempt fails when your server can't be reached, takes longer than 10 seconds to answer, or answers with anything other than a 2xx status. After a failed first attempt, Tallyfy waits 30 seconds and tries again. After a failed second attempt, it waits 300 seconds (5 minutes) and tries one last time before giving up. Deliveries, retries, and failures are recorded in the [System Log](/products/pro/settings/org-settings/system-log/). The [delivery history](/products/pro/integrations/webhooks/webhooks-api/#how-do-i-check-whether-a-webhook-was-delivered) in the webhooks API holds the same attempts for 90 days.
 :::
 
 ### Best practices
