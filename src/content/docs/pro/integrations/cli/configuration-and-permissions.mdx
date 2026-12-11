@@ -36,7 +36,7 @@ When a setting isn't doing what you expect, ask the CLI to show its work:
 tallyfy config list --show-sources
 ```
 
-That lists every effective setting and which file set it. `tallyfy config get` prints one resolved value, and `tallyfy config set` writes a value into a chosen scope's settings file.
+That lists every effective setting and which file set it. `tallyfy config get` prints one resolved value, and `tallyfy config set` writes a value into a chosen scope's settings file. Pick the file with `--scope user`, `--scope project` or `--scope local`. Without it, the value goes into your user settings.
 
 ### Permission rules: allow, ask, or deny
 
@@ -68,7 +68,7 @@ The point: cloning a stranger's repository must never be enough to run commands 
 
 ### Check the whole setup in one go
 
-`tallyfy doctor` runs read-only checks across configuration, credential source, API reachability, the active organization, permission-rule validity, and the credential backend, then reports what's healthy and what isn't. It's the first command to run when anything misbehaves.
+`tallyfy doctor` runs read-only checks across configuration, the API base URL, credential source, API reachability, the active organization, permission-rule validity, the credential backend, and whether a managed policy is active, then reports what's healthy and what isn't. It's the first command to run when anything misbehaves.
 
 ## For developers
 
@@ -89,6 +89,8 @@ A permissions block in a settings file looks like this, with rules merged across
 Useful details:
 
 - The active organization is stored in the CLI's state file (state.json). Resolution order for org targeting: the `--org` flag, then an org setting, then the org chosen with `tallyfy org use`. A managed forceOrg policy overrides them all.
+- When no rule matches, `permissions.defaultMode` decides. It takes `allow`, `ask` or `deny`, and `ask` is the default. Under `ask`, the read verbs `list`, `get`, `export`, `steps` and `wait` still run without a prompt, but a `deny` default blocks them too.
+- Managed settings live in `/etc/tallyfy/managed-settings.json` on macOS and Linux, and in `%ProgramData%\Tallyfy\managed-settings.json` on Windows. Extra `.json` files in a `managed-settings.d` folder beside it are read in alphabetical order.
 - `--settings` accepts either a path to a JSON file or an inline JSON object, which is handy for one-off runs and CI jobs.
 - `tallyfy doctor` validates your permission rules, so run it after editing settings files by hand.
 
