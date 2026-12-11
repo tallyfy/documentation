@@ -17,15 +17,16 @@ Exporting a running process gives you a CSV file with 49 columns[^1] covering ta
 ### How to export a process to CSV
 
 1. Open the running process you want to export.
-2. Click **Settings** (top right).
-3. Scroll to the bottom of the settings panel.
-4. Click **Export CSV**.
+2. Click **More** at the top of the process page.
+3. Select **Export CSV**.
 
-![Export CSV option in Tallyfy process settings](https://screenshots.tallyfy.com/tallyfy%2Fpro%2Fdesktop-light-export-csv.png)
+[Export process to CSV](/products/pro/tracking-and-tasks/processes/how-can-i-export-tallyfy-processes-to-csv/) has the details, including ways to export many processes at once.
 
 ### How the data is organized
 
 Your process has layers - template details, tasks, form fields within those tasks, comments on tasks. The CSV flattens all of this into rows. The `type` column tells you what each row represents: `process_task`, `process_task_data` (a form field), `process_task_comment`, or `kick_off_task`.
+
+Tasks and comments that were deleted, or archived with the process, are in the file too, and no column marks them. The task, comment and issue counts include them as well.
 
 *If you use Tallyfy Analytics, the data you query through reporting tools (via Amazon Athena) shares this same structure - just stored in Parquet[^2] format for faster querying.*
 
@@ -71,7 +72,7 @@ Column names use "Blueprint" - that's the API name for what you see as "Template
 *   **milestone_name**: Name of the milestone (if any).
 *   **milestone_position**: Position of the milestone in the process sequence.
 
-#### Assignment and timing info (columns 29-37)
+#### Assignment and timing info (columns 29-38)
 
 *   **user_assigned**: Comma-separated names of assigned members. Group assignments appear as `GROUP_{id}_{name}`.
 *   **assigned_user_id**: Comma-separated IDs of assigned members.
@@ -79,7 +80,10 @@ Column names use "Blueprint" - that's the API name for what you see as "Template
 *   **total_users_assigned**: Number of members assigned.
 *   **total_guests_assigned**: Number of guests assigned.
 *   **total_assignees**: Total people assigned (members + guests).
-*   **completed_by**: ID of the person who completed the task. Shows `0` if not yet completed.
+*   **completed_by**: ID of the member who completed the task. Shows `0` if the task isn't completed yet, or if a guest completed it, because this column holds only member IDs. To tell the two apart, check `completed_on`. Other cases:
+    *   A task Tallyfy completes by itself, such as one that expires at its deadline, usually shows the ID of your organization's Tallyfy Bot, which isn't in your member list.
+    *   A task that every assignee must complete keeps at most one ID, usually of the member whose completion finished it. If someone completes it on another assignee's behalf, or removes the last assignee who hadn't finished, it's the ID of the member who did that.
+    *   On `process_task_comment` rows this column is blank, and on `kick_off_task` rows it's always `0`.
 *   **assigned_or_shown_on**: Date/time the task appeared or was assigned. Empty for hidden (auto-skipped) tasks.
 *   **due_by**: Task deadline date/time.
 *   **completed_on**: Date/time the task was completed.
@@ -114,22 +118,22 @@ END
 Always filter out both ISBLANK/NULL values AND the string "nan" for accurate date calculations.
 :::
 
-#### Form field info (columns 38-41)
-*(These columns only have data when the row `type` is `process_task_data` or `kick_off_task`)*
+#### Form field info (columns 39-42)
+*(These columns only have data when the row `type` is `process_task_data` or `kick_off_task`, except `no_of_form_fields`, which `process_task` rows also carry)*
 *   **no_of_form_fields**: Number of form fields in the parent task (or kick-off form).
 *   **form_field_type**: Field type (text, date, dropdown, radio, file, etc.).
 *   **question_in_form_field**: The label/question for this field.
-*   **answer_in_form_field**: The answer entered into this field. Only populated if the task has been completed.
+*   **answer_in_form_field**: The answer entered into this field. A task's answers appear once the task is completed. Kick-off answers always appear.
 
-#### Comments and issues info (columns 42-49)
-*(These columns are populated on `process_task_comment` rows)*
+#### Comments and issues info (columns 43-49)
+*(These columns are populated on `process_task_comment` rows, except `last_modified`, which `process_task` and `process_task_data` rows also carry; `kick_off_task` rows leave it blank)*
 *   **issue_reported**: Was this comment reporting an issue? (Yes/No).
 *   **no_of_issue_reported**: Total issues reported on the parent task.
 *   **issue_resolved**: Was the reported issue resolved? (Yes/No).
 *   **no_of_issue_resolved**: Total resolved issues on the parent task.
-*   **total_comments**: Number of comments on the parent task.
+*   **total_comments**: Number of plain comments on the parent task. Other kinds, such as issue reports, resolutions and improvement suggestions, aren't counted, though each still gets its own row.
 *   **comment**: The text content of the comment.
-*   **last_modified**: When this row's data was last updated.
+*   **last_modified**: On a comment row, when the comment was last updated. On a task or form field row, when the task was last updated, so a form field row shows the task's time, not the field's.
 
 ### Dates and reporting tools
 
