@@ -1,8 +1,7 @@
 ---
 about_tallyfy: true
 description: What each message means when you can't deactivate or delete a Tallyfy
-  member, such as the default administrator error or a refused handover skip, and
-  what to do about it. Also covers what happens to their work, their account and their
+  member, such as the default administrator error, and what to do about it. Also covers what happens to their work, their account and their
   other organizations.
 id: 513d9dfc464deae8ba99a57e5d14f0fd
 lastUpdated: 2026-12-03
@@ -30,9 +29,11 @@ It also appears on the **Automatic conflict resolution** page when the member is
 
 If they're the only member of your organization, they're also its only Administrator, so they can't be removed. To close the organization instead, contact support.
 
-### "Please remove the user assignments from the templates and steps to proceed."
+### "This member has both step assignments and templates they created."
 
-You clicked **Deactivate member** to skip the handover, and the member has both templates and template steps. Tallyfy won't skip the handover in that case. Pick one person under **Re-assign all NAME's tasks and steps to:** instead, and they'll take over their open work.
+The full message reads: *"This member has both step assignments and templates they created. Deactivating without reassigning leaves that work with them. Continue?"*
+
+You clicked **Deactivate member** on the handover page, next to **Deactivate NAME without reassigning their tasks**, and the member has both template steps and templates they created. Tallyfy asks before it deactivates them. Click **Deactivate member** to go ahead, and that work stays with them. Or click **Cancel** and pick one person under **Re-assign all NAME's tasks and steps to:**, who'll take over their open work.
 
 ### "Please disable the user before deletion."
 
@@ -64,11 +65,11 @@ People see this on a public kick-off form. The form was tied to a member who was
 
 ### What happens to their work
 
-One person takes over their open work. On the **Automatic conflict resolution** page you pick one active member. Tallyfy moves the templates the member created, owns or belongs to, and their template step assignments. It also moves the processes they started, own or belong to, and the tasks they created or are assigned to that aren't completed or archived. Their [scheduled jobs](/products/pro/launching/triggers/via-recurring-schedule/) move too, if the new person can run them. The new person gets an email. The member is taken out of all their groups, and any access they had to specific templates or processes stays with them.
+One person takes over their open work. On the **Automatic conflict resolution** page you pick one active member. Tallyfy moves the templates the member created, owns or belongs to, and their template step assignments. It also moves the processes they started, own or belong to, and the tasks they created or are assigned to that aren't completed or archived. Their [scheduled jobs](/products/pro/launching/triggers/via-recurring-schedule/) move too, if the new person can run them. The new person gets an email, unless only scheduled jobs moved. The member is taken out of all their groups, and any access they had to specific templates or processes stays with them.
 
 Completed tasks, archived tasks and tasks in archived processes don't move. They keep the removed member's name, so your records still show who did that work. Archived templates also keep the removed member as their creator and owner.
 
-Work never falls to "Tallyfy Bot". The bot can't be assigned tasks at all (see [member statuses](/products/pro/settings/org-settings/understanding-member-statuses/)). When you deactivate a member from their row or their profile, their open tasks and template step assignments come to you, the administrator who deactivates them, and the rest stays with them. When a deactivation skips the handover, on the page or through the API without `with_reassignment=true`, all the work stays with the deactivated member, so reassign it yourself when you're ready. Their scheduled jobs fail until you change each job's owner, so change the owners before you deactivate them.
+Work never falls to "Tallyfy Bot". The bot can't be assigned tasks at all (see [member statuses](/products/pro/settings/org-settings/understanding-member-statuses/)). When you deactivate a member from their row, their profile or with the disable call, their open tasks and template step assignments come to you, the administrator who deactivates them, and the rest stays as it was. Only **Deactivate member** on the handover page, or `DELETE /organizations/{org}/users/{user_id}` without `with_reassignment=true`, leaves all the work with the deactivated member, so reassign it yourself when you're ready. Their scheduled jobs fail until you change each job's owner, so change the owners before you deactivate them.
 
 ### What permanent deletion does
 
@@ -88,6 +89,8 @@ Deactivating and then deleting takes two calls for each member:
 2. Wait for 200 response
 3. DELETE /organizations/{org}/users/{user_id}/delete
 ```
+
+The disable call gives the member's open tasks and template step assignments to the administrator whose token makes the call, and sends no email about it. The response's `meta.handed_over` says what moved.
 
 A delete sent before the disable is refused with "Please disable the user before deletion." A call that answers `409` with the group message above didn't remove the member or move their work, so send it again. As above, the default administrator role may already have moved.
 
