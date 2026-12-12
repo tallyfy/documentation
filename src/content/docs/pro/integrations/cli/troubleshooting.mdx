@@ -21,7 +21,7 @@ Something failed, and you want the fastest route back to a working setup. Start 
 tallyfy doctor
 ```
 
-The doctor looks at your configuration files, the credential you're signed in with, whether Tallyfy's API is reachable, your active organization, the validity of your permission rules, and where your token is stored. Run it first whenever a command misbehaves, and run it again after editing settings files by hand.
+The doctor looks at your configuration files, the credential you're signed in with, whether Tallyfy's API is reachable, your active organization, the validity of your permission rules, where your token is stored, the API base URL, and whether a managed policy is active. Run it first whenever a command misbehaves, and run it again after editing settings files by hand.
 
 ### Read the exit code
 
@@ -70,7 +70,7 @@ tallyfy org list
 tallyfy org use CORRECT_ORG_ID
 ```
 
-For a one-off command, the `--org` flag overrides the active organization without changing it. One caveat: a forceOrg policy managed by your company outranks both.
+`tallyfy org list` shows only the first page of organizations, so add `--all` if the one you want isn't there. For a one-off command, the `--org` flag overrides the active organization without changing it. One caveat: a forceOrg policy managed by your company outranks both.
 
 ### Big jobs slow down or stop (exit code 6)
 
@@ -90,18 +90,21 @@ tallyfy update --check
 tallyfy update
 ```
 
-`--check` reports whether an update is available without installing anything. A plain `tallyfy update` downloads the new release, verifies it against the published checksums, and swaps it in atomically. Two notes:
+`--check` reports whether an update is available without installing anything. A plain `tallyfy update` downloads the new release, verifies it against the published checksums, and swaps it in atomically. Three notes:
 
-- If you installed through Homebrew, the CLI directs you to `brew upgrade` instead of self-updating
+- If you installed through Homebrew, the CLI directs you to `brew upgrade tallyfy/tap/tallyfy` instead of self-updating
 - The `--channel` flag switches between the `stable` and `latest` release channels, and your default channel comes from settings
+- Set `TALLYFY_NO_UPDATE_CHECK=1` to turn off the notice the CLI prints when a newer release exists. The notice never shows in CI or with `--quiet`, and `tallyfy update` still works
 
 ### macOS quarantines a downloaded binary
 
-Version 0.1.0 binaries aren't code-signed yet, so when you download one directly (rather than through Homebrew, which handles this for you), macOS may refuse to run it. The one-line fix:
+Version 0.1 binaries aren't code-signed yet, so when you download one directly (rather than through Homebrew, which handles this for you), macOS may refuse to run it. The one-line fix:
 
 ```bash
 xattr -dr com.apple.quarantine ./tallyfy
 ```
+
+This only happens when a browser downloads the file. Downloads made with `curl` or `wget` aren't quarantined.
 
 ### Where to report a problem
 
@@ -114,7 +117,7 @@ Found a bug, or hit something this page doesn't cover? File an issue at [github.
 Exit codes 0 through 9 are a stable contract, so scripts can branch on them:
 
 ```bash
-tallyfy process launch --from-csv launches.csv
+tallyfy process launch --blueprint "$BLUEPRINT_ID" --from-csv launches.csv
 case $? in
   0) echo "all launched" ;;
   6) echo "rate limited - retry later" ;;

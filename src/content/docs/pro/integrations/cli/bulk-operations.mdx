@@ -28,20 +28,22 @@ Onboard Beta LLC,ops@beta.example,Normal
 
 Values follow the field's type. Text, date and email fields take the value as you'd write it. A dropdown or radio field takes the option's text, like `High`. A multi-select takes several option texts separated by commas. The CLI turns each one into the shape the API expects, so you don't have to.
 
-If a header doesn't match any kick-off field on that blueprint, the command stops before launching anything and prints the fields that do exist. That's deliberate. Fixing a column name takes a second, while discovering next week that two hundred processes launched with one column quietly missing does not.
+If a header doesn't match any kick-off field on that blueprint, the command stops before launching anything, prints the fields that do exist, and exits with code 2. That's deliberate. Fixing a column name takes a second, while discovering next week that two hundred processes launched with one column quietly missing does not.
+
+A value that's too long stops the whole launch up front in the same way. The limit is 200 bytes for a short text field and 30,000 bytes for a long text field, and the error names the row.
 
 Run `tallyfy process launch --help` for the exact column reference for your version.
 
 ### Preview first, launch second
 
-`--dry-run` prints the API calls the CLI would make for every row without executing any of them. Check the count and spot-check a few values, then run it for real:
+`--dry-run` prints the API calls the CLI would make for every row without executing any of them. Both commands need `--blueprint` with the ID of the blueprint you're launching from. Check the count and spot-check a few values, then run it for real:
 
 ```bash
-tallyfy process launch --from-csv launches.csv --dry-run
-tallyfy process launch --from-csv launches.csv
+tallyfy process launch --blueprint <id> --from-csv launches.csv --dry-run
+tallyfy process launch --blueprint <id> --from-csv launches.csv
 ```
 
-The dry run resolves every header against the blueprint and prints the exact request it would send for each row. It costs nothing and catches the classic mistakes: a stale file, a missing column, a header that doesn't match a kick-off field, or a dropdown value that isn't one of the options.
+The dry run resolves every header against the blueprint and prints the exact request it would send for each row. It costs nothing and catches the classic mistakes: a stale file, a header that doesn't match a kick-off field, or a dropdown value that isn't one of the options. A row that would fail is printed as `row N WOULD FAIL` with the reason, and the dry run then exits with code 9.
 
 ### When some rows fail
 
