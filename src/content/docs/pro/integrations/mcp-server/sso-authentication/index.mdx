@@ -48,7 +48,7 @@ Setup differs a little for each one. Your IT team will find the specifics in the
 
 ### What Tallyfy's MCP server already supports
 
-Tallyfy's MCP server already implements OAuth 2.1 with PKCE S256, Dynamic Client Registration (RFC 7591), and authorization server metadata discovery (RFC 8414). Tokens are RS256-signed JWTs with the public key at `/.well-known/jwks.json`. The well-known endpoint at `/.well-known/oauth-authorization-server` lets AI clients like ChatGPT and Claude Desktop discover OAuth endpoints automatically. Scopes use dot notation, for example `mcp.tasks.read`, `mcp.processes.write`, and `mcp.templates.read`. The server is listed on the [Official MCP Registry](https://registry.modelcontextprotocol.io/?q=tallyfy) as `com.tallyfy/mcp-server`.
+Tallyfy's MCP server already implements OAuth 2.1 with PKCE S256, Dynamic Client Registration (RFC 7591), and authorization server metadata discovery (RFC 8414). Tokens are RS256-signed JWTs with the public key at `/.well-known/jwks.json`. The well-known endpoint at `/.well-known/oauth-authorization-server` lets AI clients like ChatGPT and Claude Desktop discover OAuth endpoints automatically. Scopes use dot notation, for example `mcp.tasks.read`, `mcp.processes.write`, and `mcp.templates.read`. An access token lasts one hour, a refresh token lasts 30 days, and an authorization code has to be used within 10 minutes. The server is listed on the [Official MCP Registry](https://registry.modelcontextprotocol.io/?q=tallyfy) as `com.tallyfy/mcp-server`.
 
 **Token resource binding (`mcp_resource` claim)** - Access tokens carry an `mcp_resource` claim naming the MCP server they were issued for. The server checks this claim only when that check is turned on in its configuration, and it's off by default. It always checks a token's signature and expiry. The server also accepts the sign-in token of Tallyfy's own web app, which carries `aud: 1` and no `mcp_resource`.
 
@@ -239,7 +239,7 @@ Tallyfy's MCP server already follows these OAuth 2.1 patterns. Here's what any M
 
 3. **Enable dynamic client registration**
 
-   RFC 7591 support lets AI applications register with MCP servers programmatically. Tallyfy's DCR endpoint accepts a plain `http://` redirect address only when it points at the user's own machine (`localhost`, `127.0.0.1` or `[::1]`, on any port), as RFC 8252 describes for native apps. Every other redirect address must use `https://`, and an `https://` address on localhost is refused.
+   RFC 7591 support lets AI applications register with MCP servers programmatically. Tallyfy's DCR endpoint accepts a plain `http://` redirect address only when it points at the user's own machine (`localhost`, `127.0.0.1` or `[::1]`, on any port), as RFC 8252 describes for native apps. Every other redirect address must use `https://`, and an `https://` address on localhost is refused. A client can register up to 10 redirect addresses, and an address with a user name or password before the host (like `https://name@example.com/`) is refused.
 
 4. **Plan for token exchange**
 
@@ -251,7 +251,7 @@ Tallyfy's MCP server already follows these OAuth 2.1 patterns. Here's what any M
 
 **Token storage:** Use encrypted key vaults, short-lived access tokens with refresh mechanisms, and monitor for unusual API usage patterns.
 
-**Network security:** Require HTTPS for all authentication endpoints. Tallyfy's MCP OAuth endpoints limit how many client registrations each caller can make per hour, and how many token requests per minute.
+**Network security:** Require HTTPS for all authentication endpoints. Tallyfy's MCP OAuth endpoints limit how many client registrations each caller can make per hour, and how many token requests per minute. Registrations that redirect to a host other than the user's own machine or a well-known AI client (such as `claude.ai` or `chatgpt.com`) also count against a daily limit for that host's domain.
 
 **Access control:** Map SSO roles to MCP tool permissions using scopes like `mcp.tasks.read` and `mcp.processes.write`. Support conditional access policies from identity providers.
 
