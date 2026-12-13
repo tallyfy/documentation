@@ -1,9 +1,8 @@
 ---
 about_tallyfy: true
-description: Tallyfy escalates a late task by pairing it with a step that finishes
-  itself a little later, then firing an automation the moment that step expires. Date
-  that step from the process launch, never from the step it watches, or the escalation
-  never fires at all.
+description: Tallyfy escalates a late task with one automation on its step. When
+  the deadline is overdue, at the deadline or after a grace period you set, Tallyfy
+  Bot comments on the task, mentions the people you pick and emails each of them.
 id: 79972e7278a70f21b9d0d91271ee9540
 lastUpdated: 2026-11-13
 sidebar:
@@ -15,35 +14,13 @@ import { Steps } from '@astrojs/starlight/components';
 
 ## Chasing a step that misses its deadline
 
-Tallyfy has no account-wide escalation switch. You build escalation onto one specific step instead, using a pair of steps: the real one, plus a second step that expires a little later. When the second one expires, an [automation](/products/pro/documenting/templates/automations/) fires and does whatever you told it to do to the real step.
+Tallyfy has no account-wide escalation switch. You add escalation to one step at a time, with one [automation](/products/pro/documenting/templates/automations/): when that step's deadline is overdue, raise an escalation comment. If the task is still open at the deadline, or after a grace period you choose, Tallyfy Bot posts a comment on it that mentions the members or groups you picked, and each of them gets an email.
 
-Because you build it per step, you add escalation only where being late costs you something. In a 40 step process that might be two or three steps, and nobody gets alerts about the other 37.
+Because you build it per step, you add escalation only where being late costs you something. In a 40 step process that might be two or three steps, and the other 37 send no alerts.
 
 :::note[What counts as overdue]
 A task is overdue once its **deadline** passes, which is when the work should be **finished**. That's different from its start time, which only suggests when to begin.
 :::
-
-### Why the pattern needs a step that finishes itself
-
-Tallyfy checks automations at three moments: when a process launches, when the kick-off form is completed after launch, and when a task is completed or reopened. So an automation can react to someone completing, approving, rejecting or acknowledging a step, but there's no "when a deadline passes, do something" trigger for you to pick. [When an automation runs](/products/pro/documenting/templates/automations/when-automations-run/) has the detail.
-
-A [Task that finishes itself](/products/pro/tracking-and-tasks/tasks/what-types-of-tasks-can-i-create-with-tallyfy/) completes itself once its deadline passes if it's still open. That's called expiring, and it's one of the moments Tallyfy checks automations. It's a Task with **Finishes by itself at the deadline if it is still open** turned on, and it used to be called an Expiring step. Set one to expire shortly after the real work was due, and you've built yourself a deadline trigger. This page calls it the escalation step.
-
-### The pattern, with an example
-
-Say your month-end close template has this step:
-
-- **Post month-end journal entries**, due 5 days after launch, assigned to Dana.
-
-You add a second step beside it:
-
-- **Escalate journal entries**, a **Task** with **Finishes by itself at the deadline if it is still open** turned on, due 6 days after launch. It needs no assignee.
-
-Then one automation: when "Escalate journal entries" is expired, add Dana's manager as an assignee on "Post month-end journal entries".
-
-On day 6 the escalation step completes itself, the automation fires, and the manager lands on the task. If Dana posted the entries on day 4, nothing happens at all.
-
-The gap between day 5 and day 6 is your grace period. You set it purely by choosing the escalation step's date. For three days of slack instead of one, date it day 8.
 
 ### How to set it up
 
@@ -52,73 +29,70 @@ You'll need rights to edit the template.
 <Steps>
 1. Open your template in the template editor.
 
-2. Add a new step next to the one you want to watch. Name it so you'll recognize it later, like "Escalate journal entries".
+2. Click **Automations** in the row of views at the top of the editor, then click **Add automation**. Give it a plain name like "Escalate journal entries if late".
 
-3. Make the new step a **Task**. Click **More** and turn on **Finishes by itself at the deadline if it is still open**.
+3. In the **When** row, pick the step you want to watch and choose **Deadline is overdue**.
 
-4. Click the step's **Deadline** row. Under **Counts from**, pick **launch**, then set a time a little later than the real step's deadline. Don't pick the step you're watching. The caution below explains why.
+4. Set the grace period in the box beside it. Leave the box empty, so it reads **At the deadline**, to escalate as soon as the deadline passes. Or type a number and pick **Hours** or **Days**, up to 365 days.
 
-5. Leave the escalation step unassigned. Nobody has to do anything with it.
+5. In the **Then** row, pick **Raise escalation comment**.
 
-6. Click **Automations** in the row of views at the top of the editor, then click **Add automation**. Give it a plain name like "Escalate journal entries if late".
+6. Under **Notify**, type the members or groups who should hear about it. Guests can't be picked here. Under **Comment**, say what's late and what you need. **Comment on** is the step whose task gets the comment, usually the one you're watching.
 
-7. In the **When** row, pick your escalation step and choose **Is expired**.
-
-8. In the **Then** row, pick what should happen, such as **Assignment action**. Set **Apply to** to the real step, not the escalation step.
-
-9. Click **Save**.
+7. Click **Save**.
 </Steps>
 
-To check your work, launch a test process and deliberately leave the real step alone. Come back after the escalation step's deadline and you should see the action land on the real task.
+The automation reaches processes launched after you save it. A process that's already running keeps the version of the template it started on.
 
-### Set the escalation step's deadline from the process launch
+To check your work, launch a test process and leave the watched step alone. Once its deadline and grace period have passed, the comment shows on the task and the people you picked get an email.
 
-:::caution[Dating it from another step stops it expiring]
-In the escalation step's **Deadline** row, set **Counts from** to **launch**. Don't pick the step it watches.
+### The pattern, with an example
 
-Dating the escalation "1 day after Post month-end journal entries" looks natural, since that's the step you're watching. But Tallyfy deliberately holds back a step whose deadline depends on another step until that other step is finished. Your escalation would wait for the work to be done, and by then you no longer need it.
+Say your month-end close template has this step:
 
-**Do this:** escalation step due 6 days after launch, real step due 5 days after launch.
+- **Post month-end journal entries**, due 5 days after launch, assigned to Dana.
 
-**Not this:** escalation step due 1 day after "Post month-end journal entries".
-:::
+You add one automation: when "Post month-end journal entries" is overdue by 1 day, raise an escalation comment on it for Dana's manager.
 
-We ran two identical processes side by side and left the real work undone in both:
+On day 6, if the entries still aren't posted, Tallyfy Bot comments on Dana's task and mentions the manager, and the manager gets an email. If Dana posted the entries on day 4, nothing happens at all.
 
-| The escalation step was dated from | What actually happened |
-|---|---|
-| Launch | It expired on time and the manager was added. Escalation worked. |
-| The step it watches | It never expired at all, even after a full extra cycle. No escalation. |
-
-If you build this pattern and nothing ever happens, check this setting first.
+The grace period is the slack you allow. For three days of slack instead of one, set it to 3 days.
 
 ### Any automation action can hang off it
 
-Adding a manager is one option. "Is expired" is an ordinary condition, so every [automation action](/products/pro/documenting/templates/automations/actions/) is available to you:
+A comment is one option. **Deadline is overdue** is an ordinary condition, so every [automation action](/products/pro/documenting/templates/automations/actions/) is available to you:
 
-- **Change who's assigned.** Add people to the step, replace everyone on it, or clear the assignees. See [assignment actions](/products/pro/documenting/templates/automations/actions/asignment-actions/).
+- **Change who's assigned.** Add the manager to the step, replace everyone on it, or clear the assignees. See [assignment actions](/products/pro/documenting/templates/automations/actions/asignment-actions/).
 - **Change a deadline.** Push the due date out or pull it in. See [deadline actions](/products/pro/documenting/templates/automations/actions/deadline-actions/).
 - **Show or hide a step.** Reveal a normally hidden "Explain the delay" step only when something runs late. See [visibility actions](/products/pro/documenting/templates/automations/actions/visibility-actions/).
 - **Reopen a completed step.** Send finished work back for another pass. A reopen only works on a step that's already complete, so point it at an earlier step, not the late one. See [status actions](/products/pro/documenting/templates/automations/actions/status-actions/).
 - **Call a URL.** A webhook is an automatic message Tallyfy sends to another system the moment something happens. Pick **Emit webhook** and paste the address in **Webhook URL**, and the event goes to a tool you already run. See [webhooks](/products/pro/integrations/webhooks/).
 
 :::tip[Webhooks give you the wording]
-Adding an assignee sends Tallyfy's standard assignment email. A webhook hands the event to your own system instead, so your team writes the escalation message itself and sends it wherever people already look, whether that's email or chat.
+Adding an assignee sends Tallyfy's standard assignment email, and an escalation comment carries the words you write in Tallyfy. A webhook hands the event to your own system instead, so your team sends the message wherever people already look, whether that's email or chat.
 :::
 
 ### When the work is done on time
 
-Finish the real step before the escalation step's deadline and no escalation happens. You don't have to switch anything off.
+Finish the task before its deadline and grace period run out, and nothing fires. Tallyfy acts only on a task that's still open at that moment, so you don't have to switch anything off.
 
-That's because assignment, deadline and visibility actions skip a step that's already complete. The escalation step still expires and the automation still fires, but the action has nothing left to do.
-
-We tested that with two identical processes. One was left alone, one had the real work completed early. The one left alone got the manager added. The one where the work was done didn't.
-
-Webhook and reopen actions are the exception. A webhook doesn't look at the real step, and a reopen only ever acts on a finished step, so both still run when the escalation step expires, even if the work was done on time.
+Each task escalates once. If the deadline moves later before the grace period runs out, Tallyfy waits for the new time.
 
 ### How quickly escalation happens
 
-Tallyfy checks for steps that finish themselves every 5 minutes, so escalation arrives within about five minutes of the deadline rather than on the exact second. If you need something to react in seconds, this pattern isn't the right tool.
+Tallyfy checks for overdue deadlines every minute, so the escalation arrives within about a minute of the deadline plus the grace period.
+
+### Escalations built with a step that finishes itself
+
+Before the **Deadline is overdue** condition, escalation was built from a pair of steps: the real step, plus a [Task that finishes itself](/products/pro/tracking-and-tasks/tasks/what-types-of-tasks-can-i-create-with-tallyfy/) due a little later, with an automation on **Is expired** that acts on the real step. Templates built that way keep working.
+
+:::caution[Dating it from another step stops it expiring]
+In the escalation step's **Deadline** row, set **Counts from** to **launch**. Don't pick the step it watches.
+
+Tallyfy holds back a step whose deadline depends on another step until that other step is finished, so an escalation step dated from the step it watches waits for the work to be done. We ran two identical processes side by side and left the real work undone in both. The escalation step dated from launch expired on time and the manager was added. The one dated from the watched step never expired, even after a full extra cycle.
+:::
+
+With this older pattern, assignment, deadline and visibility actions skip a real step that's already complete. Webhook and reopen actions still run when the escalation step expires, even if the work was done on time. Tallyfy checks for steps that finish themselves every 5 minutes, so this pattern escalates within about five minutes of the escalation step's deadline.
 
 ## Catching late work in general
 
