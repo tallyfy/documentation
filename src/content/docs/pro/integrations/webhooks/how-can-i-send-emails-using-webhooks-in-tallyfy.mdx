@@ -44,22 +44,24 @@ The exact steps vary by middleware tool, but here's the overall flow:
 
 #### Step 2: Configure the webhook in Tallyfy
 
-You can set webhooks at two levels in Tallyfy: on a specific step, or on the entire template.
+You can set a webhook on a specific step or on the entire template. By default, a template webhook also fires when a process launches or completes, and an administrator can add an organization-wide webhook too.
 
 <Steps>
 1. Open the template and go to the step whose completion should trigger the email.
 2. In the step's settings, find the webhook option and turn it ON.
 3. Paste the webhook URL from your middleware tool.
-4. Send a test webhook to confirm your middleware receives it.
+4. If you're an administrator, send a test webhook to confirm your middleware receives it.
 </Steps>
 
 Tallyfy sends the webhook as a POST request with an `X-Tallyfy-orgID` header identifying your organization.
+
+If your middleware doesn't answer with a 2xx status, Tallyfy tries twice more, after 30 seconds and then after 5 minutes. Every try carries the same `X-Tallyfy-Idempotency-Key` header, so a receiver that skips keys it has already seen won't send the same email twice.
 
 #### Step 3: Set up the email action in your middleware tool
 
 <Steps>
 1. Go back to your middleware tool.
-2. Confirm it received test data from Tallyfy.
+2. Complete the trigger step in a test process, so your middleware gets a real payload to map. A test webhook only checks the URL and carries no task or process data.
 3. Add an "Action" step to your workflow.
 4. Choose an email action (e.g., "Send Email via Gmail" or "Send Email with Outlook 365").
 </Steps>
@@ -76,7 +78,7 @@ Tallyfy sends the webhook as a POST request with an `X-Tallyfy-orgID` header ide
 ### Testing and going live
 
 - Run a test process in Tallyfy and complete the trigger step.
-- Check that the email arrives and looks right.
+- Check that the email arrives and looks right. For a step webhook, the task's activity also notes whether the webhook got through or failed.
 - Once it's working, turn ON the automation in your middleware tool.
 
 That's it. Every time that step gets completed, your custom email fires automatically.
