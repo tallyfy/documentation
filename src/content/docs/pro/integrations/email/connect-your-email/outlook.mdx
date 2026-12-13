@@ -45,11 +45,11 @@ Yes. Tallyfy only ever gets permission to send email as you, never to read your 
 
 *(Skip this unless you're setting up the technical side.)*
 
-This planned integration uses Microsoft Graph API with only the `Mail.Send` permission - enough to send as the user, without reading their inbox or calendar. Graph API replaces SMTP authentication (which Microsoft is phasing out). It uses OAuth tokens and respects your organization's security policies.
+This planned integration uses Microsoft Graph API with only the `Mail.Send` permission - enough to send as the user, without reading their inbox or calendar. Graph API replaces SMTP password sign-in (Basic authentication), which Exchange Online turns off by default for existing tenants at the end of December 2026. It uses OAuth tokens and respects your organization's security policies.
 
 ### App registration
 
-Tallyfy will register as a verified Azure AD application to establish trust with Microsoft's identity platform.
+Tallyfy will register as a verified Microsoft Entra ID application to establish trust with Microsoft's identity platform.
 
 The registration covers:
 - **Publisher verification** - confirms Tallyfy's identity via a Microsoft Partner account
@@ -58,12 +58,12 @@ The registration covers:
 
 Microsoft's requirements for `Mail.Send`:
 - No security assessment needed
-- Standard verification takes 1-2 weeks
-- Publisher verification requires a valid Microsoft Partner ID
+- Verification can take minutes once the partner account is in place
+- Publisher verification requires a Partner One ID from a verified Microsoft AI Cloud Partner Program account
 - Domain ownership must be verified
 
-:::note[Avoiding restricted scopes]
-Tallyfy won't request `Mail.Read` or `Mail.ReadWrite`. Those restricted scopes require expensive annual security assessments. Sticking to `Mail.Send` keeps things simple and secure.
+:::note[No read access]
+Tallyfy won't request `Mail.Read` or `Mail.ReadWrite`. Those would let an app read your mailbox. Sticking to `Mail.Send` keeps things simple and secure.
 :::
 
 ### Delegated vs application permissions
@@ -76,7 +76,7 @@ Tallyfy will use delegated permissions - each user authorizes sending on their b
 
 ### Admin consent requirements
 
-Whether you need admin approval depends on your Azure AD settings.
+Whether you need admin approval depends on your Microsoft Entra ID settings.
 
 | Scenario | What happens |
 |----------|-------------|
@@ -89,9 +89,9 @@ Tallyfy will detect your organization's settings and guide you through the right
 ### How IT admins pre-approve Tallyfy
 
 <Steps>
-1. **Access Azure AD Portal**
-   - Sign in to portal.azure.com
-   - Go to Azure Active Directory, then Enterprise applications
+1. **Open the Microsoft Entra admin center**
+   - Sign in to entra.microsoft.com as at least a Cloud Application Administrator
+   - Go to Entra ID, then Enterprise apps
 
 2. **Add Tallyfy application**
    - Click "New application", then "Create your own application"
@@ -99,20 +99,19 @@ Tallyfy will detect your organization's settings and guide you through the right
    - Select "Integrate any other application"
 
 3. **Configure permissions**
-   - Go to API permissions, then Add permission
-   - Select Microsoft Graph, then Delegated permissions
-   - Check only: `Mail.Send`
-   - Grant admin consent for organization
+   - Under Security, open Permissions
+   - Check that the only permission is Microsoft Graph `Mail.Send` (delegated)
+   - Select Grant admin consent
 
 4. **Set user assignment**
-   - Choose who can use the app:
+   - In Users and groups, select Add user/group and choose who can use the app:
      - All users (recommended)
-     - Specific groups (for phased rollout)
+     - Specific groups (for phased rollout, needs Microsoft Entra ID P1 or P2)
      - Selected users (for testing)
 
 5. **Configure consent settings**
-   - Properties, then disable user consent (prevents consent fatigue)
-   - Or allow user consent for verified publishers
+   - In Enterprise apps, open Consent and permissions, then User consent settings, and turn off user consent (prevents consent fatigue)
+   - Or choose Allow user consent for apps from verified publishers, for selected permissions
 </Steps>
 
 ### Conditional access policies
@@ -127,10 +126,10 @@ Microsoft 365 enforces daily sending limits that apply to Graph API sends.
 
 | Plan | Recipients per day | Recipients per message | Rate limit |
 |------|-------------------|----------------------|------------|
-| Microsoft 365 Business/Enterprise | 10,000 | 500 | 30 messages/minute |
-| Outlook.com (personal) | 300 | 100 | Lower rate limits |
+| Microsoft 365 Business/Enterprise | 10,000 | Up to 1,000 (set by your admin) | 30 messages/minute |
+| Outlook.com (personal) | 5,000 (lower without a Microsoft 365 subscription) | 500 | Lower rate limits |
 
-Workflow notifications rarely approach these limits. 100 task notifications daily uses about 1% of a Business plan quota.
+Workflow notifications rarely approach these limits. 100 task notifications daily uses about 1% of a Business plan quota. If your address ends in onmicrosoft.com, Microsoft limits outbound mail to 100 external recipients per organization in any 24 hours.
 
 ### Exchange on-premises
 
@@ -142,7 +141,7 @@ Every email sent through Graph API appears in your Sent Items folder. It's searc
 
 ### Token refresh
 
-Microsoft access tokens expire after 1 hour, but Tallyfy handles refresh automatically. A refresh token (valid 90 days with activity) lets Tallyfy get new access tokens without your involvement. Each use extends the refresh token's life.
+Microsoft access tokens expire after 60 to 90 minutes, but Tallyfy handles refresh automatically. A refresh token (valid 90 days with activity) lets Tallyfy get new access tokens without your involvement. Each use extends the refresh token's life.
 
 You'll only need to re-authenticate if you revoke access, 90 days pass without sends, your organization's policies force it, or Microsoft detects a security concern.
 
@@ -151,17 +150,17 @@ You'll only need to re-authenticate if you revoke access, 90 days pass without s
 The planned integration works with enterprise security features:
 
 - **Data residency** - emails processed in your Microsoft 365 region
-- **Audit logging** - API calls logged in Azure AD with sign-in tracking
+- **Audit logging** - sign-ins recorded in Microsoft Entra ID sign-in logs
 - **Compliance** - GDPR, SOC 2, HIPAA compatible (with BAA)
 - **Zero Trust** - no standing permissions, just-in-time token access, least privilege
 
-Emails pass through Microsoft's full security stack - Defender for Office 365 (outbound scanning, DLP), Purview (retention, eDiscovery), and Azure AD Identity Protection (risk-based access).
+Emails pass through Microsoft's full security stack - Defender for Office 365 (outbound scanning), Purview (DLP, retention, eDiscovery), and Microsoft Entra ID Protection (risk-based access).
 
 ### Troubleshooting common issues
 
 **"Need admin approval" message**
 - Your organization requires admin consent
-- Click "Request approval" to notify your admin
+- Click "Request approval" to notify your admin (it shows only if your admin turned on the admin consent workflow)
 
 **"AADSTS65001: User or admin has not consented"**
 - The app needs to be added to your tenant
@@ -181,7 +180,7 @@ Emails pass through Microsoft's full security stack - Defender for Office 365 (o
 
 ### Government cloud support
 
-GCC and GCC High support is planned for a later release. Government clouds need separate app registration, FedRAMP compliance, and different Graph API endpoints. GCC High / DoD adds ITAR requirements.
+GCC and GCC High support is planned for a later release. Government clouds need separate app registration and FedRAMP compliance, and GCC High and DoD use their own Graph API endpoints. GCC High / DoD adds ITAR requirements.
 
 ## Related articles
 <CardGrid>
