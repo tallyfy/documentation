@@ -42,17 +42,21 @@ Don't set `Content-Type` manually - your HTTP client sets it automatically for m
 | Field | Required | Description | Example |
 |---|---|---|---|
 | `name` | Yes | The file binary data (max 100MB) | *(file input)* |
-| `subject_id` | Yes | ID of the parent object - `run_id` for tasks, `checklist_id` for kick-off | `run_abc123` |
-| `subject_type` | Yes | `Run` for task fields, `Checklist` for kick-off fields | `Run` |
+| `subject_id` | Yes | ID of the parent object - `run_id` for tasks, `checklist_id` for kick-off, or the task's own ID for a one-off task | `run_abc123` |
+| `subject_type` | Yes | `Run` for task fields, `Checklist` for kick-off fields, `Task` for a one-off task's fields | `Run` |
 | `uploaded_from` | Yes | The form field's Capture ID for tasks, or `ko_field` for kick-off fields | `capture_id_abc123` |
 | `source` | No | How the file is provided - `local` or `url` | `local` |
 | `step_id` | No | Step ID within the template (only for task uploads) | `step_xyz789` |
-| `checklist_id` | No | Template ID the process was launched from (only for task uploads) | `template_efg456` |
-| `system` | No | External storage system if applicable | `Dropbox`, `Google Drive`, etc. |
+| `checklist_id` | No | Template ID the process was launched from (only for task uploads). Letters, digits, dashes and underscores only | `template_efg456` |
+| `system` | No | External storage system if applicable: `Dropbox`, `Box`, `OneDrive`, `ShareFile`, `Google Drive`, `Intralinks`, `SharePoint` or `Other` | `Dropbox` |
 
 ### Allowed file types
 
-The API accepts these extensions: `xlsx`, `xls`, `pptx`, `docx`, `ppt`, `doc`, `rtf`, `pdf`, `txt`, `mpga`, `mov`, `qt`, `mp4`, `webm`, `jpg`, `jpeg`, `gif`, `png`, `ai`, `psd`, `zip`, `xml`, `xps`, `dwg`, `csv`, `tif`, `bmp`.
+The API accepts these extensions: `xlsx`, `xls`, `pptx`, `docx`, `ppt`, `doc`, `rtf`, `pdf`, `txt`, `mpga`, `wav`, `mov`, `qt`, `mp4`, `webm`, `jpg`, `jpeg`, `gif`, `png`, `webp`, `ai`, `psd`, `hdpkg`, `zip`, `anx`, `xml`, `xslt`, `xps`, `dwg`, `csv`, `oft`, `tif`, `bmp`.
+
+The check ignores case, so `report.PDF` is fine. Any other extension returns `422` with the message `You did not provide the right file Extension`.
+
+Tallyfy also checks the subject before it stores anything. A `subject_type` other than `Checklist`, `Run` or `Task` returns `422`. So does a `subject_id` that isn't in your organization or that you can't open, and no file is saved.
 
 :::tip[Finding IDs]
 You can find form field IDs (Capture IDs), step IDs, run IDs, and checklist IDs by calling the `GET` endpoints for tasks, processes, or templates with the `with` parameter (e.g., `with=step,form_fields`).

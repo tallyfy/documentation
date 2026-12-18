@@ -17,7 +17,7 @@ import { Tabs, TabItem } from '@astrojs/starlight/components';
 
 `PUT /organizations/{org_id}/groups/{group_id}`
 
-Updates a group's details or membership within your Tallyfy organization. You'll need `manage_groups` permission.
+Updates a group's details or membership within your Tallyfy organization. Only administrators can update groups, unless your organization lets members manage groups. Anyone else gets a `403`.
 
 ## Request
 
@@ -36,13 +36,13 @@ Replace `{org_id}` with your Organization ID and `{group_id}` with the ID of the
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `name` | string | No | New name (max 200 characters, must be unique per org) |
-| `description` | string | Yes | Group description |
-| `members` | array of integers | No | **Replaces** the entire member list with these user IDs |
-| `guests` | array of strings | No | **Replaces** the entire guest list with these emails |
+| `name` | string | No | New name (max 200 characters, must be unique per org). If you send it, it can't be empty. Leave it out to keep the current name |
+| `description` | string | No | Group description. Leave it out to keep the current one, or send an empty string or `null` to clear it |
+| `members` | array of integers | No | **Replaces** the entire member list with these user IDs. Each one must be a member of this organization, or the request fails with a `422` |
+| `guests` | array of strings | No | **Replaces** the entire guest list with these emails. The request fails with a `422` if an address belongs to a member of this organization or its domain doesn't accept mail |
 
 :::caution[Membership updates replace]
-Providing the `members` or `guests` arrays replaces the entire existing list for that type. To add or remove individuals incrementally, first GET the current group details, modify the list in your code, then send the complete new list in the PUT request.
+Providing the `members` or `guests` arrays replaces the entire existing list for that type. To add or remove individuals incrementally, first GET the current group details, modify the list in your code, then send the complete new list in the PUT request. Leave both arrays out and the group keeps its current members and guests.
 :::
 
 ### Code samples
@@ -385,13 +385,13 @@ A successful request returns a `201 Created` status and a JSON object containing
     "logo": null,
     "members": [1001, 1008, 1010],
     "guests": [],
-    "created_at": "2025-01-15T10:30:00.000000Z",
-    "last_updated": "2025-06-20T14:22:00.000000Z"
+    "created_at": "2025-01-15T10:30:00Z",
+    "last_updated": "2025-06-20T14:22:00Z"
   }
 }
 ```
 
-If the group ID isn't found, you don't have permission, or the request body is invalid, expect a `404`, `403`, `400`, or `422` error.
+If the group ID isn't found, you don't have permission, or the request body is invalid, expect a `404`, `403`, `400`, or `422` error. If someone else is changing the group's members or one of its tasks at the same moment, you get a `409` and nothing is saved. Wait a moment and send the request again.
 
 ---
 

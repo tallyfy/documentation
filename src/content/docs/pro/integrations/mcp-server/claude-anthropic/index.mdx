@@ -31,7 +31,7 @@ Once it's connected, you talk to Claude in plain language and it works in Tallyf
 - **Build and improve templates.** Turn a flowchart into a ready-to-run template, or review an existing process and suggest improvements.
 - **Pull reports.** Generate an SOP from a template, or a compliance report showing completion times and any missed deadlines.
 
-Claude also asks before it acts. When a request is vague, it pops up a short set of questions to confirm what you mean before it touches your account, so it doesn't guess.
+When a request is vague, Claude gives its best reading and asks one to three short questions. Anything that would delete, archive or change many items at once waits for your yes.
 
 ### See it in action
 
@@ -41,7 +41,7 @@ A user dropped a flowchart into Claude and asked for a matching template. Claude
 
 ![Claude creating a 7-step Business Trip Request template in Tallyfy with 5 automations matching a flowchart](https://screenshots.tallyfy.com/tallyfy/pro/mcp-claude-template-creation.png)
 
-Claude doesn't guess. When the question is ambiguous, it surfaces a structured picker so you confirm scope before any tools fire. Here Claude needs to know whose tasks, what counts as pending, and how to define "next month" before it'll touch your account.
+When the question is ambiguous, Claude can put its questions in a structured picker so you confirm scope first. Here Claude needs to know whose tasks, what counts as pending, and how to define "next month" before it'll touch your account.
 
 ![Claude.ai Cowork sidebar showing the Tallyfy connector connected, with Claude asking four clarifying questions before querying pending tasks](https://screenshots.tallyfy.com/tallyfy/pro/mcp-claude-clarifying-questions.png)
 
@@ -59,6 +59,7 @@ For a bigger question, the right-side progress sidebar shows Claude working in s
 - **It's not live.** Claude checks when you ask. It won't ping you on its own when a task changes, so you ask it to check, or set up alerts in Tallyfy for urgent items.
 - **Forms get flattened.** Rich forms become plain text, long dropdowns get listed out, file uploads need a separate step, and dates become typed text.
 - **Everything runs as one person.** The connection uses a single Tallyfy identity, so every action shows up under the account that set it up. You can't switch accounts mid-chat.
+- **An admin can switch it off.** If an administrator turns off AI for your organization, Claude can't reach Tallyfy until it's turned back on. You won't have to sign in again after that.
 
 ### Is it secure?
 
@@ -68,7 +69,7 @@ Yes. You sign in with your own Tallyfy account to authorize the connection, and 
 
 *(Skip this unless you're setting up the technical side.)*
 
-Tallyfy's MCP server is hosted at `https://mcp.tallyfy.com/` (note the trailing slash, no `/mcp/` suffix) and listed on the [Official MCP Registry](https://registry.modelcontextprotocol.io/?q=tallyfy) as `com.tallyfy/mcp-server`. The server speaks the standard streamable-http transport, authenticates via OAuth 2.1 with Dynamic Client Registration, and exposes the same tools to all Claude clients (Desktop, claude.ai connectors, Claude Code). Access tokens carry an `mcp_resource` claim naming the MCP server they were issued for.
+Tallyfy's MCP server is hosted at `https://mcp.tallyfy.com/` (the registry lists it with the trailing slash, and `https://mcp.tallyfy.com/mcp` works too) and listed on the [Official MCP Registry](https://registry.modelcontextprotocol.io/?q=tallyfy) as `com.tallyfy/mcp-server`. The server speaks the standard streamable-http transport, authenticates via OAuth 2.1 with Dynamic Client Registration, and exposes the same tools to all Claude clients (Desktop, claude.ai connectors, Claude Code). Access tokens carry an `mcp_resource` claim naming the MCP server they were issued for.
 
 Claude Desktop was the first AI assistant to offer native MCP integration. The Anthropic family that supports remote MCP today includes Claude Opus, Sonnet, and Haiku models on Pro, Max, Team, and Enterprise plans, plus Claude Code in VS Code, JetBrains, and GitHub Actions. The remote setup uses OAuth, with no local installation required.
 
@@ -237,7 +238,7 @@ For the full step-by-step with screenshots, see [Claude integration](/products/p
 Find all tasks assigned to me due this week and create a summary report.
 ```
 
-Claude will query Tallyfy via the `search_for_tasks` tool, filter by user and date range, format a structured report, and optionally save it locally via filesystem MCP.
+Claude will pull your open tasks with the `get_my_tasks` tool, pick out the ones due this week, format a structured report, and optionally save it locally via filesystem MCP.
 
 **Stalled process detection**
 ```
@@ -365,6 +366,7 @@ Open the government compliance portal, navigate to the monthly report section, a
      - Dynamic Client Registration: `https://mcp.tallyfy.com/mcp/oauth/register`
    - OAuth discovery via `https://mcp.tallyfy.com/.well-known/oauth-authorization-server` (RFC 8414), so Claude finds these automatically and you rarely need them by hand
    - Available scopes follow the pattern `mcp.{resource}.{action}` - for example: `mcp.tasks.read`, `mcp.tasks.write`, `mcp.processes.read`, `mcp.templates.write`, `mcp.users.read`, `mcp.forms.read`, `mcp.automation.write`
+   - There are 12 scopes in all: `read` and `write` for each of `users`, `tasks`, `processes`, `templates`, `forms` and `automation`. A tool call that needs a scope your token doesn't carry is refused.
    - Log all API calls with timestamps for auditing
 
 3. **Data handling**

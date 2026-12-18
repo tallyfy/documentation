@@ -62,7 +62,7 @@ Tallyfy publishes two endpoints for Gemini, and they behave identically:
 
 Both expose the same tools and share the same OAuth backend, so your access tokens work on either one. The server is listed on the [Official MCP Registry](https://registry.modelcontextprotocol.io/?q=tallyfy) as `com.tallyfy/mcp-server`.
 
-The Cloud Run mirror is operationally identical to the primary endpoint but runs on Google Cloud Run. For Gemini Enterprise that means lower-latency egress, easier VPC Service Controls and Cloud Logging integration, and an origin that lives inside Google's compliance perimeter. The deploy pipeline (Cloud Build, then Artifact Registry, then Cloud Run) is fully operational, and every push to the MCP server repo deploys to both endpoints in parallel. Pick whichever endpoint your AI surface prefers - the data and behavior are the same.
+The Cloud Run mirror is operationally identical to the primary endpoint but runs on Google Cloud Run. For Gemini Enterprise that means lower-latency egress, easier VPC Service Controls and Cloud Logging integration, and an origin that lives inside Google's compliance perimeter. The deploy pipeline (Cloud Build, then Artifact Registry, then Cloud Run) is fully operational, and every production release of the MCP server deploys to both endpoints in parallel. Pick whichever endpoint your AI surface prefers - the data and behavior are the same.
 
 ### Gemini MCP support status
 
@@ -177,7 +177,7 @@ Gemini Enterprise's Custom MCP Server data store (Preview as of May 2026) is con
      }'
    ```
 
-   The response contains both `client_id` and `client_secret`. Save both - you'll paste them into the Cloud Console in the next step. You can register against either endpoint (`mcp.tallyfy.com` or `mcp-gcp.tallyfy.com`); the credentials are valid on both because they share the OAuth backend.
+   The response contains both `client_id` and `client_secret`. Save both - you'll paste them into the Cloud Console in the next step. The secret doesn't expire (the response sets `client_secret_expires_at` to `0`). You can register against either endpoint (`mcp.tallyfy.com` or `mcp-gcp.tallyfy.com`); the credentials are valid on both because they share the OAuth backend.
 
 4. **Add the data store in Cloud Console**
 
@@ -191,7 +191,7 @@ Gemini Enterprise's Custom MCP Server data store (Preview as of May 2026) is con
    | **Client ID** | (from step 3 response) |
    | **Client Secret** | (from step 3 response) |
    | **Token endpoint auth method** | `client_secret_basic` (or `client_secret_post`) |
-   | **Scopes** | `mcp.users.read mcp.tasks.read mcp.tasks.write mcp.processes.read mcp.processes.write mcp.templates.read mcp.templates.write mcp.forms.read mcp.forms.write mcp.automation.read mcp.automation.write` |
+   | **Scopes** | `mcp.users.read mcp.users.write mcp.tasks.read mcp.tasks.write mcp.processes.read mcp.processes.write mcp.templates.read mcp.templates.write mcp.forms.read mcp.forms.write mcp.automation.read mcp.automation.write` |
 
    If you prefer the DigitalOcean origin, swap all three URLs to `mcp.tallyfy.com` - the behavior is identical.
 
@@ -226,7 +226,7 @@ Gemini Enterprise's Custom MCP Server data store (Preview as of May 2026) is con
 
 When you ask in plain language, Gemini picks the right Tallyfy tools and runs them:
 
-- *"Find all overdue tasks and create a summary grouped by assignee."* Gemini calls `search_for_tasks` with an overdue filter, groups by assignee, and writes a summary.
+- *"Find all overdue tasks and create a summary grouped by assignee."* Gemini pulls tasks with the `overdue` status filter (through `get_my_tasks`, `get_user_tasks` or `get_tasks_for_process`), groups them by assignee, and writes a summary.
 - *"Analyze our customer onboarding processes from the last month and identify bottlenecks."* Gemini queries process history through MCP tools, computes per-step completion times, and surfaces the slowest steps.
 - *"Review our Invoice Processing template and suggest improvements."* Gemini fetches the template with `get_template`, walks the step dependencies and automations, and proposes changes.
 
