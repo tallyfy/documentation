@@ -18,8 +18,9 @@ and scan the docs tree):
 
   sync   - safe-auto only. For every image URL referenced in docs but absent
            from the inventory, appends a SKELETON row (no caption yet) for the
-           caption workflow to fill (`worklist`, then `orchestrator.py caption
-           --url` in a Claude Code session, or `set-caption`). HEAD-checks
+           caption workflow to fill (`worklist`, then `orchestrator.py caption`
+           or `set-caption`, with the three captions a Claude Code session wrote
+           after reading the image). HEAD-checks
            each URL, dedupes by normalized URL, refreshes article_ids on
            existing referenced rows. It leaves repository image paths
            (/screenshots/...) alone: the job that uploads those owns their rows.
@@ -225,7 +226,8 @@ def write_report(a: dict, out_path: Path):
           a['dead_rows'], lambda r: f"`{r.get('production_url','')}` (source_type={r.get('source_type')})")
     block("Orphaned rows - not referenced anywhere (GATED - human decides cleanup)",
           a['orphaned_rows'], lambda r: f"`{r.get('filename','')}` ({r.get('file_type','')})")
-    block("Image rows missing captions (caption them in batches: worklist, then orchestrator.py caption --url)",
+    block("Image rows missing captions (caption them in batches: worklist, then orchestrator.py caption "
+          "with --url, --alt, --descriptive and --seo)",
           a['missing_caption_rows'], lambda r: f"`{r.get('production_url','')}`")
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -335,8 +337,30 @@ def worklist(inv: AssetInventory, limit: int = 5) -> list:
     return out
 
 
+# Caption text that is not a caption: the captioner stub's "[CAPTION NEEDED ..." (which
+# image_captioner.py prints as its "PLACEHOLDER RESULT"), the upload hint's own fill-ins such as
+# "<alt text>", and a bare "..." from the docs' examples (#529).
+PLACEHOLDER_RE = re.compile(r'^\s*(\[CAPTION NEEDED\b|<[^<>]*>\s*$|\.+\s*$)', re.IGNORECASE)
+
+
+def is_placeholder(value: str) -> bool:
+    """True when a caption is a placeholder or a hint fill-in, not real text."""
+    return bool(PLACEHOLDER_RE.match(value or ''))
+
+
 def set_caption(inv: AssetInventory, url: str, alt: str, descriptive: str, seo: str) -> bool:
-    """Write the 3 captions for the row whose production_url matches (atomic)."""
+    """Write the 3 captions for the row whose production_url matches (atomic).
+
+    Returns False, writing nothing, when no row has the URL. An empty URL matches no row.
+    Raises ValueError, writing nothing, when a caption is empty or a placeholder, so
+    `audit_sync.py set-caption` and `orchestrator.py caption` refuse the same text.
+    """
+    unusable = [flag for flag, text in (('--alt', alt), ('--descriptive', descriptive), ('--seo', seo))
+                if not (text or '').strip() or is_placeholder(text)]
+    if unusable:
+        raise ValueError(f"Empty or placeholder text in {', '.join(unusable)}")
+    if not (url or '').strip():
+        return False
     rows = inv.read_inventory()
     found = False
     for r in rows:
@@ -353,13 +377,15 @@ def set_caption(inv: AssetInventory, url: str, alt: str, descriptive: str, seo: 
 
 
 def _self_test() -> int:
-    """Prove audit maps /screenshots/ paths by repo_path and sync leaves them alone (#462).
+    """Prove audit maps /screenshots/ paths by repo_path and sync leaves them alone (#462), and
+    that set_caption finds a url-encoded row and refuses an unknown URL (#186, #529).
 
     Works on a docs folder and a CSV it builds in a temporary directory, with no network
     (sync runs without its HEAD check). Never reads or writes documentation_assets.csv.
     Returns 0 when every case passes, 1 when one fails.
     """
     import csv
+    import hashlib
     import tempfile
 
     results = []
@@ -426,6 +452,55 @@ def _self_test() -> int:
         check('sync still refreshes a URL row', by_url[known].get('article_ids') == article_id,
               str(by_url[known].get('article_ids')))
 
+        # set_caption matches a URL whether or not it carries %2F, in either direction, and
+        # returns False without writing for a URL no row has (#186, #529). The CSV's sha256
+        # changing on a write shows the "unchanged" check below can see one.
+        def csv_sha():
+            return hashlib.sha256(csv_path.read_bytes()).hexdigest()
+
+        encoded = f'{PUBLIC_BASE}/tallyfy%2Fpro%2Fenc.png'
+        inv.write_inventory(inv.read_inventory() + [inv._fill_defaults(
+            {'filename': 'enc.png', 'r2_key': 'tallyfy/pro/enc.png', 'production_url': encoded,
+             'file_type': '.png'})])
+        for label, given, stored in (
+                ('a row stored with %2F from the slash form of its URL', f'{PUBLIC_BASE}/tallyfy/pro/enc.png', encoded),
+                ('a row stored with slashes from the %2F form of its URL', f'{PUBLIC_BASE}/tallyfy%2Fpro%2Fknown.png', known)):
+            before = csv_sha()
+            found = set_caption(inv, given, 'Alt', 'Descriptive', 'Seo')
+            alt = next((r.get('ai_caption_alt') for r in inv.read_inventory() if r['production_url'] == stored), None)
+            check(f'set_caption finds {label} and writes it', found is True and alt == 'Alt' and csv_sha() != before,
+                  str((found, alt)))
+        before = csv_sha()
+        found = set_caption(inv, f'{PUBLIC_BASE}/tallyfy/pro/no-such-image.png', 'Alt', 'Descriptive', 'Seo')
+        check('set_caption returns False for a URL no row has and leaves the CSV sha256 unchanged',
+              found is False and csv_sha() == before, str(found))
+
+        # An empty URL must not match a row whose production_url is empty. The row is written
+        # without _fill_defaults, which would fill its URL in from r2_key.
+        inv.write_inventory(inv.read_inventory() + [dict(
+            {c: '' for c in AssetInventory.COLUMNS}, filename='no-url.png', file_type='.png')])
+        check('the fixture has a row with an empty production_url',
+              any(r.get('production_url') == '' for r in inv.read_inventory()))
+        for label, given in (('an empty URL', ''), ('a URL of only spaces', '  ')):
+            before = csv_sha()
+            found = set_caption(inv, given, 'Alt', 'Descriptive', 'Seo')
+            check(f'set_caption returns False for {label}, though a row has no URL, and leaves the CSV sha256 unchanged',
+                  found is False and csv_sha() == before, str(found))
+
+        # Placeholder captions are refused here, so both commands that write through set_caption
+        # refuse them (#529).
+        for label, alt in (("the upload hint's own <alt text>", '<alt text>'),
+                           ('the stub placeholder', '[CAPTION NEEDED: alt_text for known.png]'),
+                           ('only dots', '...'), ('an empty caption', ' ')):
+            before = csv_sha()
+            try:
+                set_caption(inv, known, alt, 'Descriptive', 'Seo')
+                refused = False
+            except ValueError:
+                refused = True
+            check(f'set_caption refuses {label} and leaves the CSV sha256 unchanged',
+                  refused and csv_sha() == before, str(refused))
+
     passed = sum(results)
     print(f"SELF-TEST {'PASSED' if passed == len(results) else 'FAILED'}: "
           f"{passed} of {len(results)} case(s)")
@@ -467,7 +542,11 @@ def main():
             print(u)
         sys.exit(0)
     if args.cmd == 'set-caption':
-        ok = set_caption(inv, args.url, args.alt, args.descriptive, args.seo)
+        try:
+            ok = set_caption(inv, args.url, args.alt, args.descriptive, args.seo)
+        except ValueError as error:
+            print(f"REFUSED: {error}, so nothing was written.")
+            sys.exit(1)
         print("OK" if ok else "NOT_FOUND")
         sys.exit(0 if ok else 1)
 

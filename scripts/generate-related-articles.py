@@ -242,9 +242,11 @@ for file in en_files_list:
 				if not related_link_resolves('/products' + article["url"], EN_CONTENT_PATH):
 					print("SKIP stale/broken related link (no matching .mdx): /products" + article["url"])
 					continue
+				# Each card line ends in LF, like the rest of the page. Until #215 it ended in CRLF,
+				# so every page mixed line endings and any text-mode edit rewrote these lines.
 				data.content += '<LinkTitleCard header="<b>' + article["header"] + '</b>" href="/products' + article[
 					"url"] + '" > ' + \
-								article["description"] + ' </LinkTitleCard>' + "\r\n"
+								article["description"] + ' </LinkTitleCard>' + "\n"
 			data.content += """</CardGrid>"""
 			data = frontmatter.dumps(data)
 			with open(file, "w") as f:

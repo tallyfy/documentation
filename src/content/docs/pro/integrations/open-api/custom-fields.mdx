@@ -5,7 +5,7 @@ description: Tallyfy custom fields let your organization attach labeled key/valu
   steps, form fields, and kick-off fields. Admins define the keys, and the REST API
   reads and writes values with PUT, PATCH, and DELETE.
 id: 3a572706a0778b718567dad2de437919
-lastUpdated: 2026-07-17
+lastUpdated: 2026-12-03
 sidebar:
   order: 5
 title: Custom fields
@@ -41,7 +41,7 @@ Custom field values live on ten kinds of record. Each has its own endpoint under
 | Form field | `/checklists/{checklist_id}/steps/{step_id}/captures/{capture_id}/custom-fields` | No |
 | Kick-off field | `/checklists/{checklist_id}/preruns/{prerun_id}/custom-fields` | No |
 
-Template, step, form field, and kick-off field records sit on the template side. You save their values with a full PUT, and there's no single-key PATCH by design. A template freezes once processes launch from it, so a per-key patch would force a full copy of the template on every small edit. A full-replace PUT is the natural way to save the definition.
+Template, step, form field, and kick-off field records sit on the template side. You save their values with a full PUT, and there's no single-key PATCH by design. A template freezes once processes launch from it, so a per-key patch would force a full copy of the template on every small edit.
 
 ## Field types
 
@@ -66,7 +66,7 @@ Most record payloads already carry their values, as long as you're signed in as 
 
 ### Required headers
 
-Every request needs these headers. Tallyfy rejects calls without `X-Tallyfy-Client`.
+Every request needs these headers. Without `X-Tallyfy-Client`, a call to a wrong path gets a `404` saying `Not found. Error Code: apsh546.` instead of the API's `ENDPOINT_NOT_FOUND`.
 
 ```
 Authorization: Bearer YOUR_ACCESS_TOKEN
@@ -88,6 +88,7 @@ curl -X POST "https://go.tallyfy.com/api/organizations/{org_id}/custom-field-key
   -H "Content-Type: application/json" \
   -d '{
     "key": "cost_center",
+    "label": "Cost center",
     "applies_to": "process",
     "field_type": "text",
     "is_required": false,
@@ -95,7 +96,9 @@ curl -X POST "https://go.tallyfy.com/api/organizations/{org_id}/custom-field-key
   }'
 ```
 
-Set `applies_to` to the record type the key belongs to. The accepted values, plus the schema for choice types and table columns, are in the live [API reference](https://go.tallyfy.com/api/). The `key`, `applies_to`, `field_type`, and `key_type` of a key can't change after creation. An update touches only settings like `is_required` and `is_active`.
+Every new key needs a `key`, a `label`, an `applies_to` and a `field_type`, and a call that leaves one out fails with `422`. The `label` is the name people read, up to 255 characters. The `key` is up to 100 characters of lowercase letters, digits and underscores, and it can't start with a digit.
+
+Set `applies_to` to the record type the key belongs to. The accepted values, plus the schema for choice types and table columns, are in the live [API reference](https://go.tallyfy.com/api/). The `key`, `applies_to`, `field_type`, and `key_type` of a key can't change after creation. An update changes the rest, such as `label`, `is_required` and `is_active`.
 
 ## List keys
 
@@ -192,8 +195,8 @@ import { CardGrid, LinkTitleCard } from "~/components";
 
 ## Related articles
 <CardGrid>
-<LinkTitleCard header="<b>Tasks > Types of form fields</b>" href="/products/pro/tracking-and-tasks/tasks/what-are-form-fields-in-tallyfy/" > Tallyfy form fields collect user input on kick-off forms and individual tasks. Types include... </LinkTitleCard>
 <LinkTitleCard header="<b>Tasks > Update task</b>" href="/products/pro/integrations/open-api/code-samples/tasks/update-task/" > Tallyfy's API lets you update any task (process or one-off) via a PUT request where you can... </LinkTitleCard>
+<LinkTitleCard header="<b>Tasks > Types of form fields</b>" href="/products/pro/tracking-and-tasks/tasks/what-are-form-fields-in-tallyfy/" > Tallyfy form fields collect user input on kick-off forms and individual tasks. Types include... </LinkTitleCard>
 <LinkTitleCard header="<b>Code Samples > Managing tags</b>" href="/products/pro/integrations/open-api/code-samples/tags/" > Tallyfy's Tags API allows you to create and manage organization-scoped labels with unique titles... </LinkTitleCard>
 <LinkTitleCard header="<b>Processes > Launch process</b>" href="/products/pro/integrations/open-api/code-samples/processes/launch-process/" > Tallyfy's Launch Process API endpoint (POST to /organizations/[org_id]/runs) lets you start a... </LinkTitleCard>
 </CardGrid>

@@ -2,10 +2,9 @@
 about_tallyfy: true
 description: Tallyfy's System Log gives administrators one place to see webhook failures,
   email delivery, billing changes, security and authentication events, bot process
-  actions, and AI usage. Events are retained for 18 months and export as CSV. The
-  screens ship with the new Tallyfy client and are not yet generally available.
+  actions, and AI usage. Events are retained for 18 months and export as CSV or Excel.
 id: 1c15f1db6035ad784b514578d5a1668a
-lastUpdated: 2026-11-29
+lastUpdated: 2026-12-15
 sidebar:
   order: 7
 title: System log
@@ -15,21 +14,6 @@ import { CardGrid, LinkTitleCard } from "~/components";
 import { Audience } from "~/components";
 
 <Audience to="administrator" />
-
-## Availability
-
-**The System Log screens ship with the new Tallyfy client and are not yet generally available.**
-If you are on the current client at `go.tallyfy.com`, the System Logs item is not in your sidebar,
-whatever your role is. This is not a permissions problem and an Administrator cannot switch it on
-for you.
-
-The data behind the screens is being collected now, so nothing is lost while you wait. When the new
-client reaches you, the full history described on this page is already there.
-
-To ask for an export in the meantime, contact support with the date range and the event types you
-need.
-
-{/* GA-SENSITIVE: the Availability section above and the availability sentence in the frontmatter description both become wrong at client-v2 general availability. Delete both then. Tracked by tallyfy/work-queue#4459, the reminder for general availability (it was tallyfy/documentation#152, now closed). */}
 
 ## What the system log shows
 
@@ -44,26 +28,24 @@ Three things are tracked: server-side system events, email delivery events, and 
 
 ## Open the system log
 
-In the new Tallyfy client, the three logs are in **Settings**, under **Monitoring**: **System log**, **Email log** and **AI usage log**. Each log has its own row there and its own address, so there's no **System Logs** item in the left menu and no row of tabs. Old links to the system logs still open the right log.
+The three logs are in **Settings** > **Monitoring**: **System log**, **Email log** and **AI usage log**. Each log has its own row there and its own address, and old links to the system logs still open the right log.
 
-Only administrators see **Monitoring**, and **AI usage log** shows only when your organization can use Tallyfy AI. The current client at `go.tallyfy.com` has no system log, as [Availability](#availability) above says.
-
-{/* GA-SENSITIVE: the sentence above about the current client becomes wrong at the new client's general availability. Delete it then. */}
+Only administrators see **Monitoring**, and **AI usage log** shows only when your organization can use Tallyfy AI.
 
 ## What each log shows
 
-Each heading below is one log: **System tab** is the **System log**, **Email tab** the **Email log**, and **AI usage tab** the **AI usage log**.
+Each heading below is one log. **System tab** is the **System log**, **Email tab** is the **Email log**, and **AI usage tab** is the **AI usage log**.
 
 ### System tab
 
-Captures events that happen inside Tallyfy's backend on behalf of your organization. Seven categories:
+Captures events that happen inside Tallyfy's backend on behalf of your organization, grouped into these categories:
 
 | Category | What it captures |
 |----------|------------------|
 | Webhook | Outgoing webhook calls Tallyfy makes to your endpoints (success and failure, with HTTP status). |
 | Email | Server-side send attempts (separate from the per-recipient delivery events in the Email log). |
 | Billing | Recurly payment outcomes and subscription state changes. |
-| Security | Failed login attempts, password resets, role changes, email-address changes, and "made public" actions on blueprints and kickoff forms. |
+| Security | Failed login attempts, password resets, role changes, email-address changes, and "made public" actions on templates and kick-off forms. |
 | Process | Auto-archive and auto-complete actions performed by Tallyfy's bot user against your processes and tasks. |
 | Auth | Successful sign-ins, and the OAuth steps an outside AI app goes through to connect to your organization. Security records the attempts that failed; Auth records the ones that worked. |
 | Audit access | Who opened or exported the System Log itself, and the filters they used. |
@@ -89,8 +71,8 @@ Captures events that happen inside Tallyfy's backend on behalf of your organizat
 | `password_reset_completed` | Security | A user in your org successfully completed a password reset. |
 | `role_changed` | Security | An Administrator changed another member's role. |
 | `email_address_changed` | Security | A member changed their login email. |
-| `blueprint_made_public` | Security | An Administrator made a blueprint public (anyone with the link can view). |
-| `kickoff_form_made_public` | Security | An Administrator published a kickoff form publicly. |
+| `blueprint_made_public` | Security | An Administrator made a template public (anyone with the link can view). |
+| `kickoff_form_made_public` | Security | An Administrator published a kick-off form publicly. |
 | `process_auto_archived` | Process | Tallyfy's bot user auto-archived a completed process per your archive policy. |
 | `task_auto_completed` | Process | Tallyfy's bot user auto-completed a task per your auto-complete rules. |
 | `login_succeeded` | Auth | A user signed in successfully. |
@@ -99,20 +81,41 @@ Captures events that happen inside Tallyfy's backend on behalf of your organizat
 | `token_issued` | Auth | An access token was issued to an outside AI app after consent. |
 | `system_log_viewed` | Audit access | Someone opened or exported the System Log. The user, the log and the filters they applied are in the row. |
 
+#### What a webhook row tells you
+
+Open a webhook row's **Event detail** to see which delivery it was. Besides the host, the HTTP status and any error, it shows:
+
+* `webhook_event`: the event the webhook carried, such as `task.completed` or `task.deadline_changed`.
+* `source_type` and `source_id`: the kind of webhook that sent it (a step, a template, an organization-wide webhook, and so on) and its ID.
+* `object_type`, `object_id` and `object_name`: the task, process or template the event was about. A top secret task's name is left out. For a test, `object_type` is `webhook` and `object_id` is the host.
+* `event_id`: the same ID the receiving system got in the payload and in the `X-Tallyfy-Event-Id` header, so you can match the row with your receiver's own log.
+* `attempt`: which of the 3 attempts this was. A test makes only one.
+* `duration_ms`: how long the attempt took, in milliseconds.
+
+Rows written before Tallyfy added these fields show only the host, the HTTP status and the error.
+
+The System log has no filter for one task or one webhook. To see every attempt for one of them, use the [delivery history](/products/pro/integrations/webhooks/webhooks-api/#how-do-i-check-whether-a-webhook-was-delivered) in the webhooks API, which keeps 90 days.
+
 ### Email tab
 
 Per-recipient delivery and engagement events from Mailgun, the email provider Tallyfy uses. This log is the most useful answer to "did this customer actually receive the email?".
 
-| Event | Meaning |
-|-------|---------|
-| `email_sent` | Tallyfy handed the message to Mailgun for delivery. |
-| `email_delivered` | Mailgun confirmed the receiving server accepted the message. |
-| `email_failed` | A delivery attempt failed (transient or permanent). |
-| `email_bounced` | The receiving server permanently rejected the message (invalid address, mailbox full, blocked, etc.). |
-| `email_unsubscribed` | The recipient clicked the unsubscribe link. |
-| `email_complained` | The recipient marked the message as spam in their mail client. |
-| `email_send_failed` | Tallyfy couldn't hand the message to Mailgun (rare). |
-| `smtp_send_failed` | The custom SMTP transport (if configured) rejected the message. |
+| Event | What happened | What you can do |
+|-------|---------------|-----------------|
+| **Sent** (`email_sent`) | Tallyfy handed the message to Mailgun for delivery. | Nothing yet. A later row for the same email shows whether it arrived, unless it went through your own SMTP server. |
+| **Delivered** (`email_delivered`) | Mailgun confirmed the receiving server accepted the message. | If the person can't find it, ask them to check their spam or junk folder. See [not receiving emails from Tallyfy](/products/pro/miscellaneous/support/not-receiving-emails-from-tallyfy-how-to-troubleshoot/). |
+| **Bounced** (`email_bounced`) | The receiving server couldn't take the message right then. This failure is temporary, and Mailgun tries again on its own. | Wait, then look for a later row for the same email. **Delivered** means it got through. **Failed** means Mailgun gave up. |
+| **Failed** (`email_failed`) | The receiving server refused the message for good, such as when the address doesn't exist, and Mailgun stopped trying. After some of these failures, later emails to the same address fail straight away too. | Check the address for a typo. If it's right, ask the person's IT team to [allowlist Tallyfy's emails](/products/pro/miscellaneous/support/not-receiving-emails-from-tallyfy-how-to-troubleshoot/#allowlisting-guides-for-it-teams). Then [contact Tallyfy support](/products/pro/miscellaneous/support/how-can-i-contact-tallyfys-support-team/) to have the address cleared. |
+| **Unsubscribed** (`email_unsubscribed`) | The recipient clicked the unsubscribe link. | If they still need Tallyfy's emails, [contact Tallyfy support](/products/pro/miscellaneous/support/how-can-i-contact-tallyfys-support-team/). |
+| **Marked as spam** (`email_complained`) | The recipient marked the message as spam in their mail app. | Their mail app may now put Tallyfy's emails in spam. Ask them to find one and mark it as not spam. |
+| **Send failed** (`email_send_failed`) | Tallyfy couldn't hand the message to Mailgun, so it wasn't sent. This is rare. | [Contact Tallyfy support](/products/pro/miscellaneous/support/how-can-i-contact-tallyfys-support-team/). |
+| **SMTP send failed** (`smtp_send_failed`) | Your organization's own [SMTP server](/products/pro/integrations/email/how-to-set-up-custom-smtp-in-tallyfy/), if you set one up, refused the message. | Ask your IT team to check that server and its settings in Tallyfy. |
+
+Before 22 August 2026, the log recorded every failed delivery as **Failed**, even when Mailgun went on to try again.
+
+In a row, the address of a member or guest of your organization is a button. Click it to open the email logs for that person alone, in a window over the log. Press Escape to close it. Other addresses are plain text.
+
+{/* SCREENSHOT OWED: an Email log row with a member's address as a button, and that person's email logs open over it. */}
 
 ### AI usage tab
 
@@ -143,7 +146,7 @@ The bar above the table holds that log's own filters. What you pick is kept in t
 *   **Email log**: **Event type**, the dates and **Recipient contains**. **View options** holds **Filter by subject**.
 *   **AI usage log**: **Model**, **Actor** (with **Tallyfy bot** in its list) and the dates. **View options** holds **Filter by minimum charge** and **Failed only**. This log has no search box.
 
-Every log has **Refresh** at the right end of the bar. Click a row to open its **Event detail** beside the table.
+Every log has **Refresh** at the right end of the bar. Click a row to open its **Event detail** beside the table. The open entry is kept in the page's address too, so a copied link opens that entry beside the same rows.
 
 ### Export the rows
 
@@ -153,14 +156,14 @@ The file holds the columns the table shows, in their order, or every column when
 
 ### Reading the log through the API
 
-The same events are available through Tallyfy's API.
+Administrators can read the same events with `GET https://go.tallyfy.com/api/organizations/{org_id}/system-log`.
 
 **If you omit `from`, you get the last 24 hours and nothing older.** The default is applied by the
 service, silently, so a call with no date range returns a short list that looks like the whole log.
 
 Send an explicit `from` (and `to`, if you want to bound the other end) on every call. Both accept a
-date. The screens in the new client always send a `from` for this reason, which is why they show 90
-days where a bare API call shows one.
+date. The screens in Tallyfy always send a `from` for this reason, which is why they show 90 days where
+a bare API call shows one.
 
 Anything up to the full 18 months of retention is reachable this way.
 
@@ -208,9 +211,9 @@ For privacy and security, the following are deliberately excluded:
 
 * Raw API request and response bodies. Use Tallyfy's API audit trail (separate feature) if you need request-level inspection.
 * Internal monitoring events (uptime probes, capacity forecasts, queue health checks). These would be noise.
-* API keys, OAuth tokens, passwords, and session cookies. These are stripped before any event is written. We never log secrets.
+* API keys, OAuth tokens, passwords, and session cookies. These are stripped before any event is written.
 
-Webhook rows record the destination host, not the full URL. When Tallyfy can't connect, the error message it records can still contain the full URL, query string included, so keep secrets out of webhook URLs.
+Webhook rows record the destination host, not the full URL, and so do their error messages. In rows written before Tallyfy added the fields above, an error from a failed connection can still contain the full URL, query string included, so keep secrets out of webhook URLs. To prove a webhook came from Tallyfy, your receiver can [check its signature](/products/pro/integrations/webhooks/webhooks-api/#how-do-i-check-that-a-webhook-came-from-tallyfy) instead.
 
 ## Common questions
 
@@ -231,8 +234,8 @@ The page polls when you switch back to its browser tab, and there's a **Refresh*
 
 ## Related articles
 <CardGrid>
-<LinkTitleCard header="<b>Processes > Get activity feed for a process</b>" href="/products/pro/integrations/open-api/code-samples/processes/get-process-activity/" > Tallyfy's activity feed API endpoint lets you pull a full audit trail of every event on a... </LinkTitleCard>
+<LinkTitleCard header="<b>Webhooks > Webhooks API</b>" href="/products/pro/integrations/webhooks/webhooks-api/" > Tallyfy's webhooks API lets administrators list every webhook in an organization, add... </LinkTitleCard>
+<LinkTitleCard header="<b>Webhooks > Set up webhooks</b>" href="/products/pro/integrations/webhooks/how-to-set-up-webhooks-in-tallyfy/" > Tallyfy webhooks POST JSON data to external URLs when workflow events like task completions or... </LinkTitleCard>
+<LinkTitleCard header="<b>Webhooks > Webhook payload structure</b>" href="/products/pro/integrations/webhooks/webhook-payload-structure/" > Tallyfy webhook payloads are JSON. Process events send the process state and kick-off form data. </LinkTitleCard>
 <LinkTitleCard header="<b>Templates > Track activity</b>" href="/products/pro/documenting/templates/how-can-i-track-activities-on-my-tallyfy-templates/" > Tallyfy's Activity tab shows who changed what and when on any template. Every content edit... </LinkTitleCard>
-<LinkTitleCard header="<b>Email > What Tallyfy emails look like</b>" href="/products/pro/integrations/email/emails-tallyfy-sends/" > Tallyfy sends 53 distinct email types across 10 categories, from sign-in and task activity to... </LinkTitleCard>
-<LinkTitleCard header="<b>Tracker View > Check process activity</b>" href="/products/pro/tracking-and-tasks/tracker-view/how-can-i-track-process-activities-on-tallyfy/" > Every running process in Tallyfy has a built-in activity log that records task completions... </LinkTitleCard>
 </CardGrid>

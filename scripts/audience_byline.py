@@ -8,8 +8,9 @@ one of administrator | editor | guest (see the classification rules in CLAUDE.md
 "Role-based navigation" section - grounded in api-v2 permissions).
 
 - Idempotent: a file that already contains `<Audience` is skipped (safe to re-run).
-- Preserves frontmatter AND line endings byte-for-byte (these files have mixed LF
-  body + CRLF auto-generated "Related articles" block; we must not churn it).
+- Preserves frontmatter AND line endings byte-for-byte, so a run changes only the
+  lines it adds (pages are LF since #215; a branch cut before that still has CRLF
+  card lines in its "Related articles" block, which we must not churn).
 - Manifest format: one `ROLE<TAB>relative/path.mdx` per line (blank/`#` lines ignored).
   Re-derive the file list by grepping existing bylines (`rg -l '<Audience to=' ...`)
   or from the classification rules in CLAUDE.md.

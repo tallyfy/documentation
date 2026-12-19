@@ -4,7 +4,7 @@ description: Connect Tallyfy with Microsoft Teams using Graph API, Adaptive Card
   Power Automate, incoming webhooks, or custom Bot Framework bots. Push task notifications
   and workflow updates directly into Teams channels.
 id: 2348e4ce39dd54e03e103b836d7fb1d3
-lastUpdated: 2026-03-22
+lastUpdated: 2026-12-19
 sidebar:
   order: 2
 title: Teams technical integration
@@ -14,7 +14,7 @@ import { CardGrid, LinkTitleCard } from "~/components";
 
 ## Ways to connect Teams and Tallyfy
 
-Microsoft Teams integration relies on three main tools: Graph API, Adaptive Cards, and Power Automate. Pick whichever fits your setup.
+Tallyfy doesn't have a Teams app, so you build the connection yourself. It relies on three main tools: Graph API, Adaptive Cards, and Power Automate. Pick whichever fits your setup.
 
 ### Power Automate (recommended)
 
@@ -126,7 +126,9 @@ const notifyWorkflowComplete = async (workflow) => {
 
 ### Incoming webhooks
 
-For simpler setups, Teams incoming webhooks work well:
+For simpler setups, post to a channel through a Teams incoming webhook. Make it with the Workflows app in Teams: pick the template that posts to a channel when a webhook request is received, and copy the URL it gives you. Microsoft retired the older incoming webhooks made from a channel's Connectors menu in 2026, so those URLs don't work anymore.
+
+The Workflows template expects an Adaptive Card inside an `attachments` list. Tallyfy's [webhooks](/products/pro/integrations/webhooks/) send raw JSON, so put a small function or a Power Automate step in between that turns each event into a card:
 
 ```javascript
 const postToTeamsWebhook = async (webhookUrl, message) => {
@@ -134,20 +136,20 @@ const postToTeamsWebhook = async (webhookUrl, message) => {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      '@type': 'MessageCard',
-      '@context': 'http://schema.org/extensions',
-      summary: message.title,
-      themeColor: '0076D7',
-      title: message.title,
-      sections: [{
-        activityTitle: message.subtitle,
-        facts: message.facts,
-        text: message.body
-      }],
-      potentialAction: [{
-        '@type': 'OpenUri',
-        name: 'View in Tallyfy',
-        targets: [{ os: 'default', uri: message.url }]
+      type: 'message',
+      attachments: [{
+        contentType: 'application/vnd.microsoft.card.adaptive',
+        content: {
+          $schema: 'http://adaptivecards.io/schemas/adaptive-card.json',
+          type: 'AdaptiveCard',
+          version: '1.2',
+          body: [
+            { type: 'TextBlock', text: message.title, weight: 'Bolder', wrap: true },
+            // facts is a list of { title, value } pairs
+            { type: 'FactSet', facts: message.facts },
+            { type: 'TextBlock', text: `[View in Tallyfy](${message.url})`, wrap: true }
+          ]
+        }
       }]
     })
   });

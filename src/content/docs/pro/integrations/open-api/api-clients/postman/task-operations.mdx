@@ -4,7 +4,7 @@ description: Tallyfy's API lets you list, complete, and update tasks through Pos
   Filter by status or assignee, save form field data, handle file uploads, and manage
   assignments and comments.
 id: bbebfb77c6c0358d081f21928871f61f
-lastUpdated: 2026-03-22
+lastUpdated: 2026-12-03
 sidebar:
   order: 4
 title: Task operations and automation
@@ -196,15 +196,18 @@ File uploads use the assets endpoint with multipart/form-data.
 
 2. **Configure body as form-data**
    - Select **Body** then **form-data**
-   - Add key: `file` (type: File)
-   - Add key: `subject_id` (type: Text, value: the task ID)
-   - Add key: `subject_type` (type: Text, value: `task`)
+   - Add key: `name` (type: File)
+   - Add key: `subject_id` (type: Text, value: the process ID)
+   - Add key: `subject_type` (type: Text, value: `Run`)
+   - Add key: `uploaded_from` (type: Text, value: the ID of the task's file field)
 
 3. **Select file**
    - Click **Select Files** for the file field
    - Choose your file
    - Send request
 </Steps>
+
+The upload stores the file, but it doesn't fill in the task's file field. To do that, send `PUT {{TALLYFY_BASE_URL}}/organizations/{{TALLYFY_ORG_ID}}/runs/{{RUN_ID}}/tasks/{{TASK_ID}}` with the body `{"taskdata": {"FIELD_ID": [DATA]}}`, where `FIELD_ID` is the file field's ID and `DATA` is the `data` object the upload returned.
 
 **Tips from Postman experts:**
 
@@ -214,13 +217,17 @@ File uploads use the assets endpoint with multipart/form-data.
 ### Download a file
 
 ```
-GET {{TALLYFY_BASE_URL}}/organizations/{{TALLYFY_ORG_ID}}/download-files/{{FILE_ID}}
+GET {{TALLYFY_BASE_URL}}/organizations/{{TALLYFY_ORG_ID}}/file/{{FILE_ID}}/dl
 
 Headers:
 Authorization: Bearer {{TALLYFY_ACCESS_TOKEN}}
 X-Tallyfy-Client: APIClient
 Accept: application/json
 ```
+
+`FILE_ID` is the `id` that the upload request returns in its `data` object.
+
+The download link needs no token and doesn't expire, so anyone who has the link can download the file. Share it only with people who should have the file.
 
 Save the response using Postman's "Save Response" then "Save to a file" option.
 
@@ -369,7 +376,7 @@ Common causes:
 
 - Use `multipart/form-data`, not JSON
 - Don't manually set `Content-Type` - let Postman handle it
-- Include `subject_id` and `subject_type` fields
+- Include `subject_id`, `subject_type` and `uploaded_from` fields, and send the file under the key `name`
 
 ### Pagination
 
