@@ -27,11 +27,11 @@ Power Automate can handle the busywork: onboarding users who need Tallyfy access
 
 Here's what Power Automate offers for Entra ID and Tallyfy:
 
-*   **Entra ID Connector:** The main tool for user and group operations affecting Tallyfy access. See [understanding Power Automate basics](/products/pro/integrations/middleware/power-automate/understanding-power-automate-basics/) for connector fundamentals.
-    *   `Get user profile (V2)` and `Get manager (V2)`: Pull user details for Tallyfy [task](/products/pro/tracking-and-tasks/tasks/) assignments.
-    *   `Create user`, `Update user`, `Delete user`: Automate the full user lifecycle - joining, changing roles, or leaving.
-    *   `Add user to group`, `Remove user from group`: Control which Entra ID groups grant Tallyfy access.
-    *   `List group members`, `List users`: Build "who has access to what" reports.
+*   **Entra ID Connector:** The main tool for user and group operations affecting Tallyfy access. The account you connect with needs the `Group.ReadWrite.All`, `User.ReadWrite.All` and `Directory.ReadWrite.All` permissions, and the connector won't work as expected if your tenant uses Conditional Access (Entra ID MFA). See [understanding Power Automate basics](/products/pro/integrations/middleware/power-automate/understanding-power-automate-basics/) for connector fundamentals.
+    *   `Get user` (and `Get manager (V2)` from the Office 365 Users connector): Pull user details for Tallyfy [task](/products/pro/tracking-and-tasks/tasks/) assignments.
+    *   `Create user`, `Update user`: Automate the full user lifecycle - joining, changing roles, or leaving (turn off **Account Enabled** in `Update user`).
+    *   `Add user to group`, `Remove Member From Group`: Control which Entra ID groups grant Tallyfy access.
+    *   `Get group members`, `Get groups of a user (V2)`: Build "who has access to what" reports.
 *   **Office 365 Groups Connector:** Useful if you organize teams needing Tallyfy access through Microsoft 365 Groups.
 *   **HTTP with Microsoft Graph API (Advanced):** For anything the standard connectors can't handle - like pulling custom user attributes for Tallyfy role assignments. See [connecting Power Automate to external data](/products/pro/integrations/middleware/power-automate/connecting-power-automate-to-external-data/).
 
@@ -46,8 +46,8 @@ Here's what Power Automate offers for Entra ID and Tallyfy:
 1.  **Trigger: Manually trigger a flow (for demo purposes).**
     *   Add input fields: `User Email` (Text), `Job Title` (Text).
 
-2.  **Action: Entra ID - "Get user (V2)".**
-    *   **User UPN or ID:** Use `User Email` from the trigger. This retrieves the user's Entra ID profile, including the Object ID you'll need for group management.
+2.  **Action: Entra ID - "Get user".**
+    *   **User Id or Principal Name:** Use `User Email` from the trigger. This retrieves the user's Entra ID profile, including the Object ID you'll need for group management.
 
 3.  **Control: "Condition".**
     *   See [using conditional logic](/products/pro/integrations/middleware/power-automate/using-conditional-logic-in-power-automate/) for details.
@@ -56,8 +56,8 @@ Here's what Power Automate offers for Entra ID and Tallyfy:
     *   **Value 2:** `Sales`.
 
 4.  **IF YES branch: Entra ID - "Add user to group".**
-    *   **Group Id:** The Object ID of your "Tallyfy Sales Users" security group (find it in Azure portal under Microsoft Entra ID > Groups).
-    *   **User Id:** The `Id` (Object ID) from the "Get user (V2)" output.
+    *   **Group Id:** The Object ID of your "Tallyfy Sales Users" security group (find it in the Microsoft Entra admin center under Entra ID > Groups > All groups, on the group's Properties page).
+    *   **User Id:** The `Id` (Object ID) from the "Get user" output.
 
 5.  **Save and test.** See [managing and monitoring flows](/products/pro/integrations/middleware/power-automate/managing-and-monitoring-power-automate-flows/) for testing tips.
 
@@ -73,17 +73,18 @@ Here's what Power Automate offers for Entra ID and Tallyfy:
     *   **Interval:** `1`, **Frequency:** `Month`.
     *   Pick a specific day and time.
 
-2.  **Action: Entra ID - "List group members".**
+2.  **Action: Entra ID - "Get group members".**
     *   **Group Id:** The Object ID of your "Tallyfy General Access" group.
+    *   **Top:** `999`. The action returns only 100 members unless you raise this.
 
 3.  **Action: "Create CSV table" (Data Operation).**
     *   See [working with data operations and variables](/products/pro/integrations/middleware/power-automate/working-with-data-operations-and-variables/) for help.
-    *   **From:** The `value` output from "List group members" (an array of users).
+    *   **From:** The `Group Members` output from "Get group members" (an array of users).
     *   **Columns:** Choose `Custom`.
         *   Header 1: `UserPrincipalName`, Value: `User Principal Name`.
         *   Header 2: `DisplayName`, Value: `Display Name`.
 
-4.  **Action: "Send an email (V2)" (Outlook 365).**
+4.  **Action: "Send an email (V2)" (Office 365 Outlook).**
     *   **To:** Administrator's email.
     *   **Subject:** `Monthly Tallyfy User Access Review Report`.
     *   **Body:** `Monthly report of users in the 'Tallyfy General Access' group.`

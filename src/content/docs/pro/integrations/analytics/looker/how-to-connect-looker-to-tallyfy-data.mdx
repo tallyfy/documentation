@@ -56,12 +56,12 @@ Using Looker Cloud? Skip ahead - Google pre-installs the Athena drivers. For sel
 
 <Steps>
 1. Download the **Simba Athena JDBC Driver** from the [AWS Athena JDBC documentation page](https://docs.aws.amazon.com/athena/latest/ug/connect-with-jdbc.html).
-2. Place the driver in your Looker JDBC directory (typically `/usr/local/looker/looker/lib/custom/`)
+2. Place the driver in your Looker custom driver directory (Looker's docs use `looker/custom_jdbc_drivers/`)
 3. Restart Looker to load the new driver
 </Steps>
 
 :::note[Driver versions]
-AWS provides 2.x and 3.x JDBC drivers. The 3.x driver handles large result sets better. Use the latest 3.x unless you have compatibility constraints.
+AWS provides 2.x, 3.x and 4.x JDBC drivers. The 3.x driver handles large result sets better, and AWS built 4.x for Athena engine version 3 and DuckDB workgroups. Use the latest 3.x unless you have compatibility constraints.
 :::
 
 ### Step 2: Configure the Looker connection
@@ -78,15 +78,15 @@ AWS provides 2.x and 3.x JDBC drivers. The 3.x driver handles large result sets 
    - **Database**: `tallyfy-analytics-database` (your organization ID is the table prefix, not the database name)
    - **Username**: Your Access Key ID from Tallyfy
    - **Password**: Your Secret Access Key from Tallyfy
-6. In **Additional Params**, add:
+6. In **Additional JDBC parameters**, add:
    ```text
    s3_staging_dir=s3://aws-athena-query-results-570841547480-us-west-2/<your-orgID>/
    ```
-7. Click **Test** to verify the connection
-8. If the test passes, click **Connect**
+7. Click **Test Connection** to verify the connection
+8. When Looker shows **Can Connect**, click **Connect**
 </Steps>
 
-If **Test** fails, the cause is almost always one of three things: the wrong region, an S3 staging path your Access Key can't write to, or a typo in the Secret Key. Check them in that order.
+If **Test Connection** fails, the cause is almost always one of three things: the wrong region, an S3 staging path your Access Key can't write to, or a typo in the Secret Key. Check them in that order.
 
 :::tip[S3 staging directory]
 Athena stores query results in this S3 location. Tallyfy Support provides the path when provisioning your Analytics account. Your Access Key needs write permissions to this bucket.
@@ -95,13 +95,13 @@ Athena stores query results in this S3 location. Tallyfy Support provides the pa
 ### Step 3: Tune performance settings
 
 <Steps>
-1. In the connection settings, find **Additional Params**
-2. Append these performance parameters:
+1. In the connection settings, find **Additional JDBC parameters**
+2. Append this performance parameter:
    ```text
-   ;UseResultsetStreaming=1;MaxConcurrentQueries=20
+   ;UseResultsetStreaming=1
    ```
 3. **UseResultsetStreaming=1** enables streaming for large result sets (requires the `athena:GetQueryResultsStream` IAM policy)
-4. **MaxConcurrentQueries=20** increases the connection pool for heavier usage
+4. Raise **Max connections per node** (the default is 5) for heavier usage
 5. Save the connection settings
 </Steps>
 
@@ -114,11 +114,13 @@ Default is 5 concurrent connections. If Looker is your primary Tallyfy analytics
 Persistent Derived Tables (PDTs)[^1] cache complex calculations so dashboards load faster:
 
 <Steps>
-1. In your connection settings, find **Temp Database**
-2. Enter the S3 directory path: `s3://aws-athena-query-results-570841547480-us-west-2/<your-orgID>/`
+1. In your connection settings, turn on **Enable PDTs**, then find **Temp Database**
+2. Enter only the folder path inside your S3 bucket where Looker should write PDTs, such as `looker_scratch`. Don't include the bucket name
 3. Looker stores pre-calculated tables here for reuse
 4. Save the settings
 </Steps>
+
+PDT builds also need AWS Glue Data Catalog permissions on your Access Key, such as `glue:CreateTable` and `glue:DeleteTable`.
 
 ## Working with Tallyfy data in Looker
 
@@ -140,8 +142,8 @@ These are organized per-organization in S3, and Athena tables may present this d
 Here's a basic starting point:
 
 <Steps>
-1. In Looker, go to **Develop** > **LookML Projects**
-2. Create a new project or pick an existing one
+1. In Looker, turn on Development Mode and go to **Develop** > **Projects**
+2. Click **New LookML Project**, or pick an existing project
 3. Create a model file with your connection:
    ```yaml
    connection: "tallyfy_analytics"
@@ -200,7 +202,7 @@ Connection not working? Check these in order:
 - Confirm the JDBC driver is installed properly (self-hosted only)
 - Test that Looker can reach `athena.us-west-2.amazonaws.com` on port 443
 - Verify your Tallyfy Analytics subscription is active
-- Enable debug logging by adding `;LogLevel=DEBUG;LogPath=/tmp/athena_debug.log` to **Additional Params**, then check `/tmp/athena_debug.log` for details
+- Enable debug logging by adding `;LogLevel=DEBUG;LogPath=/tmp/athena_logs` to **Additional JDBC parameters**, then check the log file the driver creates in that folder
 
 Still stuck? Contact Tallyfy Support with the exact error message.
 
