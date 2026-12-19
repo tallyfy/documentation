@@ -2,7 +2,7 @@
 about_tallyfy: true
 description: Connect Power BI to your Tallyfy workflow data through Amazon Athena
   using an ODBC driver. Build dashboards from per-process Parquet files using your
-  Access Key and Secret Key in us-west-2. Set the driver's Authentication Option to
+  Access Key and Secret Key in us-west-2. Set the driver's Authentication Type to
   IAM Credentials, which is the option that accepts a typed key.
 id: a67ebe9971ccbf4268f741283f751f9b
 lastUpdated: 2026-11-08
@@ -79,7 +79,7 @@ When Tallyfy activates your Analytics subscription, you receive two credential s
 | Access Key and Secret Key | A typed key pair the driver sends with each query | Power BI, and every other BI tool |
 
 :::caution[The dropdown named "IAM Credentials" is the right one]
-This is the one genuinely confusing part of the setup. The Athena ODBC driver has an Authentication Option called **IAM Credentials**, and that is the option you want, because it is the one that accepts a typed Access Key and Secret Key. It has nothing to do with the username and password you use to sign in to the AWS console, which the driver cannot use at all.
+This is the one genuinely confusing part of the setup. The Athena ODBC driver has an Authentication Type called **IAM Credentials**, and that is the option you want, because it is the one that accepts a typed Access Key and Secret Key. It has nothing to do with the username and password you use to sign in to the AWS console, which the driver cannot use at all. The driver's boxes are still labeled **Username** and **Password**, so paste your Access Key into **Username** and your Secret Key into **Password**.
 
 Do not pick **IAM Profile**. That option reads credentials from an instance profile or a local AWS config file, so there is nowhere to type your key and the connection will fail.
 :::
@@ -109,11 +109,11 @@ Check your **Workgroup** setting first. Left at the default `primary`, the drive
 ### Step 2: Configure the ODBC connection
 
 <Steps>
-1. On Windows, open the ODBC Data Source Administrator (64-bit)
+1. On Windows, open the ODBC Data Source Administrator (64-bit). Run it as administrator, since a System DSN needs admin rights
 2. Go to the **System DSN** tab
 3. Click **Add** to create a new data source
-4. Select the **Amazon Athena ODBC Driver** and click **Finish**
-5. Configure the connection using the settings below
+4. Select **Amazon Athena ODBC (x64)** and click **Finish**
+5. Configure the connection using the settings below. Authentication Type, Username and Password are in the **Authentication Options** window, which you close with **OK**
 6. Click **Test** to verify, then **OK** to save
 </Steps>
 
@@ -121,11 +121,11 @@ Check your **Workgroup** setting first. Left at the default `primary`, the drive
 |---------|-------|
 | Data Source Name | Tallyfy Analytics |
 | Description | Tallyfy workflow data |
-| AWS Region | us-west-2 |
+| Region | us-west-2 |
 | S3 Output Location | `s3://aws-athena-query-results-570841547480-us-west-2/<your-orgID>/` |
-| Authentication Option | IAM Credentials |
-| Access Key | Your Tallyfy-provided Access Key |
-| Secret Key | Your Tallyfy-provided Secret Access Key |
+| Authentication Type | IAM Credentials |
+| Username | Your Tallyfy-provided Access Key |
+| Password | Your Tallyfy-provided Secret Access Key |
 | Workgroup | Your organization ID (as provided by Tallyfy) |
 | Catalog | AwsDataCatalog |
 
@@ -239,7 +239,7 @@ AVERAGEX (
 - You must connect to the **us-west-2** region - other regions won't work
 - Your workgroup must match your organization ID exactly
 - The catalog name is always **AwsDataCatalog** (exact capitalization matters)
-- Use Direct Query mode[^2] for datasets over 1GB
+- Use DirectQuery[^2] for datasets over 1GB. The generic ODBC connector only imports, so for DirectQuery connect with Power BI's **Amazon Athena** connector instead (search for **Athena** in **Get Data**) and enter your DSN name
 - Set up refresh scheduling if you need reports updated automatically
 
 ## Scheduled refresh and the on-premises data gateway
@@ -260,7 +260,7 @@ Personal mode is fine for testing. Use standard mode for anything a team depends
 
 ## Import or DirectQuery, and what it costs
 
-Athena bills per terabyte of data scanned, and that includes queries that fail or get cancelled. Which connectivity mode you pick therefore has a direct cost consequence.
+Athena bills per terabyte of data scanned. A query you cancel is billed for what it scanned before you stopped it, though failed queries aren't charged. Which connectivity mode you pick therefore has a direct cost consequence.
 
 **Import with scheduled refresh** scans your data once per refresh. **DirectQuery** fires a fresh Athena query every time somebody interacts with a visual, so an actively used dashboard can scan the same data hundreds of times a day.
 
