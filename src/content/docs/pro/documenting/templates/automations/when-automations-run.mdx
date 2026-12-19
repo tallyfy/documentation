@@ -3,8 +3,8 @@ about_tallyfy: true
 description: Tallyfy checks most automations when a process launches, when a task is
   completed or reopened, and when the kick-off form is completed after launch, and an
   overdue deadline condition when that deadline passes. Deadline and show/hide actions
-  are worked out again when an answer they read has changed, while reopen, assignment
-  and webhook actions run at most once per process.
+  are worked out again when an answer they read has changed, while reopen, assignment,
+  webhook and escalation actions run at most once per process.
 id: 68652edcfffcb17e7190f760e67f9337
 lastUpdated: 2026-12-15
 sidebar:
@@ -21,7 +21,7 @@ This page describes Tallyfy at `go.tallyfy.com`, the app your team uses today. S
 wording can differ in other versions of the Tallyfy interface.
 :::
 
-## Automations are checked on completion, never on save
+## Automations are checked at set moments, never on save
 
 Tallyfy checks automations at set moments: when the process launches, when a task is completed
 or reopened, and when the kick-off form is completed after launch. An automation with a
@@ -31,10 +31,13 @@ saving it never starts an automation by itself.
 What happens next depends on the kind of action.
 
 - **[Deadline](/products/pro/documenting/templates/automations/actions/deadline-actions/) and [show/hide](/products/pro/documenting/templates/automations/actions/visibility-actions/) actions follow your answers.** Each time Tallyfy checks an automation that already ran, it works these out again if a changed answer changes whether one of its conditions is met, or the date a deadline counts from has moved. If neither changed, nothing moves.
-- **[Reopen](/products/pro/documenting/templates/automations/actions/status-actions/), [assignment](/products/pro/documenting/templates/automations/actions/asignment-actions/) and webhook actions run at most once per process.** Once one of these has fired, it won't fire again in that process. Nobody gets the same assignment twice, and an outside system doesn't get the same webhook twice.
+- **[Reopen](/products/pro/documenting/templates/automations/actions/status-actions/), [assignment](/products/pro/documenting/templates/automations/actions/asignment-actions/), webhook and escalation actions run at most once per process.** Once one of these has fired, it won't fire again in that process. Nobody gets the same assignment or escalation comment twice, and an outside system doesn't get the same webhook twice.
 
 An automation can mix both kinds. Its deadline and show/hide actions can run again, and its
 other actions still run only once.
+
+An automation with a **Deadline is overdue** condition runs only once per process, whatever its
+actions, and nothing it did is undone.
 
 Launch the same template again and you get a fresh process, where every automation starts from
 scratch.
@@ -81,6 +84,12 @@ Kickoff: Kick-off done again {
   style.stroke: "#225930"
 }
 
+Overdue: Deadline overdue {
+  shape: rectangle
+  style.fill: "#e1f7e6"
+  style.stroke: "#225930"
+}
+
 Check: Check automations {
   shape: diamond
   style.fill: "#f2faf4"
@@ -93,7 +102,7 @@ State: Deadline, show, hide {
   style.stroke: "#225930"
 }
 
-Event: Reopen, assign, webhook {
+Event: Reopen, assign, webhook, escalate {
   shape: rectangle
   style.fill: "#f2faf4"
   style.stroke: "#225930"
@@ -106,6 +115,9 @@ Done -> Check: Step automations {
   style.stroke: "#225930"
 }
 Kickoff -> Check: Kick-off automations {
+  style.stroke: "#225930"
+}
+Overdue -> Check: Overdue automations, once {
   style.stroke: "#225930"
 }
 Check -> State: Again if changed {
@@ -130,12 +142,14 @@ Saving the new date without completing the task moves nothing. The check happens
 Show and hide work the same way. Say a kick-off answer of "No" hid five steps at launch. Someone
 re-opens the kick-off form, changes the answer to "Yes" and completes it. The automation that hid
 those steps no longer matches, so Tallyfy shows them again. It works in the other direction too:
-a step an automation showed is hidden again once that automation stops matching.
+a step an automation showed is hidden again once that automation stops matching, unless the
+automation has a **Deadline is overdue** condition.
 
 ## What a re-check leaves alone
 
 When Tallyfy checks an automation again after an answer changes, it leaves these alone.
 
+- **Automations with a Deadline is overdue condition.** Once one has run in a process, it's never checked again there. Say it showed an "Explain the delay" step because a task ran late. Completing the late task doesn't hide that step again, and the automation's deadlines stay where it put them.
 - **Work that's under way.** Undoing a Show never hides a step whose work has started. A Hide leaves started steps alone too when the kick-off form is completed after launch, or a step is completed again or reopened, even from an automation that's matching for the first time. Only launch and a step's very first completion still hide a step that's in progress. A step counts as started when it's in progress or completed, has a saved form answer, or an assignee or guest has finished their part. The process's activity feed notes each step it kept. If that step isn't needed any more, [hide it by hand](/products/pro/tracking-and-tasks/tasks/manually-show-hide-tasks/).
 - **A show or hide that still applies.** While an automation still matches, Tallyfy doesn't apply its show or hide again, even one that found the step already that way. So if someone hid or showed that step by hand since, their change stays. An automation that starts to match, for the first time or again after it stopped, does apply its show or hide, and so does one that checks whether a step was reopened (see below).
 - **A step another automation still shows or hides.** If an automation stops matching while another automation that still matches applies the same show or hide to that step, the step stays as it is. The activity feed says it was kept because another automation still applies it. That other automation takes it over, and undoes it once it stops matching.

@@ -9,7 +9,7 @@
 
 This is a **documentation website** for Tallyfy's suite of products built with **Astro and Starlight**.
 
-**📁 COMPLETE DOCUMENTATION STRUCTURE**: See `DOCUMENTATION_STRUCTURE.md` for comprehensive organization guide including 735 .mdx files across 148 directories, search strategies, and file patterns.
+**Documentation structure**: `DOCUMENTATION_STRUCTURE.md` is the guide to how the pages are organized, including 735 .mdx files across 148 directories, search strategies, and file patterns.
 
 > **Counts in this file go stale. Re-derive, do not trust.** The two figures above read 585 and 99
 > until 2026-08-06, when they were measured at 742 and 156 - a 27% undercount that had been sitting
