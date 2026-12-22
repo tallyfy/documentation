@@ -29,7 +29,10 @@ at all). These helpers keep those lines, run by a person, never by the pipeline:
   --restore-as-on-main      On a checked-out promotion branch, put back main's copy of every
                             held page in one commit, and remove every path on a presence hold
                             that main doesn't have, so a full promotion passes the check.
-  --empty-as-on-main        Remove every `as-on-main` line, for the day customers move.
+  --empty-as-on-main        Remove every `as-on-main` line, for the day customers move. Each
+                            --keep-as-on-main PATH keeps that page's line, for a page whose
+                            release waits for something else. A PATH the list does not hold is
+                            refused, and then nothing is removed.
 
 Exit codes: 0 pass, 1 a hold was violated (or a self-test/wiring assertion failed), 2 the
 checker could not run - a broken checker is never a pass.
@@ -538,12 +541,25 @@ def restore_as_on_main(repo, holds_path, main_ref):
     return 0
 
 
-def empty_as_on_main(holds_path):
-    """Remove every `as-on-main` line: the move-day undo."""
+def empty_as_on_main(holds_path, keep=()):
+    """Remove every `as-on-main` line except the paths in `keep`: the move-day undo.
+
+    A kept path the list does not hold is refused before anything is written, so a misspelt
+    name cannot publish the page it was meant to keep.
+    """
     pins = parse_pins(holds_path)
-    write_pins(holds_path, [])
-    log(f"Removed {len(pins)} {AS_ON_MAIN} line(s) from {holds_path}. Every page they held ships "
-        f"with the next promotion. After it merges, this must list only paths on a presence hold:")
+    unknown = sorted(set(keep) - {pin.path for pin in pins})
+    if unknown:
+        raise CheckerError(
+            f"--keep-as-on-main names {', '.join(unknown)}, which the list does not hold. "
+            f"Nothing was removed.",
+            kind="keep-not-held",
+        )
+    kept = [pin for pin in pins if pin.path in keep]
+    write_pins(holds_path, kept)
+    log(f"Removed {len(pins) - len(kept)} {AS_ON_MAIN} line(s) from {holds_path} and kept "
+        f"{len(kept)}. Every page a removed line held ships with the next promotion. After it "
+        f"merges, this must list only paths on a presence hold or a kept line:")
     log("  git fetch origin && git diff --stat <promoted staging commit> origin/main -- src/content/docs/")
     return 0
 
@@ -1794,6 +1810,28 @@ def self_test():
         _empty_undo,
     )
 
+    def _empty_keeps_named_page():
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, _main, later, holds, _unpinned = _pin_fixture(tmp)
+            before = read_hold_list(holds)
+            try:
+                empty_as_on_main(holds, keep=[OTHER_PAGE])
+                refused = "removed"
+            except CheckerError as exc:
+                refused = exc.kind
+            untouched = read_hold_list(holds) == before
+            empty_as_on_main(holds, keep=[PIN_PAGE])
+            left = [pin.path for pin in parse_pins(holds)]
+            still = check(repo, later, holds, "main", require_on_branch=False)
+            return (refused, untouched, left, still)
+
+    case(
+        "EMPTY KEEP - the move-day undo keeps a named page's line, so that page's rewrite is "
+        "still refused, and a name the list does not hold removes nothing",
+        ("keep-not-held", True, [PIN_PAGE], 1),
+        _empty_keeps_named_page,
+    )
+
     def _emit_carries_pins():
         with tempfile.TemporaryDirectory() as tmp:
             repo, main_sha, later, holds, unpinned = _pin_fixture(tmp)
@@ -2680,12 +2718,17 @@ def main(argv=None):
     held.add_argument("--main-ref", default="origin/main", metavar="REF")
     held.add_argument("--empty-as-on-main", action="store_true",
                       help="remove every as-on-main line (move day)")
+    held.add_argument("--keep-as-on-main", action="append", default=[], metavar="PATH",
+                      help="with --empty-as-on-main, keep this page's line (repeatable)")
     args = parser.parse_args(argv)
 
     holds_path = args.holds
     if not os.path.isabs(holds_path):
         holds_path = os.path.join(args.repo, holds_path)
     try:
+        if args.keep_as_on_main and not args.empty_as_on_main:
+            raise CheckerError("--keep-as-on-main works only with --empty-as-on-main",
+                               kind="keep-without-empty")
         if args.self_test:
             log("Self-test: proving the gate can go RED and GREEN before trusting it.")
             return self_test()
@@ -2701,7 +2744,7 @@ def main(argv=None):
         if args.restore_as_on_main:
             return restore_as_on_main(args.repo, holds_path, args.main_ref)
         if args.empty_as_on_main:
-            return empty_as_on_main(holds_path)
+            return empty_as_on_main(holds_path, keep=args.keep_as_on_main)
         if not args.branch:
             raise CheckerError("--branch is required for the check", kind="branch-missing")
         return check(args.repo, args.commit, holds_path, args.branch)
