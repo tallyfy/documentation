@@ -28,7 +28,7 @@ Variables are temporary storage that persists while your flow runs. Here's why t
 **Common variable actions:**
 *   **Initialize variable** - declares the variable with a name, type, and starting value (always goes first)
 *   **Set variable** - overwrites the current value
-*   **Increment / Decrement variable** - adds or subtracts 1, great for counters
+*   **Increment / Decrement variable** - adds or subtracts a set amount (1 by default), great for counters
 *   **Append to string variable** - tacks text onto the end
 *   **Append to array variable** - pushes a new item into the list
 
@@ -48,7 +48,7 @@ Tallyfy [webhooks](/products/pro/integrations/webhooks/) and [API](/products/pro
 **How to set it up:**
 1.  Add **Parse JSON** from Data Operations
 2.  **Content** - point it at your JSON string from Tallyfy
-3.  **Schema** - click **Generate from sample** and paste real JSON from a Tallyfy webhook or API call
+3.  **Schema** - click **Use sample payload to generate schema** and paste real JSON from a Tallyfy webhook or API call
 
 :::caution[Field mapping limitations]
 When working with Tallyfy form field data in Power Automate:
@@ -72,10 +72,10 @@ When working with Tallyfy form field data in Power Automate:
 
 Two data operations turn arrays into formatted output:
 
-*   **Create CSV Table** - feed it an array of Tallyfy task details, get back a CSV string for Excel
-*   **Create HTML Table** - same input, outputs an HTML table you can paste into an email
+*   **Create CSV table** - feed it an array of Tallyfy task details, get back a CSV string for Excel
+*   **Create HTML table** - same input, outputs an HTML table you can paste into an email
 
-**Tallyfy use case:** Pull overdue [tasks](/products/pro/tracking-and-tasks/tasks/) using the Tallyfy [connector](/products/pro/integrations/middleware/power-automate/how-can-i-integrate-tallyfy-with-microsoft-power-automate/) or [API](/products/pro/integrations/open-api/), then run them through **Create HTML Table** to email a formatted summary to team leads.
+**Tallyfy use case:** Pull overdue [tasks](/products/pro/tracking-and-tasks/tasks/) using the Tallyfy [connector](/products/pro/integrations/middleware/power-automate/how-can-i-integrate-tallyfy-with-microsoft-power-automate/) or [API](/products/pro/integrations/open-api/), then run them through **Create HTML table** to email a formatted summary to team leads.
 
 ## Putting it together - a daily task report
 
@@ -84,7 +84,7 @@ Two data operations turn arrays into formatted output:
 <Steps>
 
 1.  **Trigger: Recurrence.**
-    Set to run daily. (See [understanding Power Automate basics](/products/pro/integrations/middleware/power-automate/understanding-power-automate-basics/) for trigger setup.)
+    Set the frequency to **Day** and pick your **Time zone**. Choose **8** under **At these hours** and **0** under **At these minutes**. (See [understanding Power Automate basics](/products/pro/integrations/middleware/power-automate/understanding-power-automate-basics/) for trigger setup.)
 
 2.  **Action: Get user profile (V2) (Office 365 Users).**
     Optional - only needed if you want assignee details beyond email.
@@ -95,10 +95,11 @@ Two data operations turn arrays into formatted output:
     *   **q** - optional search query to narrow results
     *   This action doesn't filter by date, so you'll filter in the next step
 
-4.  **Control: "Filter array" (Data Operation).**
+4.  **Action: "Filter array" (Data Operation).**
     *   **From:** the task list output from the previous step
-    *   **Condition:** use an [expression](/products/pro/integrations/middleware/power-automate/advanced-conditions-and-expressions/) to keep only tasks due today:
+    *   **Condition:** select **Edit in advanced mode** and enter an [expression](/products/pro/integrations/middleware/power-automate/advanced-conditions-and-expressions/) to keep only tasks due today:
         `@equals(formatDateTime(item()?['deadline'], 'yyyy-MM-dd'), formatDateTime(utcNow(), 'yyyy-MM-dd'))`
+    *   **Time zone:** that expression compares UTC dates. To use your team's local date, replace both `formatDateTime(...)` parts with `convertFromUtc(item()?['deadline'], 'Eastern Standard Time', 'yyyy-MM-dd')` and `convertFromUtc(utcNow(), 'Eastern Standard Time', 'yyyy-MM-dd')`, using your own time zone's name
 
 5.  **Action: Initialize variable.**
     *   **Name:** `DailyTaskReportHTML`
@@ -118,13 +119,13 @@ Two data operations turn arrays into formatted output:
 9.  **Action: Send an email (V2).**
     *   **To:** team lead's email
     *   **Subject:** `Your Tallyfy Tasks Due Today`
-    *   **Body:** switch to code view (`</>`) and insert `DailyTaskReportHTML`. Enable HTML rendering.
+    *   **Body:** switch to code view (`</>`) and insert `DailyTaskReportHTML`
 
 </Steps>
 
 ## Tips for working with Tallyfy data
 
-*   **Initialize early.** Put all variable initializations at the top of your flow. It's easier to maintain.
+*   **Initialize early.** Put all variable initializations at the top of your flow. Power Automate won't let you initialize a variable inside a condition, scope, or loop.
 *   **Expect arrays everywhere.** Table [form fields](/products/pro/tracking-and-tasks/tasks/what-are-form-fields-in-tallyfy/)? Arrays. Multiple tasks from the [API](/products/pro/integrations/open-api/)? Arrays. You'll reach for "Apply to each" often.
 *   **Debug with Compose.** Can't tell what your data looks like? Drop a "Compose" action and output your variable or Tallyfy data. It's console.log for Power Automate.
 
