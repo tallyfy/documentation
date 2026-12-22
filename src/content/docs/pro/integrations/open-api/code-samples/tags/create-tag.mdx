@@ -34,7 +34,7 @@ Replace `{org_id}` with your Organization ID.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `title` | string | Yes | Tag name. Must be unique within the org. Can't exceed 30 characters. |
-| `color` | string | No | Hex color code, exactly 7 characters (e.g., `#3498db`). |
+| `color` | string | No | Hex color code, exactly 7 characters (e.g., `#3498db`). Tallyfy checks the length only, so a short code like `#fff` is refused but a typo like `#34g8db` is saved as is. |
 
 ```json
 {
@@ -42,6 +42,8 @@ Replace `{org_id}` with your Organization ID.
   "color": "#e74c3c"
 }
 ```
+
+Don't start a title with `from:`, `task:` or `step:`. The tag is still created, but [List tags](/products/pro/integrations/open-api/code-samples/tags/list-tags/) leaves it out unless you add `all=true`.
 
 ## Code samples
 
@@ -402,14 +404,19 @@ You'll get a `201 Created` status with a JSON object containing the new tag's de
     "id": "new_tag_id_xyz",
     "title": "Python Tag",
     "color": "#f1c40f",
-    "auto_generated": false,
+    "auto_generated": null,
     "created_at": "2024-03-15T10:30:00Z",
-    "deleted_at": null
+    "deleted_at": null,
+    "custom_fields": null
   }
 }
 ```
 
+`auto_generated` is `null` here because this response doesn't read the saved default. It's stored as `false`, and that's what you'll get when you fetch the tag later. `color` is `null` if you didn't send one.
+
 Save the returned `id` to update or delete this tag later.
+
+If the title is missing, too long or already in use, or the color isn't 7 characters, you'll get a `422` and no tag is created. The `errors` object lists the messages for each field. Upper and lower case count as different, so `Urgent` and `urgent` can both exist.
 
 ---
 
