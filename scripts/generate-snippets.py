@@ -226,7 +226,7 @@ logger = logging.getLogger(__name__)
 def extract_snippet_text(response_json: dict) -> Optional[str]:
 	"""Return the text of the first `text` block in a Messages API response, or None.
 
-	Claude Opus 5.5 always thinks, so a response can open with one or more `thinking`
+	Claude Opus 5.6 always thinks, so a response can open with one or more `thinking`
 	blocks before the answer. Reading `content[0]` would take a thinking block, whose
 	`text` key does not exist. A response with no text block at all (a refusal, or
 	thinking that used up max_tokens) and a text block holding only whitespace both
@@ -241,8 +241,8 @@ def extract_snippet_text(response_json: dict) -> Optional[str]:
 
 class ClaudeClient:
 	BASE_API = 'https://api.anthropic.com/v1/messages'
-	MODEL = "claude-opus-5-5"
-	# Opus 5.5 rejects `temperature` with a 400 and always thinks. Effort is the one
+	MODEL = "claude-opus-5-6"
+	# Opus 5.6 rejects `temperature` with a 400 and always thinks. Effort is the one
 	# control for how much it thinks. Its default is already medium; it is set here so
 	# the choice is visible and does not move if the default does.
 	EFFORT = "medium"
@@ -668,7 +668,7 @@ def _self_test(target: str) -> int:
 	r = post_process_description("No trailing period here")
 	check("trailing-period-still-added", r.endswith("."), r)
 
-	# Response parsing. Opus 5.5 can put thinking blocks before the answer, so the
+	# Response parsing. Opus 5.6 can put thinking blocks before the answer, so the
 	# snippet is the first text block, and a response without usable text is a failure.
 	thinking = {"type": "thinking", "thinking": "", "signature": "x"}
 	r = extract_snippet_text({"content": [thinking, {"type": "text", "text": clean}]})
