@@ -37,8 +37,8 @@ Send a JSON object with the fields you want to change.
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `title` | string | Yes | Tag name (max 30 characters, must be unique within your organization) |
-| `color` | string | No | Hex color code (e.g. `#ff0000`) |
+| `title` | string | No | Tag name (max 30 characters, must be unique within your organization). Leave it out and the tag keeps its current title. |
+| `color` | string | No | Hex color code (e.g. `#ff0000`). An update doesn't check that it's a valid color, so check the value before you send it. Send `null` to remove the color. |
 
 **Example body:**
 
@@ -48,6 +48,10 @@ Send a JSON object with the fields you want to change.
   "color": "#ff0000"
 }
 ```
+
+You can't change custom field values with this call. A `custom_fields` key in the body is ignored, so use the [custom fields endpoints](/products/pro/integrations/open-api/custom-fields/) for those.
+
+Don't rename a tag to start with `from:`, `task:` or `step:`. The update goes through, but [List tags](/products/pro/integrations/open-api/code-samples/tags/list-tags/) then leaves the tag out unless you add `all=true`.
 
 ## Code samples
 
@@ -163,7 +167,7 @@ public class UpdateTag {
         /*
         ObjectMapper mapper = new ObjectMapper();
         Map<String, String> updateData = new HashMap<>();
-        updateData.put("title", "New Java Title"); // Required if updating
+        updateData.put("title", "New Java Title"); // Optional
         updateData.put("color", "#ffffff"); // Optional
         String jsonPayload;
         try {
@@ -384,7 +388,10 @@ public class TallyfyTagUpdater
             request.Headers.Add("X-Tallyfy-Client", "APIClient");
 
             // Serialize payload, ignore nulls so only provided fields are sent
-            var options = new JsonSerializerOptions { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
+            var options = new JsonSerializerOptions {
+                PropertyNamingPolicy = JsonNamingPolicy.CamelCase, // Sends "title" and "color" in lower case
+                DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+            };
             string jsonPayload = JsonSerializer.Serialize(payload, options);
             request.Content = new StringContent(jsonPayload, Encoding.UTF8, "application/json");
 
@@ -446,13 +453,18 @@ A successful request returns a `200 OK` status code and a JSON object with the u
     "title": "Python Updated Tag",
     "color": "#34495e",
     "auto_generated": false,
-    "created_at": "2024-01-15T10:30:00.000Z",
-    "deleted_at": null
+    "created_at": "2024-01-15T10:30:00Z",
+    "deleted_at": null,
+    "custom_fields": null
   }
 }
 ```
 
-If the tag ID isn't found or the payload fails validation, expect a `404`, `422`, or `400` error.
+`custom_fields` is `null` when the tag holds no custom field values.
+
+Any member of your organization can update a tag, including one that someone else created. A tag ID that doesn't exist, or that belongs to another organization, gets a `404` with the message `Resource not found`.
+
+If the title is empty, too long or already used by another tag, you'll get a `422` and nothing is saved. The `errors` object in the response says what's wrong with it. Sending the tag's own current title is fine.
 
 ---
 
