@@ -15,7 +15,7 @@ title: Managing tags
 import PageTree from '@/components/PageTree.astro';
 import { CardGrid, LinkTitleCard } from "~/components";
 
-Tags let you label and filter templates, processes, tasks, and steps across your organization. Every endpoint is org-scoped under `/organizations/{org_id}/tags`.
+Tags let you label and filter templates, processes, tasks, and steps across your organization. The endpoints that manage tags sit under `/organizations/{org_id}/tags`.
 
 ## Available endpoints
 
@@ -27,13 +27,26 @@ Tags let you label and filter templates, processes, tasks, and steps across your
 | Update tag | `PUT` | `/organizations/{org_id}/tags/{tag_id}` | 200 with updated tag |
 | Delete tag | `DELETE` | `/organizations/{org_id}/tags/{tag_id}` | 204 No Content |
 
+## Adding a tag to an item
+
+To put a tag on a template, process, step, or task, send a `POST` to `/organizations/{org_id}/checklists/tags`. All four fields are required:
+
+| Field | Value |
+|-------|-------|
+| `tag_id` | ID of the tag |
+| `subject_type` | `Checklist` (a template), `Run` (a process), `Step`, or `Task` |
+| `subject_id` | ID of that template, process, step, or task |
+| `tag_type` | `private` for your organization's own tags |
+
+You'll get a `201`. Save the `id` in the response, because it's the ID of this link between the tag and the item. To take the tag off again, send a `DELETE` to `/organizations/{org_id}/checklists/tags/{id}` with that `id`, not the tag's own ID. The tag itself isn't deleted.
+
 ## Key facts
 
-- **title** is required, must be unique within the org, and is capped at 30 characters.
-- **color** is optional and must be exactly 7 characters (a `#` hex value like `#ff5733`).
-- Deleting a tag is permanent: the API uses a hard delete, so deleted tags can't be recovered.
-- Add `?with=statistics` to any GET request to include usage counts (active/archived templates and processes).
-- The response object returns: `id`, `title`, `color`, `auto_generated`, `created_at`, and `deleted_at`.
+- **title** is required when you create a tag, must be unique within the org, and is capped at 30 characters. If you leave it out of an update, the tag keeps its current title.
+- **color** is optional. When you create a tag it must be 7 characters (a `#` hex value like `#ff5733`), but an update doesn't check the length, so check the value before you send it.
+- Deleting a tag is permanent: the API uses a hard delete, so deleted tags can't be recovered. Only an administrator or the member who created the tag can delete it. Light members can't, even for a tag they created.
+- Add `?with=statistics` to the list request to include usage counts (active/archived templates and processes). Get tag accepts it too, but returns every count as `null`.
+- The response object returns: `id`, `title`, `color`, `auto_generated`, `created_at`, `deleted_at`, and `custom_fields` (the tag's [custom field](/products/pro/integrations/open-api/custom-fields/) values).
 
 See each child page below for request details and code samples in multiple languages.
 
