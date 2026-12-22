@@ -27,14 +27,14 @@ Where it really shines is unstructured data. Scanned forms that need to launch a
     *   **Sentiment Analysis:** Detects positive or negative tone in text. Useful for analyzing customer feedback from Tallyfy [form fields](/products/pro/tracking-and-tasks/tasks/what-are-form-fields-in-tallyfy/) and routing accordingly.
     *   **Key Phrase Extraction:** Finds main points in text - handy for summarizing lengthy notes from a [task](/products/pro/tracking-and-tasks/tasks/).
     *   **Language Detection:** Identifies which language someone's writing in. Important if your [processes](/products/pro/tracking-and-tasks/processes/) handle multilingual input.
-    *   **Business Card Reader:** Grabs contact info from photos, then fills fields in your Tallyfy [process](/products/pro/tracking-and-tasks/processes/).
+    *   **Business Card Reader:** Grabs contact info from photos of cards in English or Japanese, then fills fields in your Tallyfy [process](/products/pro/tracking-and-tasks/processes/).
     *   **Receipt Processing:** Extracts expense data from receipts into your approval [process](/products/pro/tracking-and-tasks/processes/) in Tallyfy.
 
 *   **Custom models (train with your data):** These take more setup but match your specific Tallyfy use case.
-    *   **Form Processing:** Teach it to read your invoices, purchase orders, or any documents that kick off a Tallyfy [process](/products/pro/tracking-and-tasks/processes/). Handles non-standard layouts well.
+    *   **Document Processing:** Teach it to read your invoices, purchase orders, or any documents that kick off a Tallyfy [process](/products/pro/tracking-and-tasks/processes/). Handles non-standard layouts well.
     *   **Object Detection:** Spot specific objects in images - think quality control [processes](/products/pro/tracking-and-tasks/processes/) where team members upload photos to [tasks](/products/pro/tracking-and-tasks/tasks/).
-    *   **Prediction:** Uses historical Tallyfy data to forecast outcomes, like whether a [process](/products/pro/tracking-and-tasks/processes/) will meet its SLA based on initial [form field](/products/pro/tracking-and-tasks/tasks/what-are-form-fields-in-tallyfy/) values.
-    *   **Category Classification:** Sorts text from Tallyfy [tasks](/products/pro/tracking-and-tasks/tasks/) or [form fields](/products/pro/tracking-and-tasks/tasks/what-are-form-fields-in-tallyfy/) into categories you define. Support tickets logged through Tallyfy get tagged automatically.
+    *   **Prediction:** Uses historical Tallyfy data to forecast outcomes, like whether a [process](/products/pro/tracking-and-tasks/processes/) will meet its SLA based on initial [form field](/products/pro/tracking-and-tasks/tasks/what-are-form-fields-in-tallyfy/) values. The historical data has to be in a Microsoft Dataverse table, with at least 50 rows.
+    *   **Category Classification:** Sorts text from Tallyfy [tasks](/products/pro/tracking-and-tasks/tasks/) or [form fields](/products/pro/tracking-and-tasks/tasks/what-are-form-fields-in-tallyfy/) into categories you define. Support tickets logged through Tallyfy get tagged automatically. Your training examples go in a Dataverse table too, at least 10 for each category.
 
 ## Example: sentiment analysis on Tallyfy feedback
 
@@ -53,7 +53,7 @@ Here's a practical walkthrough. You'll use AI Builder's Sentiment Analysis to pr
     *   Use this action to retrieve task details including the feedback text from the relevant [form field](/products/pro/tracking-and-tasks/tasks/what-are-form-fields-in-tallyfy/) (e.g., `CustomerFeedbackText`). Alternatively, parse the webhook payload directly if it includes the form field data you need.
 
 3.  **Action: AI Builder - "Detect the language being used in text".**
-    *   Sentiment analysis works best when the language is known.
+    *   The sentiment action in the next step needs a language, so detect it first. Neither action accepts text over 5,120 characters.
     *   **Text:** Provide the `CustomerFeedbackText` value from the previous step.
 
 4.  **Action: AI Builder - "Analyze positive or negative sentiment in text".**
@@ -65,7 +65,7 @@ Here's a practical walkthrough. You'll use AI Builder's Sentiment Analysis to pr
     *   **Condition example:**
         *   Value 1: `Overall text sentiment` output.
         *   Operator: `is equal to`.
-        *   Value 2: `Negative`.
+        *   Value 2: `negative`.
     *   **If negative:**
         *   Action: Tallyfy - "Create a task" (Create_Task). Create a follow-up [task](/products/pro/tracking-and-tasks/tasks/) assigned to a customer service manager with the original feedback and customer details.
     *   **If positive (optional):**
@@ -75,27 +75,29 @@ Here's a practical walkthrough. You'll use AI Builder's Sentiment Analysis to pr
 
 </Steps>
 
-## Custom model example: form processing with Tallyfy
+## Custom model example: document processing with Tallyfy
 
-Custom models take more setup but match your exact data. Here's how Form Processing handles scanned documents that launch Tallyfy [processes](/products/pro/tracking-and-tasks/processes/).
+Custom models take more setup but match your exact data. Here's how Document Processing handles scanned files that launch Tallyfy [processes](/products/pro/tracking-and-tasks/processes/).
 
 **Scenario:** You receive purchase orders as scanned PDFs in different formats from various suppliers. Each PO contains a PO Number, Customer Name, Items, and Quantities. You want these to automatically launch your "Order Fulfillment" [process](/products/pro/tracking-and-tasks/processes/) in Tallyfy - no manual data entry.
 
 <Steps>
 
 1.  **In AI Builder (Power Automate portal):**
-    *   Create a new **Form processing** model.
+    *   Go to **More** > **AI hub** > **AI models**, select **Extract custom information from documents**, then **Create custom model**.
+    *   Choose **Fixed template documents** as the document type.
     *   Define the fields to extract (e.g., `PO Number`, `Customer Name`, `ItemDescription`, `Quantity`).
-    *   Upload at least 5 sample PO documents per collection (more if layouts vary).
+    *   Create one collection for each supplier's layout, and upload at least 5 sample POs to each.
     *   Tag each sample by drawing boxes around the data you want extracted and mapping them to your fields.
     *   Train, test, and publish the model.
 
 2.  **In your Power Automate flow:**
-    *   **Trigger:** "When a new file is created" in a SharePoint folder where scanned POs land.
-    *   **Action: AI Builder - "Extract information from forms".**
-        *   Select your published Form Processing model.
-        *   **Form type:** `PDF Document` (or image).
-        *   **Form:** Provide the file content from the trigger.
+    *   **Trigger:** SharePoint - "When a file is created (properties only)", set to the folder where scanned POs land.
+    *   **Action: SharePoint - "Get file content".** The trigger doesn't pass on the file itself, so give this action the file identifier from the trigger.
+    *   **Action: AI Builder - "Process documents".**
+        *   Select your published Document Processing model.
+        *   **Document type:** `PDF Document` (or image).
+        *   **Form:** Provide the file content from the "Get file content" step.
     *   The extracted fields (`PO Number value`, `Customer Name value`, etc.) become available as dynamic content.
     *   **Action: Tallyfy - "Launch a Process" (Create_Run).**
         *   Select your "Order Fulfillment" [template](/products/pro/documenting/templates/).
@@ -105,7 +107,8 @@ Custom models take more setup but match your exact data. Here's how Form Process
 
 ## Licensing and considerations
 
-*   **Licensing:** AI Builder requires separate Power Platform credits - they aren't included with standard Power Automate licenses. Credits are consumed each time models process data.
+*   **Licensing:** AI Builder needs Copilot Credits, which you buy separately from your Power Automate license. If you still have AI Builder credits, you can use them until that contract ends. Credits are consumed each time models process data, and flows can't run a model once they're used up.
+*   **Environment:** AI Builder needs a Power Platform environment that has Microsoft Dataverse, with AI Builder turned on.
 *   **Effort:** Pre-built models work immediately. Custom models need sample documents from your Tallyfy [processes](/products/pro/tracking-and-tasks/processes/), careful tagging, and training time.
 *   **Accuracy:** Custom model quality depends on training data. More varied examples produce better real-world results.
 
