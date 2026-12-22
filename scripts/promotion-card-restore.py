@@ -1,23 +1,22 @@
 #!/usr/bin/env python3
-"""Keep main's Related articles cards where staging's cards quote a held page (#673).
+"""Rewrite a promotion's Related articles cards that carry staging's words for a page main keeps (#673).
 
-staging's pipeline writes each card from the title and description of the page it links. A page held
-as on main (#640) keeps main's own title and description on a promotion branch, but a card that links
-it, on a page that isn't held, still carries staging's words. A full promotion would then publish
-those words on tallyfy.com, for example "Tallyfy has no star or Favorites" beside a page that says how
-to use them.
+staging's pipeline writes each card from the page it links. A page held as on main (#640) keeps main's
+own title and description on a promotion branch, but a card that links it, on a page that isn't held,
+still carries staging's words. A full promotion would then publish those words on tallyfy.com, for
+example "Tallyfy has no star or Favorites" beside a page that says how to use them.
 
 Run it on a promotion branch, after `promotion-hold-check.py --restore-as-on-main`:
 
-  python3 scripts/promotion-card-restore.py            put main's card block back on each such page,
-                                                       in one commit
+  python3 scripts/promotion-card-restore.py            fix each such card, in one commit
   python3 scripts/promotion-card-restore.py --check    change nothing; exit 1 if any page needs it
   python3 scripts/promotion-card-restore.py --self-test
 
-For each page the branch changes, it reads every card the branch has and main doesn't. If the page a
-card links has a different title or description on this branch than on staging, or isn't on this branch,
-the page's whole "Related articles" block goes back to main's. A page that is new to main has no block to
-go back to, so only those cards are taken out of it. The rest of the page is left alone.
+It reads the cards of each page the branch changes. A card main already has on that page stays. When the
+page a card links has another title or description on this branch than on staging, the card becomes main's
+own card for that link, or, when main has none, a card made from the linked page's title and description on
+this branch. A card whose page isn't on this branch is taken out. Everything else on the page stays. When
+that leaves a page with no card, which markdown-lint.py refuses, it stops and names the page.
 
 Exit codes: 0 done or nothing to do, 1 --check found a page (or a self-test case failed), 2 could not run.
 """
@@ -27,11 +26,16 @@ import re
 import subprocess
 import sys
 import tempfile
+import textwrap
+
+import frontmatter
 
 DOCS = "src/content/docs"
 HEADING = "## Related articles"
 CARD = re.compile(r"<LinkTitleCard .*?</LinkTitleCard>", re.S)
 HREF = re.compile(r'href="/products/([^"#?]*)')
+SECTION = re.compile(r'<LinkTitleCard (?:header="<b>([^"<]* > ))?')  # "Billing > " before a page's title
+CARD_CHARS = 100  # the length generate-related-articles.py cuts a card's text to
 
 
 class CannotRun(Exception):
@@ -54,45 +58,61 @@ def split_cards(text):
 
 
 def title_and_description(repo, ref, slug):
-    """What a card is made from, or None when the page isn't on that ref."""
+    """What a card says about a page, or None when the page isn't on that ref."""
     for path in (f"{DOCS}/{slug}.mdx", f"{DOCS}/{slug}/index.mdx"):
         text = git(repo, "show", f"{ref}:{path}", missing_ok=True)
         if text is None:
             continue
-        parts = text.replace("\r\n", "\n").split("---\n", 2)
-        if len(parts) < 3:
-            raise CannotRun(f"{path} on {ref} has no frontmatter")
-        found = []
-        for key in ("title", "description"):
-            match = re.search(rf"(?ms)^{key}:(.*?)(?=^\S|\Z)", parts[1])
-            found.append(" ".join(match.group(1).split()) if match else "")
-        return tuple(found)
+        fields = frontmatter.loads(text).metadata
+        if not fields.get("title"):
+            raise CannotRun(f"{path} on {ref} has no title")
+        return str(fields["title"]), str(fields.get("description") or fields["title"])
     return None
 
 
-def pages_to_restore(repo, main, staging):
-    """[(path, new text, [slugs])] for each page whose new cards quote a page that differs."""
+def card_for(slug, title, description, section):
+    """A card in the form generate-related-articles.py writes, whose text can't break the page."""
+    words = re.sub(r"[.,;:!?]+\.\.\.$", "...", textwrap.shorten(description, CARD_CHARS, placeholder="..."))
+    for old, new in (("{", "["), ("}", "]"), ("<", "&lt;")):
+        words = words.replace(old, new)
+    header = section + title.replace('"', "")
+    return f'<LinkTitleCard header="<b>{header}</b>" href="/products/{slug}/" > {words} </LinkTitleCard>'
+
+
+def cards_by_slug(cards):
+    return {link.group(1).strip("/"): card for card in CARD.findall(cards) if (link := HREF.search(card))}
+
+
+def pages_to_fix(repo, main, staging):
+    """[(path, new text, [slugs])] for each changed page with a card that has to change."""
     changed = git(repo, "diff", "--name-only", "--no-renames", "--diff-filter=AM", main, "HEAD", "--", DOCS)
     result = []
     for path in changed.splitlines():
-        on_main = git(repo, "show", f"{main}:{path}", missing_ok=True)
-        main_cards = split_cards(on_main)[1] if on_main is not None else ""
+        main_cards = cards_by_slug(split_cards(git(repo, "show", f"{main}:{path}", missing_ok=True) or "")[1])
         body, cards = split_cards(git(repo, "show", f"HEAD:{path}"))
-        known = set(CARD.findall(main_cards))
-        differ, dropped = [], cards
-        for card in CARD.findall(cards):
-            link = HREF.search(card)
-            if card in known or not link:
-                continue
-            slug = link.group(1).strip("/")
+        fixed, slugs = cards, []
+        for slug, card in cards_by_slug(cards).items():
             here = title_and_description(repo, "HEAD", slug)
-            if here is None or here != title_and_description(repo, staging, slug):
-                differ.append(slug)
-                dropped = dropped.replace(card + "\n", "").replace(card, "")
-        if differ and on_main is not None:
-            result.append((path, body + main_cards, differ))
-        elif differ:
-            result.append((path, body + dropped if CARD.search(dropped) else body.rstrip() + "\n", differ))
+            if here is None:
+                fixed = fixed.replace(card + "\n", "").replace(card, "")
+                slugs.append(slug)
+                continue
+            if card == main_cards.get(slug) or here == title_and_description(repo, staging, slug):
+                continue
+            if slug in main_cards and here == title_and_description(repo, main, slug):
+                wanted = main_cards[slug]
+            else:
+                wanted = card_for(slug, *here, SECTION.search(card).group(1) or "")
+            if card != wanted:
+                fixed = fixed.replace(card, wanted)
+                slugs.append(slug)
+        if not slugs:
+            continue
+        if not CARD.search(fixed):
+            raise CannotRun(f"{path} would have no card left, and markdown-lint.py needs one. "
+                            f"None of its cards links a page on this branch: {', '.join(slugs)}. "
+                            "Give it a card by hand, commit, and run this again")
+        result.append((path, body + fixed, slugs))
     return result
 
 
@@ -102,30 +122,39 @@ def run(repo, main, staging, check):
     branch = git(repo, "rev-parse", "--abbrev-ref", "HEAD").strip()
     if not check and branch in ("main", "staging"):
         raise CannotRun(f"refusing to commit on {branch}; run it on a promotion branch")
-    pages = pages_to_restore(repo, main, staging)
+    pages = pages_to_fix(repo, main, staging)
     for path, _, slugs in pages:
-        print(f"  {path}: a new card quotes {', '.join(slugs)}")
+        print(f"  {path}: {', '.join(slugs)}")
     if not pages:
-        print("No new card quotes a page that differs from staging's copy. Nothing to do.")
+        print("Every card matches the page it links on this branch. Nothing to do.")
         return 0
     if check:
-        print(f"{len(pages)} page(s) carry such a card. Run this script without --check.")
+        print(f"{len(pages)} page(s) have a card to fix, for the links above. Run this script without --check.")
         return 1
     for path, text, _ in pages:
         with open(os.path.join(repo, path), "w", encoding="utf-8", newline="") as handle:
             handle.write(text)
     git(repo, "commit", "-q", "-m",
-        f"Keep main's Related articles cards on {len(pages)} page(s) for this promotion",
+        f"Fix Related articles cards on {len(pages)} page(s) for this promotion",
         "--", *[path for path, _, _ in pages])
-    print(f"Put main's cards back, or took such a card out of a new page, on {len(pages)} page(s), in one commit.")
+    print(f"Fixed the cards on {len(pages)} page(s), in one commit.")
     return 0
 
 
 def self_test():
+    def card(slug, words, title="x"):
+        return f'<LinkTitleCard header="<b>{title}</b>" href="/products/{slug}/" > {words} </LinkTitleCard>\n'
+
     def page(title, description, body, *cards):
-        block = "".join(f'<LinkTitleCard header="x" href="/products/{slug}/" > {words} </LinkTitleCard>\n'
-                        for slug, words in cards)
-        return f"---\ntitle: {title}\ndescription: >-\n  {description}\n---\n{body}\n\n{HEADING}\n\n{block}"
+        return (f"---\ntitle: {title}\ndescription: >-\n  {description}\n---\n{body}\n\n"
+                f"{HEADING}\n\n{''.join(cards)}")
+
+    def refuses(function):
+        try:
+            function()
+        except CannotRun as problem:
+            return str(problem)
+        return ""
 
     with tempfile.TemporaryDirectory() as repo:
         def write(files):
@@ -140,25 +169,24 @@ def self_test():
         git(repo, "init", "-q", "-b", "main")
         for key, value in (("user.name", "t"), ("user.email", "t@example.com"), ("commit.gpgsign", "false")):
             git(repo, "config", key, value)
-        old_star = page("Stars", "Star a process.", "How to star.")
-        same = page("Search", "Find things.", "How to search.")
-        quotes_held = page("A", "a", "Same text.", ("pro/stars", "Star a process."))
-        both = page("B", "b", "Old text.", ("pro/stars", "Star a process."))
-        fine = page("C", "c", "Same text.")
-        write({"pro/stars.mdx": old_star, "pro/search/index.mdx": same, "a.mdx": quotes_held,
-               "b.mdx": both, "c.mdx": fine})
+        star, no_star = card("pro/stars", "Star a process."), card("pro/stars", "There is no star.", "Track > No stars")
+        search, old = card("pro/search", "Find things."), card("pro/old", "Old page.")
+        made = card("pro/stars", "Star a process.", "Track > Stars")
+        long = "Star a process, " + "and then another one, " * 8
+        held = page("Stars", "Star a process.", "How to star.", search)
+        on_main = page("A", "a", "Same text.", star)
+        write({"pro/stars.mdx": held, "pro/search/index.mdx": page("Search", "Find things.", "How.", star),
+               "pro/old.mdx": page("Old", "Old page.", "Old.", search),
+               "a.mdx": on_main, "b.mdx": page("B", "b", "Old text.", star, old), "c.mdx": page("C", "c", "Text.", old)})
         git(repo, "switch", "-q", "-c", "staging")
-        fine_new = page("C", "c", "Same text.", ("pro/search", "Find things."))
-        write({"pro/stars.mdx": page("Stars", "There is no star.", "No star."),
-               "a.mdx": page("A", "a", "Same text.", ("pro/stars", "There is no star.")),
-               "b.mdx": page("B", "b", "New text.", ("pro/stars", "There is no star.")),
-               "c.mdx": fine_new, "pro/gone.mdx": page("Gone", "g", "Held off main."),
-               "d.mdx": page("D", "d", "New page.", ("pro/stars", "There is no star."),
-                             ("pro/search", "Find things.")),
-               "e.mdx": page("E", "e", "New page.", ("pro/stars", "There is no star."))})
+        os.remove(os.path.join(repo, DOCS, "pro/old.mdx"))
+        c_new = page("C", "c", "Text.", search)
+        write({"pro/stars.mdx": page("No stars", "There is no star.", "No star.", search),
+               "a.mdx": page("A", "a", "Same text.", no_star),
+               "b.mdx": page("B", "b", "New text.", search, no_star), "c.mdx": c_new,
+               "d.mdx": page("D", "d", "New page.", no_star)})
         git(repo, "switch", "-q", "-c", "promote")
-        os.remove(os.path.join(repo, DOCS, "pro/gone.mdx"))
-        write({"pro/stars.mdx": old_star})
+        write({"pro/stars.mdx": held})
 
         def text(name):
             return git(repo, "show", f"HEAD:{DOCS}/{name}")
@@ -166,26 +194,27 @@ def self_test():
         before = git(repo, "rev-parse", "HEAD")
         results = [("--check finds the pages and commits nothing",
                     run(repo, "main", "staging", True) == 1 and git(repo, "rev-parse", "HEAD") == before),
-                   ("the restore runs", run(repo, "main", "staging", False) == 0),
-                   ("a page that changed only in such a card is main's copy again", text("a.mdx") == quotes_held),
-                   ("a page with new text keeps the text and gets main's cards",
-                    text("b.mdx") == both.replace("Old text.", "New text.")),
-                   ("a card that links an unchanged page still ships", text("c.mdx") == fine_new),
-                   ("a new page loses only the card that quotes a differing page",
-                    text("d.mdx") == page("D", "d", "New page.", ("pro/search", "Find things."))),
-                   ("a new page whose every card quotes one loses the whole block",
-                    HEADING not in text("e.mdx") and "New page." in text("e.mdx")),
-                   ("--check passes afterwards", run(repo, "main", "staging", True) == 0)]
-        write({"c.mdx": page("C", "c", "Same text.", ("pro/gone", "g"))})
-        results.append(("a card that links a page not on the branch is found",
-                        [item[0] for item in pages_to_restore(repo, "main", "staging")] == [f"{DOCS}/c.mdx"]))
+                   ("the fix runs", run(repo, "main", "staging", False) == 0),
+                   ("a page that changed only in such a card is main's copy again", text("a.mdx") == on_main),
+                   ("a changed page gets main's card and keeps its other cards, without main's card for a deleted page",
+                    text("b.mdx") == page("B", "b", "New text.", search, star)),
+                   ("a card that links an unchanged page still ships", text("c.mdx") == c_new),
+                   ("a new page gets a card made from the page main keeps",
+                    text("d.mdx") == page("D", "d", "New page.", made)),
+                   ("--check passes afterwards", run(repo, "main", "staging", True) == 0),
+                   ("a long description is cut at a word, and braces and tags can't break the page",
+                    card_for("x", 'A "b"', long, "") == card("x", "Star a process, and then another one, and then "
+                                                             "another one, and then another one, and then...", "A b").rstrip()
+                    and "> [a] &lt;b> <" in card_for("x", "t", "{a} <b>", ""))]
+        write({"c.mdx": page("C", "c", "Text.", search, card("pro/gone", "g"))})
+        run(repo, "main", "staging", False)
+        results.append(("a card that links a page not on the branch is taken out", text("c.mdx") == c_new))
+        write({"c.mdx": page("C", "c", "Text.", card("pro/gone", "g"))})
+        results.append(("it stops, naming the page, when no card would be left",
+                        "c.mdx would have no card left" in refuses(lambda: run(repo, "main", "staging", False))))
         git(repo, "switch", "-q", "staging")
-        try:
-            run(repo, "main", "main", False)
-            refused = False
-        except CannotRun:
-            refused = True
-        results.append(("it refuses to commit on staging", refused))
+        results.append(("it refuses to commit on staging",
+                        "refusing to commit" in refuses(lambda: run(repo, "main", "main", False))))
     for name, passed in results:
         print(f"{'PASS' if passed else 'FAIL'}: {name}")
     failed = [name for name, passed in results if not passed]

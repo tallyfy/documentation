@@ -281,14 +281,15 @@ merge `main` back into `staging` with `-s ours`, as "After a promotion that carr
 commit" says. Skip that merge-back and a later promotion keeps `main`'s copy of those pages even
 after the list is emptied.
 
-Dated 2026-12-22 (#673): `promotion-card-restore.py` keeps `main`'s Related articles cards on a page
-that isn't held but links one that is. A card is written from the title and description of the page it
-links, so `staging`'s card for a held page carries `staging`'s words, and no hold covers the page the
-card sits on. The promotion of 2026-12-22 would have put 34 such pages on tallyfy.com, with "Tallyfy
-has no star or Favorites" and "self-serve" single sign-on among the cards. The script applies the rule
-#500 set for subset ships: a new card goes to `main` only when the page it links has the same title
-and description on the branch as on `staging`. Otherwise the page's whole card block stays `main`'s.
-A page new to `main` has no block there to keep, so only such cards are taken out of it.
+Dated 2026-12-22 (#673): `promotion-card-restore.py` fixes a Related articles card on a page that
+isn't held when the page it links is. A card is written from the page it links, so `staging`'s card for
+a held page carries `staging`'s words, and no hold covers the page the card sits on. The promotion of
+2026-12-22 would have put 32 such pages on tallyfy.com, with "Tallyfy has no star or Favorites" and
+"self-serve" single sign-on among the cards. The script follows the rule #500 set for subset ships: a
+card goes to `main` only when it says what the linked page says there. Such a card becomes `main`'s own
+card for that link, or, when `main` has none, one made from the linked page's title and description on the
+branch. A card whose page isn't on the branch is taken out. When that would leave a page with no card,
+which the Markdown lint refuses, the script stops and names the page.
 It writes one commit, `--check` only reports, and it goes after the restore, because it compares the
 restored pages. Merge `main` in first when `git log origin/staging..origin/main` lists anything, or
 the pull request conflicts wherever a subset ship and `staging` changed the same line. `-X ours` keeps
@@ -322,8 +323,10 @@ the restore still removes its paths, and while a kept line is left, the restore 
 `main`'s copy of its page. With neither left, the restore makes no commit and the
 promotion can be `staging` itself. After the promotion merges,
 `git diff --stat <promoted staging commit> origin/main -- src/content/docs/` must list only paths
-on a presence hold or a kept line. Leave a kept page alone: it ships when its own line is
-deleted, as its comment says. Any other page it lists kept `main`'s copy because a merge-back was skipped;
+on a presence hold or a kept line, and pages whose cards `promotion-card-restore.py` fixed. Leave a
+kept page alone: it ships when its own line is deleted, as its comment says. Leave a page with fixed
+cards alone too, because `staging`'s copy has a card that isn't true on tallyfy.com yet. That script's commit
+lists them. Any other page in the list kept `main`'s copy because a merge-back was skipped;
 ship it by a pull request into `main` that checks it out from `staging`. Until that promotion, reverting the
 emptying commit on `staging` brings the lines back exactly as they were.
 
