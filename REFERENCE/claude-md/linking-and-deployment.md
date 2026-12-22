@@ -284,12 +284,13 @@ after the list is emptied.
 Dated 2026-12-22 (#673): `promotion-card-restore.py` fixes a Related articles card on a page that
 isn't held when the page it links is. A card is written from the page it links, so `staging`'s card for
 a held page carries `staging`'s words, and no hold covers the page the card sits on. The promotion of
-2026-12-22 would have put 32 such pages on tallyfy.com, with "Tallyfy has no star or Favorites" and
+2026-12-22 would have put 34 such pages on tallyfy.com, with "Tallyfy has no star or Favorites" and
 "self-serve" single sign-on among the cards. The script follows the rule #500 set for subset ships: a
-card goes to `main` only when it says what the linked page says there. Such a card becomes `main`'s own
-card for that link, or, when `main` has none, one made from the linked page's title and description on the
-branch. A card whose page isn't on the branch is taken out. When that would leave a page with no card,
-which the Markdown lint refuses, the script stops and names the page.
+card goes to `main` only when it says what the linked page says there. It reads the pages the branch
+changes, and writes such a card again from the linked page's title and description on the branch. A card
+whose page isn't on the branch is taken out. When that would leave a page with no card, which the Markdown
+lint refuses, the script stops and names the page. It leaves a page that is `main`'s copy alone, so a card
+that is already out of date on `main` needs a subset ship.
 It writes one commit, `--check` only reports, and it goes after the restore, because it compares the
 restored pages. Merge `main` in first when `git log origin/staging..origin/main` lists anything, or
 the pull request conflicts wherever a subset ship and `staging` changed the same line. `-X ours` keeps

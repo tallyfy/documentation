@@ -12,11 +12,12 @@ Run it on a promotion branch, after `promotion-hold-check.py --restore-as-on-mai
   python3 scripts/promotion-card-restore.py --check    change nothing; exit 1 if any page needs it
   python3 scripts/promotion-card-restore.py --self-test
 
-It reads the cards of each page the branch changes. A card main already has on that page stays. When the
-page a card links has another title or description on this branch than on staging, the card becomes main's
-own card for that link, or, when main has none, a card made from the linked page's title and description on
-this branch. A card whose page isn't on this branch is taken out. Everything else on the page stays. When
-that leaves a page with no card, which markdown-lint.py refuses, it stops and names the page.
+It reads the "Related articles" cards of each page the branch changes. A page that is the same as main's,
+such as a held page, is left alone, even when one of its cards is out of date. A card is right when the page it links has the same
+title and description on this branch as on staging, or when the card says what that page says here. Any
+other card is written again from the linked page's title and description on this branch. A card whose page
+isn't on this branch is taken out. Everything else on the page stays. When that leaves a page with no card,
+which markdown-lint.py refuses, it stops and names the page.
 
 Exit codes: 0 done or nothing to do, 1 --check found a page (or a self-test case failed), 2 could not run.
 """
@@ -79,33 +80,41 @@ def card_for(slug, title, description, section):
     return f'<LinkTitleCard header="<b>{header}</b>" href="/products/{slug}/" > {words} </LinkTitleCard>'
 
 
-def cards_by_slug(cards):
-    return {link.group(1).strip("/"): card for card in CARD.findall(cards) if (link := HREF.search(card))}
+def says(card, title, description):
+    """True when the card has this title, and its text is how this description starts."""
+    header, words = re.search(r'header="<b>(.*?)</b>" href="[^"]*"\s*>(.*)</LinkTitleCard>', card, re.S).groups()
+    start = " ".join(words.split()).removesuffix("...")
+    whole = " ".join(description.split()).replace("{", "[").replace("}", "]").replace("<", "&lt;")
+    return f" > {header}".endswith(f" > {title}".replace('"', "")) and start != "" and whole.startswith(start)
 
 
 def pages_to_fix(repo, main, staging):
     """[(path, new text, [slugs])] for each changed page with a card that has to change."""
+    known = {}
+
+    def page_on(ref, slug):
+        if (ref, slug) not in known:
+            known[ref, slug] = title_and_description(repo, ref, slug)
+        return known[ref, slug]
+
     changed = git(repo, "diff", "--name-only", "--no-renames", "--diff-filter=AM", main, "HEAD", "--", DOCS)
     result = []
     for path in changed.splitlines():
-        main_cards = cards_by_slug(split_cards(git(repo, "show", f"{main}:{path}", missing_ok=True) or "")[1])
         body, cards = split_cards(git(repo, "show", f"HEAD:{path}"))
         fixed, slugs = cards, []
-        for slug, card in cards_by_slug(cards).items():
-            here = title_and_description(repo, "HEAD", slug)
+        for card in CARD.findall(cards):
+            link = HREF.search(card)
+            if not link:
+                continue
+            slug = link.group(1).strip("/")
+            here = page_on("HEAD", slug)
             if here is None:
                 fixed = fixed.replace(card + "\n", "").replace(card, "")
-                slugs.append(slug)
+            elif here == page_on(staging, slug) or says(card, *here):
                 continue
-            if card == main_cards.get(slug) or here == title_and_description(repo, staging, slug):
-                continue
-            if slug in main_cards and here == title_and_description(repo, main, slug):
-                wanted = main_cards[slug]
             else:
-                wanted = card_for(slug, *here, SECTION.search(card).group(1) or "")
-            if card != wanted:
-                fixed = fixed.replace(card, wanted)
-                slugs.append(slug)
+                fixed = fixed.replace(card, card_for(slug, *here, SECTION.search(card).group(1) or ""))
+            slugs.append(slug)
         if not slugs:
             continue
         if not CARD.search(fixed):
@@ -126,7 +135,8 @@ def run(repo, main, staging, check):
     for path, _, slugs in pages:
         print(f"  {path}: {', '.join(slugs)}")
     if not pages:
-        print("Every card matches the page it links on this branch. Nothing to do.")
+        print("No page this branch changes has a card with staging's words for a page that differs here. "
+              "Nothing to do.")
         return 0
     if check:
         print(f"{len(pages)} page(s) have a card to fix, for the links above. Run this script without --check.")
@@ -169,22 +179,22 @@ def self_test():
         git(repo, "init", "-q", "-b", "main")
         for key, value in (("user.name", "t"), ("user.email", "t@example.com"), ("commit.gpgsign", "false")):
             git(repo, "config", key, value)
-        star, no_star = card("pro/stars", "Star a process."), card("pro/stars", "There is no star.", "Track > No stars")
-        search, old = card("pro/search", "Find things."), card("pro/old", "Old page.")
-        made = card("pro/stars", "Star a process.", "Track > Stars")
+        star = card("pro/stars", "Star a process.", "Track > Stars")
+        no_star = card("pro/stars", "There is no star.", "Track > No stars")
+        search, old = card("pro/search", "In other words.", "Search"), card("pro/old", "Old page.", "Old")
         long = "Star a process, " + "and then another one, " * 8
         held = page("Stars", "Star a process.", "How to star.", search)
         on_main = page("A", "a", "Same text.", star)
         write({"pro/stars.mdx": held, "pro/search/index.mdx": page("Search", "Find things.", "How.", star),
-               "pro/old.mdx": page("Old", "Old page.", "Old.", search),
-               "a.mdx": on_main, "b.mdx": page("B", "b", "Old text.", star, old), "c.mdx": page("C", "c", "Text.", old)})
+               "pro/old.mdx": page("Old", "Old page.", "Old.", search), "a.mdx": on_main,
+               "held.mdx": page("H", "h", "Never changed.", no_star), "e.mdx": page("E", "e", "Old text.", no_star)})
         git(repo, "switch", "-q", "-c", "staging")
         os.remove(os.path.join(repo, DOCS, "pro/old.mdx"))
         c_new = page("C", "c", "Text.", search)
         write({"pro/stars.mdx": page("No stars", "There is no star.", "No star.", search),
-               "a.mdx": page("A", "a", "Same text.", no_star),
-               "b.mdx": page("B", "b", "New text.", search, no_star), "c.mdx": c_new,
-               "d.mdx": page("D", "d", "New page.", no_star)})
+               "a.mdx": page("A", "a", "Same text.", no_star), "c.mdx": c_new,
+               "e.mdx": page("E", "e", "New text.", no_star),
+               "b.mdx": page("B", "b", "New text.", search, no_star) + "After the cards.\n"})
         git(repo, "switch", "-q", "-c", "promote")
         write({"pro/stars.mdx": held})
 
@@ -196,20 +206,26 @@ def self_test():
                     run(repo, "main", "staging", True) == 1 and git(repo, "rev-parse", "HEAD") == before),
                    ("the fix runs", run(repo, "main", "staging", False) == 0),
                    ("a page that changed only in such a card is main's copy again", text("a.mdx") == on_main),
-                   ("a changed page gets main's card and keeps its other cards, without main's card for a deleted page",
-                    text("b.mdx") == page("B", "b", "New text.", search, star)),
-                   ("a card that links an unchanged page still ships", text("c.mdx") == c_new),
-                   ("a new page gets a card made from the page main keeps",
-                    text("d.mdx") == page("D", "d", "New page.", made)),
+                   ("a new page gets the card fixed, and keeps its other card and its text",
+                    text("b.mdx") == page("B", "b", "New text.", search, star) + "After the cards.\n"),
+                   ("a changed page's card is fixed even when main has the same card",
+                    text("e.mdx") == page("E", "e", "New text.", star)),
+                   ("a page that is main's copy is left alone, so its pin still holds",
+                    text("held.mdx") == page("H", "h", "Never changed.", no_star)),
+                   ("a card in other words stays when its page is the same on staging", text("c.mdx") == c_new),
                    ("--check passes afterwards", run(repo, "main", "staging", True) == 0),
+                   ("a card is right only with the page's title and the start of its description",
+                    says(star, "Stars", "Star a process. And more.") and not says(star, "tars", "Star a process.")
+                    and says(card_for("x", "A > B", "Open Settings > Billing.", ""), "A > B", "Open Settings > Billing.")
+                    and not says(star, "Stars", "To star a process.") and not says(card("x", ""), "x", "y")),
                    ("a long description is cut at a word, and braces and tags can't break the page",
                     card_for("x", 'A "b"', long, "") == card("x", "Star a process, and then another one, and then "
                                                              "another one, and then another one, and then...", "A b").rstrip()
                     and "> [a] &lt;b> <" in card_for("x", "t", "{a} <b>", ""))]
-        write({"c.mdx": page("C", "c", "Text.", search, card("pro/gone", "g"))})
+        write({"c.mdx": page("C", "c", "Text.", search, old)})
         run(repo, "main", "staging", False)
         results.append(("a card that links a page not on the branch is taken out", text("c.mdx") == c_new))
-        write({"c.mdx": page("C", "c", "Text.", card("pro/gone", "g"))})
+        write({"c.mdx": page("C", "c", "Text.", old)})
         results.append(("it stops, naming the page, when no card would be left",
                         "c.mdx would have no card left" in refuses(lambda: run(repo, "main", "staging", False))))
         git(repo, "switch", "-q", "staging")
