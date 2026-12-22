@@ -260,7 +260,9 @@ because the restore commit must never land on `staging`:
 
 ```bash
 git switch -c promote/<date> origin/staging
+git merge --no-ff -X ours origin/main   # only when main has commits staging lacks
 python3 scripts/promotion-hold-check.py --restore-as-on-main
+python3 scripts/promotion-card-restore.py
 git push -u origin HEAD
 ```
 
@@ -278,6 +280,18 @@ restore. Open the pull request into `main`, merge it with `--merge`, and then
 merge `main` back into `staging` with `-s ours`, as "After a promotion that carried a restore
 commit" says. Skip that merge-back and a later promotion keeps `main`'s copy of those pages even
 after the list is emptied.
+
+Dated 2026-12-22 (#673): `promotion-card-restore.py` keeps `main`'s Related articles cards on a page
+that isn't held but links one that is. A card is written from the title and description of the page it
+links, so `staging`'s card for a held page carries `staging`'s words, and no hold covers the page the
+card sits on. The promotion of 2026-12-22 would have put 34 such pages on tallyfy.com, with "Tallyfy
+has no star or Favorites" and "self-serve" single sign-on among the cards. The script applies the rule
+#500 set for subset ships: a new card goes to `main` only when the page it links has the same title
+and description on the branch as on `staging`. Otherwise the page's whole card block stays `main`'s.
+It writes one commit, `--check` only reports, and it goes after the restore, because it compares the
+restored pages. Merge `main` in first when `git log origin/staging..origin/main` lists anything, or
+the pull request conflicts wherever a subset ship and `staging` changed the same line. `-X ours` keeps
+`staging`'s side of a conflict, so read each conflicted page that isn't held before you push.
 
 **3. A subset ship that changes a held page.** A fix true for both apps still reaches `main` by a
 subset ship off `main`. If the ship changes a held page, re-pin that page to the ship's copy on
