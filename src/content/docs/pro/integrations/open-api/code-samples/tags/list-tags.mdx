@@ -30,12 +30,19 @@ Replace `{org_id}` with your Organization ID.
 
 ### Query parameters (optional)
 
--   `q` (string) - Search by tag name.
+-   `q` (string) - Search by tag name. Finds titles that contain this text, in upper or lower case.
+-   `strict` (string) - Set to `1` along with `q` to match the whole title, with the same upper and lower case.
+-   `auto_generated` (string) - Set to `true` or `false` to list only tags with that `auto_generated` value.
 -   `with` (string) - Include related data. Supported value: `statistics`.
--   `all` (string) - Set to `true` to include auto-generated process tags, which aren't returned by default.
--   `per_page` (integer) - Tags per page. Defaults to `10`.
+-   `fields` (string) - Comma-separated list of fields to return, such as `id,title,color`. Fields you don't list are left out.
+-   `all` (string) - Set to `true` to include auto-generated process tags, which aren't returned by default. Their titles start with `from:`, `task:` or `step:`.
+-   `per_page` (integer) - Tags per page. Defaults to `10`, with a maximum of `100`.
 -   `page` (integer) - Page number for pagination.
--   `sort` (string) - Sort by a property. Prefix with `-` for descending order.
+-   `sort` (string) - Sort by `title`, `color`, `auto_generated`, `active_templates`, `archived_templates`, `active_processes` or `archived_processes`. Prefix with `-` for descending order. Any other value, such as `created_at`, is ignored.
+
+Without a valid `sort`, the tags come back in no fixed order. Add `sort=title` when you read more than one page, so you don't miss a tag or get one twice.
+
+Don't send a `Content-Type: application/json` header with this request. If you do, the list includes the auto-generated process tags even without `all=true`.
 
 ### Code samples
 
@@ -295,9 +302,9 @@ public class TallyfyTagLister
 
 You'll get a `200 OK` response with a JSON object containing a `data` array of tags and `meta` pagination info.
 
-Each tag object contains these fields from the TagTransformer: `id`, `title` (max 30 chars), `color`, `auto_generated`, `created_at`, and `deleted_at`.
+Each tag object contains these fields: `id`, `title` (max 30 chars), `color`, `auto_generated`, `created_at`, `deleted_at`, and `custom_fields`. The last one is `null` when the tag holds no [custom field](/products/pro/integrations/open-api/custom-fields/) values.
 
-If you've requested `with=statistics`, each tag also includes a nested `statistics` object with: `active_template`, `archived_template`, `active_process`, and `archived_process` counts.
+If you've requested `with=statistics`, each tag also includes a `statistics` object. Its `data` holds the `active_template`, `archived_template`, `active_process`, and `archived_process` counts.
 
 ```json
 {
@@ -309,6 +316,7 @@ If you've requested `with=statistics`, each tag also includes a nested `statisti
       "auto_generated": false,
       "created_at": "2025-01-15T10:00:00Z",
       "deleted_at": null,
+      "custom_fields": null,
       "statistics": {
         "data": {
           "active_template": 5,
@@ -330,6 +338,8 @@ If you've requested `with=statistics`, each tag also includes a nested `statisti
   }
 }
 ```
+
+Any member of your organization can call this endpoint, and everyone gets the same tags and counts. The counts include templates and processes that you may not have permission to open.
 
 ---
 
