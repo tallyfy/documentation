@@ -40,11 +40,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **Framework dependencies** in package.json
 - **Worker configuration** (Cloudflare Workers)
 
+**Why this matters**: The /support-docs repository contains the Astro/Starlight framework that renders the documentation. The /documentation repository contains ONLY the content. Mixing these concerns breaks the deployment pipeline and causes build failures.
+
 **Where styling lives**: In /support-docs. To change how a page or a component looks, change it there.
 
 **Where to see it**: The Kitchen Sink page in /support-docs is the sample. Look there to see how a component is drawn before you use it in an article.
-
-**Why this matters**: The /support-docs repository contains the Astro/Starlight framework that renders the documentation. The /documentation repository contains ONLY the content. Mixing these concerns breaks the deployment pipeline and causes build failures.
 
 **Never manually sync content**:
 - **Never copy MDX files from /documentation to /support-docs manually**
