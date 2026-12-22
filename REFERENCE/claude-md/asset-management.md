@@ -489,7 +489,7 @@ Claude Code session. It took no caption text, so it never produced any.
 - `shot_kind` - who makes the picture, for the screenshots index: `main` (a main shot of the app) and `smaller` (a smaller view of the app) are LaunchBrightly's; `email` (one of our emails) is ours; `not-app` is not a screen of Tallyfy's app; empty when nobody has said. A column of its own after the scripts' known ones, so every write keeps it. `main`, `smaller` and `not-app` come from the marked shot list of 3 December 2026 (142 main shots, 60 smaller views). Measured on 2026-12-10, the csv marks 142 rows `main` and 57 `smaller`, so three of the list's smaller views have no row marked for them; `email` is every `tallyfy/pro/email-...-rendered.png` row
 
 Dated 2026-11-05 (#462): the schema had the first 16 columns above until then. One migration
-commit added the other ten, set `source=legacy-unknown` on every row, and left the first 16
+commit added the next ten (all but `shot_kind`), set `source=legacy-unknown` on every row, and left the first 16
 fields of every row unchanged byte for byte. A write now keeps any column the file has that
 the scripts don't know, and a key with no column stops the write with an error. Until then
 `asset_inventory.py` wrote only the 16 columns it knew, so both disappeared without a word.
