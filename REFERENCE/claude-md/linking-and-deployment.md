@@ -288,6 +288,7 @@ card sits on. The promotion of 2026-12-22 would have put 34 such pages on tallyf
 has no star or Favorites" and "self-serve" single sign-on among the cards. The script applies the rule
 #500 set for subset ships: a new card goes to `main` only when the page it links has the same title
 and description on the branch as on `staging`. Otherwise the page's whole card block stays `main`'s.
+A page new to `main` has no block there to keep, so only such cards are taken out of it.
 It writes one commit, `--check` only reports, and it goes after the restore, because it compares the
 restored pages. Merge `main` in first when `git log origin/staging..origin/main` lists anything, or
 the pull request conflicts wherever a subset ship and `staging` changed the same line. `-X ours` keeps

@@ -16,7 +16,8 @@ Run it on a promotion branch, after `promotion-hold-check.py --restore-as-on-mai
 
 For each page the branch changes, it reads every card the branch has and main doesn't. If the page a
 card links has a different title or description on this branch than on staging, or isn't on this branch,
-the page's whole "Related articles" block goes back to main's. The rest of the page is left alone.
+the page's whole "Related articles" block goes back to main's. A page that is new to main has no block to
+go back to, so only those cards are taken out of it. The rest of the page is left alone.
 
 Exit codes: 0 done or nothing to do, 1 --check found a page (or a self-test case failed), 2 could not run.
 """
@@ -71,13 +72,14 @@ def title_and_description(repo, ref, slug):
 
 def pages_to_restore(repo, main, staging):
     """[(path, new text, [slugs])] for each page whose new cards quote a page that differs."""
-    changed = git(repo, "diff", "--name-only", "--no-renames", "--diff-filter=M", main, "HEAD", "--", DOCS)
+    changed = git(repo, "diff", "--name-only", "--no-renames", "--diff-filter=AM", main, "HEAD", "--", DOCS)
     result = []
     for path in changed.splitlines():
-        _, main_cards = split_cards(git(repo, "show", f"{main}:{path}"))
+        on_main = git(repo, "show", f"{main}:{path}", missing_ok=True)
+        main_cards = split_cards(on_main)[1] if on_main is not None else ""
         body, cards = split_cards(git(repo, "show", f"HEAD:{path}"))
         known = set(CARD.findall(main_cards))
-        differ = []
+        differ, dropped = [], cards
         for card in CARD.findall(cards):
             link = HREF.search(card)
             if card in known or not link:
@@ -86,8 +88,11 @@ def pages_to_restore(repo, main, staging):
             here = title_and_description(repo, "HEAD", slug)
             if here is None or here != title_and_description(repo, staging, slug):
                 differ.append(slug)
-        if differ:
+                dropped = dropped.replace(card + "\n", "").replace(card, "")
+        if differ and on_main is not None:
             result.append((path, body + main_cards, differ))
+        elif differ:
+            result.append((path, body + dropped if CARD.search(dropped) else body.rstrip() + "\n", differ))
     return result
 
 
@@ -104,7 +109,7 @@ def run(repo, main, staging, check):
         print("No new card quotes a page that differs from staging's copy. Nothing to do.")
         return 0
     if check:
-        print(f"{len(pages)} page(s) need main's card block back. Run this script without --check.")
+        print(f"{len(pages)} page(s) carry such a card. Run this script without --check.")
         return 1
     for path, text, _ in pages:
         with open(os.path.join(repo, path), "w", encoding="utf-8", newline="") as handle:
@@ -112,7 +117,7 @@ def run(repo, main, staging, check):
     git(repo, "commit", "-q", "-m",
         f"Keep main's Related articles cards on {len(pages)} page(s) for this promotion",
         "--", *[path for path, _, _ in pages])
-    print(f"Put main's card block back on {len(pages)} page(s), in one commit.")
+    print(f"Put main's cards back, or took such a card out of a new page, on {len(pages)} page(s), in one commit.")
     return 0
 
 
@@ -148,7 +153,9 @@ def self_test():
                "a.mdx": page("A", "a", "Same text.", ("pro/stars", "There is no star.")),
                "b.mdx": page("B", "b", "New text.", ("pro/stars", "There is no star.")),
                "c.mdx": fine_new, "pro/gone.mdx": page("Gone", "g", "Held off main."),
-               "d.mdx": page("D", "d", "New page.")})
+               "d.mdx": page("D", "d", "New page.", ("pro/stars", "There is no star."),
+                             ("pro/search", "Find things.")),
+               "e.mdx": page("E", "e", "New page.", ("pro/stars", "There is no star."))})
         git(repo, "switch", "-q", "-c", "promote")
         os.remove(os.path.join(repo, DOCS, "pro/gone.mdx"))
         write({"pro/stars.mdx": old_star})
@@ -164,6 +171,10 @@ def self_test():
                    ("a page with new text keeps the text and gets main's cards",
                     text("b.mdx") == both.replace("Old text.", "New text.")),
                    ("a card that links an unchanged page still ships", text("c.mdx") == fine_new),
+                   ("a new page loses only the card that quotes a differing page",
+                    text("d.mdx") == page("D", "d", "New page.", ("pro/search", "Find things."))),
+                   ("a new page whose every card quotes one loses the whole block",
+                    HEADING not in text("e.mdx") and "New page." in text("e.mdx")),
                    ("--check passes afterwards", run(repo, "main", "staging", True) == 0)]
         write({"c.mdx": page("C", "c", "Same text.", ("pro/gone", "g"))})
         results.append(("a card that links a page not on the branch is found",
