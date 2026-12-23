@@ -64,6 +64,8 @@ CAPTION_COLUMNS = ("ai_caption_alt", "ai_caption_descriptive", "ai_caption_seo")
 # Cleared when an image's bytes change, unless its sidecar gives a new value: they described
 # the old image (the #469 review found replace kept stale provenance).
 PROVENANCE_CLEARED_ON_CHANGE = ("captured_at", "source_description", "source_ref", "app_url")
+# location_source of a row whose clicks and address were copied from the marked row of the same shot.
+EARLIER_SHOT = "earlier-shot"
 # Sidecar key -> CSV column, for the columns a sidecar fills directly.
 SIDECAR_COLUMNS = {"app_url": "app_url", "captured_at": "captured_at",
                    "description": "source_description", "recipe_id": "source_ref"}
@@ -390,26 +392,26 @@ def _new_row(inventory, old, rel, data, digest, key, usage, sidecar, etag, now_i
         for column in PROVENANCE_CLEARED_ON_CHANGE:
             row[column] = ""
     sidecar = sidecar or {}
-    if row.get("location_source") != "launchbrightly":
-        # LaunchBrightly didn't give the place, so an address here came from a marked row, and that
-        # row may no longer match. The sidecar or the marked row puts it back below.
+    if row.get("location_source") == EARLIER_SHOT:
+        # The marked row it was copied from may no longer match. If it does, it's copied again below.
         row["app_url"] = ""
     for key_name, column in SIDECAR_COLUMNS.items():
         if sidecar.get(key_name):
             row[column] = sidecar[key_name]
     screen = sidecar.get("screen") or sidecar.get("title")
-    # The marked row's clicks and address go together. A place or an address in the sidecar beats
-    # them. A title doesn't, because it names the picture and not the way to its screen.
+    # The marked row's clicks and address go together. A place in the sidecar beats them, and so does
+    # an address LaunchBrightly gave, now or earlier for this same image, which is the only kind left
+    # in the row here. A title doesn't, because it names the picture and not the way to its screen.
     carries = bool(marked and marked.get("app_screen") and marked.get("app_url")
-                   and not sidecar.get("screen") and not sidecar.get("app_url"))
+                   and not sidecar.get("screen") and not row.get("app_url"))
     if screen and not carries:
         row["app_screen"], row["location_source"] = screen, "launchbrightly"
     elif (not screen and old is not None and not changed
           and old.get("location_source") == "launchbrightly"):
         pass  # LaunchBrightly said where it was taken, and the image has not changed
     elif carries:
-        for column in ("app_screen", "app_url", "location_source"):
-            row[column] = marked[column]
+        row.update({"app_screen": marked["app_screen"], "app_url": marked["app_url"],
+                    "location_source": EARLIER_SHOT})
     else:
         row["app_screen"] = (use["screen"] or "") if use else ""
         row["location_source"] = "inferred"
@@ -900,6 +902,8 @@ def self_test():
                      dict(place, filename="told.png", r2_key="tallyfy/pro/told.png", shot_kind="smaller"),
                      dict(place, filename="titled.png", r2_key="tallyfy/pro/titled.png", shot_kind="main"),
                      dict(place, filename="addressed.png", r2_key="tallyfy/pro/addressed.png", shot_kind="main"),
+                     dict(place, filename="address-marked.png", r2_key="tallyfy/pro/address-marked.png",
+                          shot_kind="main"),
                      dict(place, filename="twice.png", r2_key="a/twice.png", shot_kind="main"),
                      dict(place, filename="twice.png", r2_key="b/twice.png", shot_kind="smaller"),
                      dict(place, filename="gone.png", r2_key="tallyfy/pro/gone.png", shot_kind="retired")]
@@ -907,12 +911,15 @@ def self_test():
             writer = csv.DictWriter(f, [*AssetInventory.COLUMNS, "shot_kind"], restval="", lineterminator="\n")
             writer.writeheader()
             writer.writerows([_Scratch.LEGACY, *old_shots])
-        names = ("old-shot", "told", "titled", "addressed", "twice", "gone", "new-name")
+        names = ("old-shot", "told", "titled", "addressed", "address-marked", "address-only", "twice", "gone",
+                 "new-name")
         s7.commit("Add", files={
             **{f"{root}{n}.png": PNG_A + n.encode() for n in names},
             f"{root}told.json": '{"screen": "Their words"}',
             f"{root}titled.json": '{"title": "Their title"}',
             f"{root}addressed.json": '{"title": "Their title", "app_url": "/their-org/tasks"}',
+            f"{root}address-marked.json": '{"app_url": "/their-org/tasks"}',
+            f"{root}address-only.json": '{"app_url": "/their-org/tasks"}',
             f"{DOCS}/a.mdx": _article("Page", "\n\n".join(f"![Alt](/{root}{n}.png)" for n in names))})
         rc, out, built = run(s7, _FakeR2())
         r = s7.rows()
@@ -947,17 +954,23 @@ def self_test():
             if row["r2_key"] == "tallyfy/pro/Old-Shot.png":
                 row.update({"shot_kind": "retired", "app_url": ""})
         s7.inventory().write_inventory(rows)
-        s7.commit("Retire one, name the place of another, and drop a third one's sidecar",
-                  files={f"{root}titled.json": '{"screen": "Their words"}'},
-                  remove=[f"{root}addressed.json"])
+        article = (s7.repo / DOCS / "a.mdx").read_text(encoding="utf-8")
+        s7.commit("Retire one, name the place of another, take the address out of three, rename the article",
+                  files={f"{root}titled.json": '{"screen": "Their words"}',
+                         f"{root}address-marked.json": '{"description": "No address now"}',
+                         f"{DOCS}/a.mdx": article.replace("Page", "Renamed")},
+                  remove=[f"{root}addressed.json", f"{root}address-only.json"])
         rc, out, built = run(s7, _FakeR2())
         got = seen(s7.rows())
         check("a carried address goes when the old row is retired later",
-              rc == 0 and got["old-shot"] == ("main", "Page", ""), f"{got} {out}")
+              rc == 0 and got["old-shot"] == ("main", "Renamed", ""), f"{got} {out}")
         check("a carried address goes when the sidecar names another place later",
               got["titled"] == ("main", "Their words", ""), str(got))
         check("LaunchBrightly's own place and address stay when only the sidecar goes",
               got["addressed"] == theirs, str(got))
+        check("an address LaunchBrightly gave by itself stays when the sidecar goes or drops it",
+              (got["address-only"], got["address-marked"])
+              == (("", "Renamed", "/their-org/tasks"), ("main", "Renamed", "/their-org/tasks")), str(got))
 
         # 11. A commit to the CSV by LaunchBrightly stops everything.
         s6 = _Scratch(tmp, "lb-csv")
