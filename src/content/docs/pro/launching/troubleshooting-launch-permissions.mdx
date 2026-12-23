@@ -13,7 +13,7 @@ title: Troubleshooting permissions
 
 ## How to fix common process launch problems
 
-Anyone in your organization can launch a process from a template unless its launch permission is limited to other people. Administrators and template owners can always launch.
+Anyone in your organization can launch a process from a template unless its launch permission is limited to other people. Administrators and template owners can always launch. Here's how to fix the most common issues.
 
 ### Why can't a Standard member launch a process?
 
@@ -22,10 +22,10 @@ Anyone in your organization can launch a process from a template unless its laun
 **Cause**: The template's launch permission (`process_launch`) is limited to certain people, and this member isn't one of them, by name or through a group. Administrators and template owners bypass this check.
 
 **Solution**:
-1. Have an administrator open the template and click **Settings**.
-2. Open the **Permissions** tab.
-3. Under **Launch processes**, choose **Everyone**, or choose **Custom** and add the Standard member.
-4. Click **Save changes**.
+1. Have an Administrator edit the template
+2. Go to the **Permissions** tab
+3. Enable launch permission for the specific Standard member or "All Members"
+4. Save the template
 
 :::note
 You can't launch a draft template. If dual versioning's enabled, the template must be in a published state.
@@ -33,25 +33,31 @@ You can't launch a draft template. If dual versioning's enabled, the template mu
 
 ### Why is the launcher being added to unassigned steps?
 
-**Problem**: When a process is launched, the launcher appears as an assignee on steps that have no assignee.
+**Problem**: When a process is launched, the launcher appears as an assignee on steps that have no one assigned.
 
-**Cause**: **Whoever launches** is in those steps' assignee pickers (it saves the `assign_run_starter` setting). It only fills steps with no assignee, so a step that already has a member or group, or a job title someone filled at launch, isn't affected. On the launch screen, guests don't count, so a step assigned only to guests, including a guest entered at launch, gets the launcher added beside them. A launch through the API or a public kick-off form leaves a guest-only step with just its guests.
+**Cause**: The "Assign launcher automatically" setting (`assign_run_starter`) is enabled on those steps. It only fills steps with nobody assigned, so steps that already have a member or group assigned aren't affected. One exception on the launch screen: a step assigned only to guests still gets the launcher added beside the guests.
 
 **Solution**:
-1. Edit the template.
-2. For each affected step, open its assignee picker and take **Whoever launches** out.
+1. Edit the template
+2. For each affected step, open the **Advanced** tab
+3. Turn OFF "Assign launcher automatically"
+4. Save the template
 
 ### Why do Magic Links fail with kick-off forms?
 
-**Problem**: The template has required kick-off fields, and opening its Magic Link shows the kick-off form instead of starting the process.
+**Problem**: A Magic Link doesn't launch the process when the template has required kick-off form fields.
 
-**Cause**: Magic Links can pass kick-off field values through the `ko_fields` URL parameter. If required fields aren't included or are empty, Tallyfy blocks the launch.
+**Cause**: Magic Links can pass kick-off field values through the `ko_fields` URL parameter. If required fields aren't included or are empty, Tallyfy blocks the launch and shows the form instead.
 
-**Solutions**: Put every required value in the Magic Link's `ko_fields` parameter. If a field doesn't need an answer before launch, make it optional. For people outside your organization who have to fill in the fields themselves, use a public kick-off form. And when the values live in another system, middleware such as Power Automate or Zapier can supply all of them for you.
+**Solutions**:
+1. **Pass all required values** in the Magic Link's `ko_fields` parameter
+2. **Make fields optional** if they don't need to be required
+3. **Use public kick-off forms** for external users who need to fill out fields manually
+4. **Use middleware** like Power Automate or Zapier to supply all required values programmatically
 
 ### Why can't I map dropdown fields in Power Automate?
 
-**Problem**: A flow passes a Tallyfy dropdown answer to another system, and that system doesn't get the plain text of the option someone picked.
+**Problem**: Dropdown field values from Tallyfy don't map correctly to other systems.
 
 **Cause**: Tallyfy dropdown fields return JSON objects with three properties (`id`, `text`, `value`) - not plain text strings.
 
@@ -71,26 +77,30 @@ if(empty(body('Parse_JSON')?['dropdownField']), '', body('Parse_JSON')?['dropdow
 
 **Problem**: API calls to launch processes return permission errors even with valid credentials.
 
-**Cause**: The template's launch permission (`process_launch`) is limited to certain people, and the API user isn't one of them, by name or through a group. Administrators and template owners are exempt.
+**Cause**: The template's launch permission (`process_launch`) is limited to certain people, and the API user isn't one of them, by name or through a group. Admin users and template owners are exempt.
 
-**Solutions**: Start by signing in to Tallyfy as the same user and launching the template by hand, which confirms what that account is allowed to do. If it's a Standard member, grant it launch permission. The template might also be limited to specific members only. Administrator credentials can launch from every template.
+**Solutions**:
+1. **Use Administrator credentials** for full launch access across all templates
+2. **Grant launch permission** to the specific user if they're a Standard member
+3. **Verify template restrictions** - the template might be limited to specific members only
+4. **Test manually first** - try launching with the same user account in Tallyfy's UI to confirm permissions
 
-### What should I check before rolling out a template?
+### Checklist for avoiding launch issues
 
 | Area | What to check |
 |------|--------------|
-| Permissions | Set who can launch when you create the template, then try a launch from a Standard member's account before rollout. |
-| Assignments | Decide whether **Whoever launches** should be in each step's assignee picker. It only affects steps with no member, group or filled-in job title. From the launch screen, that includes guest-only steps. |
-| Magic Links | Put every required kick-off field value in `ko_fields`, and try the link with sample data before you send it out. |
+| Permissions | Set launch permissions when creating templates. Test with Standard member accounts before rollout. |
+| Assignments | Decide whether "Assign launcher automatically" should be on or off for each step. It only affects steps with nobody assigned, plus guest-only steps on the launch screen. |
+| Magic Links | Include all required kick-off field values in `ko_fields`. Test with sample data first. |
 | API setup | Confirm the API user can launch the template. Use Parse JSON for dropdown fields in Power Automate. |
-| Draft state | Publish the template before anyone tries to launch it. |
+| Draft state | Publish the template before trying to launch. You can't launch draft templates. |
 
 import { CardGrid, LinkTitleCard } from "~/components";
 
 ## Related articles
 <CardGrid>
-<LinkTitleCard header="<b>Edit Templates > Launch options</b>" href="/products/pro/documenting/templates/edit-templates/launch-options/" > Launch options holds everything about how a process starts from a template. Set up the kick-off... </LinkTitleCard>
 <LinkTitleCard header="<b>Triggers > Launch via a kick-off form</b>" href="/products/pro/launching/triggers/kick-off-forms/" > Kick-off forms collect information before a Tallyfy template launches and pass that data into... </LinkTitleCard>
 <LinkTitleCard header="<b>Triggers > Launch via a magic link</b>" href="/products/pro/launching/triggers/magic-links/" > Magic links in Tallyfy are special URLs that let logged-in users trigger actions like launching... </LinkTitleCard>
-<LinkTitleCard header="<b>Launching > Launch from a form</b>" href="/products/pro/launching/how-to-launch-a-tallyfy-process-from-a-webform/" > External web forms can automatically launch Tallyfy processes. Use a public kick-off form link... </LinkTitleCard>
+<LinkTitleCard header="<b>Members > Manage member permissions</b>" href="/products/pro/documenting/members/how-do-i-manage-member-permissions-in-tallyfy/" > Administrators can control what Standard members do in Tallyfy. Set five permissions (edit... </LinkTitleCard>
+<LinkTitleCard header="<b>Processes > Launch process</b>" href="/products/pro/integrations/open-api/code-samples/processes/launch-process/" > Tallyfy's Launch Process API endpoint (POST to /organizations/[org_id]/runs) lets you start a... </LinkTitleCard>
 </CardGrid>
