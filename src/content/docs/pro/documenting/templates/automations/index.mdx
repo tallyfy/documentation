@@ -5,7 +5,7 @@ description: A Tallyfy automation pairs conditions with actions on a template, s
   step visibility, assignments, deadlines, and webhooks so workflows route themselves
   without manual intervention.
 id: 43a1d5364c1ddd74708eb754f65105c9
-lastUpdated: 2026-12-03
+lastUpdated: 2026-12-23
 sidebar:
   order: 1
 title: Automations
@@ -20,7 +20,7 @@ import { Audience } from "~/components";
 | What Tallyfy does | Why it matters in the age of AI |
 |---|---|
 | Define process steps | You can't automate anything without a recipe. |
-| Hand small tasks to AI | Massive reduction in mistakes, omissions, and hallucination. |
+| Hand small tasks to AI | A small, clear task leaves AI less room to skip a step or make something up. |
 | People approve work | Accountability. You can't blame AI for mistakes. |
 | Hybrid people + AI tasks | AI can't do every task in a process. |
 | Track real-time status | Tracking AI sessions at scale is a nightmare. |
@@ -58,6 +58,7 @@ Conditions tell the automation *when* to fire. Two categories:
 **Step conditions** - based on what happens to a task:
 - Task completed, reopened, approved, rejected, acknowledged, or expired
 - Task not assigned
+- Deadline is overdue, at the deadline or after a grace period you set
 
 **Form field conditions** - based on data entered in step form fields or kick-off form fields:
 - **contains** / **does not contain** a value
@@ -68,9 +69,19 @@ Conditions tell the automation *when* to fire. Two categories:
 
 You can combine multiple conditions with AND/OR logic.
 
-In the new Tallyfy client, the automations screen starts a rule's conditions with the word **When**, and its actions with **Then**. **When** there means the same as **IF** here. The new client isn't generally available yet.
+On the automations screen, a rule's conditions start with the word **When**, and its actions with **Then**. **When** there means the same as **IF** here.
 
-{/* GA-SENSITIVE: the sentence above saying the new client isn't generally available becomes wrong at the new client's general availability. Delete it then. */}
+As you build a rule, its title reads the whole rule as one sentence, and **Still needed** lists any part you haven't picked yet. A name is optional. A rule without one is listed by its sentence.
+
+A template with no automations opens on **Make this template do some of the work**, with a list of recipes under it. Each recipe is filled in from your template's own steps and fields, and shows the rule it would make:
+
+- **Assign the next step to whoever is picked** needs an assignee picker field with a step after it.
+- **Skip a step based on an answer** needs a dropdown or radio field, with at least one option, and a step after it.
+- **Set a deadline from a date field** needs a date field with a step after it.
+- **Send an email a few days before a date** needs a date field with an **Email** step after it that sends itself on the deadline. It makes that step due 3 days before the date, and you change the number in the step's **Deadline** row. If the date is fewer than 3 days away, the email goes out the next time Tallyfy checks, within a few minutes.
+- **Send work back when it's rejected** needs an approval step with a step before it. When the approval is rejected, it reopens the step right before the approval.
+
+A recipe your template can't fill isn't shown. **Start from scratch** opens a blank rule. A recipe only fills in a draft, and nothing is saved until you click **Save**.
 
 #### Actions (the "THEN" part)
 
@@ -80,7 +91,10 @@ When conditions are met, Tallyfy fires one or more actions on a target step:
 - **Assignment** - add assignees, replace all of them, or clear them all from a task
 - **Deadline** - set a deadline before or after a starting point you choose, in minutes, hours, days, weeks, or months
 - **Status** - reopen a completed task (useful for approval loops)
-- **Webhook** - send an HTTP request to an external URL when conditions are met. You can only add this one through the API today; in the editor, use a step's own **Emit a webhook when this task is completed?** setting instead
+- **Webhook** - send an HTTP request to an external URL when conditions are met. In the editor, pick **Call a webhook**
+- **Escalation** - Tallyfy Bot comments on a task, mentions the members or groups you pick, and emails each of them. In the editor, pick **Raise escalation comment**
+
+A step can also send a webhook when it's completed, with no automation. Turn on **Send webhooks from this step** under **Outbound webhooks** in the step's **Advanced** panel. To open it, click **More settings** at the end of the step's **More** line.
 
 :::note
 Visibility and deadline actions can only target each step once within a single automation.
@@ -92,12 +106,26 @@ An automation runs **at most once per process**. Tallyfy checks automations when
 launches and when a task is completed or reopened. Nothing watches a form field and reacts when
 its value changes.
 
-That one sentence explains most of the surprises people hit, so it has its own page: [when an
-automation runs](/products/pro/documenting/templates/automations/when-automations-run/).
+[When an automation runs](/products/pro/documenting/templates/automations/when-automations-run/)
+covers this rule in full.
+
+### Test before you launch
+
+An automation can wait for an answer that isn't possible, so its step stays hidden. A deadline can
+count from a step that doesn't happen.
+If two automations act on the same step, for example one shows it and one hides it, the result
+depends on which one Tallyfy applies last.
+
+Connected AI can walk every path through your template and tell you what is broken, without
+launching anything or involving anyone. Just ask: **"Test my template and tell me what is
+broken."** See [Test automations and templates without launching a
+process](/products/pro/integrations/mcp-server/template-testing/).
+
+You can also describe a rule in your own words to a connected AI, and it builds the automation on your template. See [set up automations in plain language](/products/pro/integrations/byo-ai/use-cases/set-up-automation-rules-in-plain-language/).
 
 ### Naming your automations
 
-Good names save time when debugging. Be specific:
+A name is optional, but a specific one tells your rules apart in a long list:
 
 - "Show steps for USA customers only" beats "Customer automation"
 - "Assign to manager if urgent" beats "Automation 1"
@@ -112,21 +140,10 @@ Browse [automation examples](/products/pro/documenting/templates/automations/exa
 
 import { CardGrid, LinkTitleCard } from "~/components";
 
-:::tip[Check your automations before anyone runs the process]
-A step can end up hidden on every path, or a deadline can count from a step that never happens.
-If two automations act on the same step, for example one shows it and one hides it, the result
-depends on which one Tallyfy applies last.
-
-Connected AI can walk every path through your template and tell you what is broken, without
-launching anything or involving anyone. Just ask: **"Test my template and tell me what is
-broken."** See [Test a template before anyone runs
-it](/products/pro/integrations/mcp-server/template-testing/).
-:::
-
 ## Related articles
 <CardGrid>
-<LinkTitleCard header="<b>Automations > Actions</b>" href="/products/pro/documenting/templates/automations/actions/" > Automation actions are the Then half of an automation. They automatically assign people, adjust... </LinkTitleCard>
 <LinkTitleCard header="<b>Use Cases > Set up automations in plain language</b>" href="/products/pro/integrations/byo-ai/use-cases/set-up-automation-rules-in-plain-language/" > Describe an automation in plain language to your connected AI instead of using the automation... </LinkTitleCard>
+<LinkTitleCard header="<b>Automations > Actions</b>" href="/products/pro/documenting/templates/automations/actions/" > Automation actions are the Then half of an automation. They automatically assign people, adjust... </LinkTitleCard>
 <LinkTitleCard header="<b>Automations > Conditionals</b>" href="/products/pro/documenting/templates/automations/conditionals/" > Tallyfy's conditional logic is the IF/WHEN half of an automation. It checks kick-off and step... </LinkTitleCard>
 <LinkTitleCard header="<b>Conditionals > Conditionals (IF/WHEN) explained</b>" href="/products/pro/documenting/templates/automations/conditionals/conditionals-explained/" > Conditionals are the IF/WHEN part of Tallyfy automations. They check whether step statuses or... </LinkTitleCard>
 </CardGrid>

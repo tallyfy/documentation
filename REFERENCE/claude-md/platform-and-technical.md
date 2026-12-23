@@ -95,7 +95,7 @@
 
 4. **Heading Sentence Case Rules** (MANDATORY):
 
-   All headings at ALL levels (##, ###, ####) MUST use sentence case. This makes content look less AI-generated and more human-written.
+   All headings at ALL levels (##, ###, ####) MUST use sentence case.
 
    **What sentence case means:**
    - Only the FIRST word is capitalized

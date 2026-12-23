@@ -559,7 +559,8 @@ def empty_as_on_main(holds_path, keep=()):
     write_pins(holds_path, kept)
     log(f"Removed {len(pins) - len(kept)} {AS_ON_MAIN} line(s) from {holds_path} and kept "
         f"{len(kept)}. Every page a removed line held ships with the next promotion. After it "
-        f"merges, this must list only paths on a presence hold or a kept line:")
+        f"merges, this must list only paths on a presence hold or a kept line, and pages whose "
+        f"cards promotion-card-restore.py fixed:")
     log("  git fetch origin && git diff --stat <promoted staging commit> origin/main -- src/content/docs/")
     return 0
 
