@@ -295,7 +295,9 @@ and fails when it cannot read every commit in it.
 Dated 2026-12-23 (#730): two other limits did not change. The gate reads at most 500 pushes since that
 run, and the newest 1,000 commits on `staging` came with 470 (measured that day). GitHub refuses an issue
 text of more than 65,536 characters, and each LaunchBrightly commit that stops the run adds about 310. So
-a stop of more than about 200 such commits ends as could not decide, with no issue to accept.
+a stop of more than about 200 such commits at once ends as could not decide. If no gate issue is open
+yet, there is then none to accept. If an earlier, smaller stop opened one, that issue stays open, and
+closing it as completed accepts the commits it lists, so the next run has fewer left.
 
 One exception (#548): LaunchBrightly's merge of its own pull request into `staging`. On
 `staging`, a commit LaunchBrightly (`launchbrightly[bot]`, user id 270903805) authored or
