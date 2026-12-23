@@ -486,7 +486,7 @@ Claude Code session. It took no caption text, so it never produced any.
 - `needs_caption` - `yes`|`no` (based on file type)
 - `source` - who made the image: `manual` (sent with `orchestrator.py upload` or `replace`), `launchbrightly` (committed under `screenshots/launchbrightly/` and uploaded by the `repo-screenshots` pipeline job, see "Screenshots committed to this repository (LaunchBrightly)" above), or `legacy-unknown` (a row from before 2026-11-05, or a skeleton row `sync` added)
 - `repo_path` - for an image committed to this repository, the root-relative path articles link, such as `/screenshots/launchbrightly/task-list.png`; the support-docs build is to swap it for `production_url`. Empty for an image that lives only on R2
-- `app_screen` - where in the app the image was taken, such as `Template editor, step settings`
+- `app_screen` - where in the app the image was taken, as the clicks that reach it, such as `Settings > Organization > Members`
 - `app_url` - the app URL of that screen, path only
 - `location_source` - who supplied `app_screen` and `app_url`: `launchbrightly`, or `inferred` when it was worked out from the image and its article
 - `captured_at` - when the image was captured, ISO 8601
