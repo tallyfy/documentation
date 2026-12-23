@@ -235,7 +235,8 @@ Dated 2026-12-23 (#720): a picture sent again under its old file name keeps its 
 row with a `shot_kind` has that name, whatever the case of its letters, the new row takes its
 `shot_kind`. It takes its `app_screen` and `app_url` too, when the sidecar gives no place and the
 old row has both. A `title` alone is not a place. A picture sent under a new name keeps neither. A
-`retired` row gives nothing to a new picture. A copied place has `earlier-shot` as its
+`retired` row gives nothing to a new picture. Two pictures with one name, in different folders, take
+nothing either. A copied place has `earlier-shot` as its
 `location_source`. When the old row stops matching, the copied address goes too. An address that
 LaunchBrightly gave stays until the picture changes.
 
