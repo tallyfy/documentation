@@ -394,11 +394,16 @@ def _new_row(inventory, old, rel, data, digest, key, usage, sidecar, etag, now_i
         if sidecar.get(key_name):
             row[column] = sidecar[key_name]
     screen = sidecar.get("screen") or sidecar.get("title")
-    if screen:
+    # The marked row's clicks and address go together. A place or an address in the sidecar beats
+    # them. A title doesn't, because it names the picture and not the way to its screen.
+    carries = bool(marked and marked.get("app_screen") and marked.get("app_url")
+                   and not sidecar.get("screen") and not sidecar.get("app_url"))
+    if screen and not carries:
         row["app_screen"], row["location_source"] = screen, "launchbrightly"
-    elif old is not None and not changed and old.get("location_source") == "launchbrightly":
+    elif (not screen and old is not None and not changed
+          and old.get("location_source") == "launchbrightly"):
         pass  # LaunchBrightly said where it was taken, and the image has not changed
-    elif marked and marked.get("app_screen") and marked.get("app_url") and not sidecar.get("app_url"):
+    elif carries:
         for column in ("app_screen", "app_url", "location_source"):
             row[column] = marked[column]
     else:
@@ -889,6 +894,7 @@ def self_test():
                      dict(place, filename="Old-Shot.png", r2_key="tallyfy-demo/pro/Old-Shot.png",
                           app_screen="Somewhere else", shot_kind=""),
                      dict(place, filename="told.png", r2_key="tallyfy/pro/told.png", shot_kind="smaller"),
+                     dict(place, filename="titled.png", r2_key="tallyfy/pro/titled.png", shot_kind="main"),
                      dict(place, filename="twice.png", r2_key="a/twice.png", shot_kind="main"),
                      dict(place, filename="twice.png", r2_key="b/twice.png", shot_kind="smaller"),
                      dict(place, filename="gone.png", r2_key="tallyfy/pro/gone.png", shot_kind="retired")]
@@ -896,19 +902,26 @@ def self_test():
             writer = csv.DictWriter(f, [*AssetInventory.COLUMNS, "shot_kind"], restval="", lineterminator="\n")
             writer.writeheader()
             writer.writerows([_Scratch.LEGACY, *old_shots])
-        names = ("old-shot", "told", "twice", "gone", "new-name")
+        names = ("old-shot", "told", "titled", "twice", "gone", "new-name")
         s7.commit("Add", files={
             **{f"{root}{n}.png": PNG_A + n.encode() for n in names},
             f"{root}told.json": '{"screen": "Their words"}',
+            f"{root}titled.json": '{"title": "Their title"}',
             f"{DOCS}/a.mdx": _article("Page", "\n\n".join(f"![Alt](/{root}{n}.png)" for n in names))})
         rc, out, built = run(s7, _FakeR2())
         r = s7.rows()
-        got = {n: tuple(r.get(f"/{root}{n}.png", {}).get(c) for c in ("shot_kind", "app_screen", "app_url"))
-               for n in names}
+
+        def seen(rows):
+            return {n: tuple(rows.get(f"/{root}{n}.png", {}).get(c)
+                             for c in ("shot_kind", "app_screen", "app_url")) for n in names}
+
+        got = seen(r)
         check("GREEN a new image with the file name of one marked row takes its kind, clicks and address",
               rc == 0 and got["old-shot"] == ("main", place["app_screen"], place["app_url"]), f"{got} {out}")
         check("a sidecar's own place wins, and the kind still carries over",
               got["told"] == ("smaller", "Their words", ""), str(got))
+        check("a sidecar with only a title is not a place, so the clicks and address carry over",
+              got["titled"] == got["old-shot"] and got["titled"][2] == place["app_url"], str(got))
         check("a name on two marked rows, or on none, carries nothing over",
               got["twice"] == got["new-name"] == ("", "Page", ""), str(got))
         check("a retired row gives a new picture neither its kind nor its place",
