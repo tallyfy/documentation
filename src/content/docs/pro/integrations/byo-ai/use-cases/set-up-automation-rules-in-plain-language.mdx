@@ -54,7 +54,7 @@ Set up these automations on the Employee Onboarding template in Tallyfy:
 3. If the start date is less than 7 days away, set all deadlines to 1 day instead of 3.
 ```
 
-**What happens**: ChatGPT reads the template structure to locate each step and form field mentioned. It then creates each automation in sequence, showing you the tool calls as they happen - useful for tracking exactly which condition maps to which action. For the department condition, it creates a show-step automation tied to the department dropdown field. For the contractor condition, it creates a hide-step automation. For the deadline condition, it sets up a deadline adjustment scoped to the start date field. You'll see a summary of all three once they're created in Tallyfy.
+**What happens**: ChatGPT reads the template structure to locate each step and form field mentioned. It then creates each automation in sequence, showing you the tool calls as they happen. Two of them show or hide a step, based on the department dropdown and the employee type. The third is a deadline adjustment scoped to the start date field. You'll see a summary of all three once they're created in Tallyfy.
 
   </TabItem>
   <TabItem label="Copilot">
@@ -70,7 +70,7 @@ I need automations on the Support Ticket template:
 - Priority Low → assign to self-service queue and set deadline to 3 days
 ```
 
-**What happens**: Copilot reads the template to find the priority field and existing step assignments, then creates three separate automations, one per priority level. Each one combines an assignment change and a deadline adjustment in the same action set. Because Copilot lives inside Microsoft 365, you can describe automations directly from emails, Teams conversations, or documents that already contain your support routing logic - copy the relevant section and paste it straight in rather than retyping.
+**What happens**: Copilot reads the template to find the priority field and existing step assignments, then creates three separate automations, one per priority level. Each one combines an assignment change and a deadline adjustment in the same action set. Because Copilot lives inside Microsoft 365, you can describe automations directly from emails, Teams conversations, or documents that already contain your support routing logic.
 
   </TabItem>
   <TabItem label="Gemini">
@@ -119,15 +119,13 @@ The AI maps your natural language to Tallyfy's automation types:
 
 Once the automations are created, the AI summarizes them in plain language so you can verify the logic before testing. Something like: "I created two automations. The first hides the Legal Review step when deal value is less than $10,000. The second adds VP of Sales as an approver on Final Approval when deal value is greater than $50,000."
 
-That confirmation is worth reading carefully - it's the fastest way to catch a misread condition before it affects live processes.
-
 ### Common automation patterns
 
 **Conditional step visibility**
 
 "If [field value matches condition], show/hide [step name]"
 
-This is the most common pattern. Steps that don't apply get hidden; steps needed in special cases get revealed. Real examples:
+This is the most common pattern. For example:
 
 - "If the department is HR, show the HRIS Access Setup step"
 - "If the project type is Internal, skip the Client Sign-off step"
@@ -139,7 +137,7 @@ The condition can be a dropdown selection, a checkbox, a number comparison, a da
 
 "If [condition], assign [step] to [person or group]"
 
-Route tasks to different people based on the data in your process. Useful when the same step should go to different approvers depending on deal size, department, geography, or any other field.
+The same step can go to different approvers depending on deal size, department, geography, or any other field.
 
 - "If the region is EMEA, assign the Compliance Review step to the EU Legal team"
 - "If the budget exceeds $100,000, assign Final Approval to the CFO instead of the department head"
@@ -151,7 +149,7 @@ Note that assignment automations add or change assignees - they don't remove exi
 
 "If [condition], set deadline to [time period]"
 
-Tighten or extend deadlines based on priority, urgency, or other criteria. The time period can be minutes, hours, days, weeks or months. Tallyfy counts it in calendar time, then moves a deadline that lands outside your [work week](/products/pro/settings/org-settings/how-to-adjust-task-deadlines-to-work-week/) onto working time. There's no business-day count, so for two working weeks ask for 14 days.
+The time period can be minutes, hours, days, weeks or months. Tallyfy counts it in calendar time, then moves a deadline that lands outside your [work week](/products/pro/settings/org-settings/how-to-adjust-task-deadlines-to-work-week/) onto working time. There's no business-day count, so for two working weeks ask for 14 days.
 
 - "If priority is Critical, set all step deadlines to 4 hours"
 - "If the renewal date is within 30 days, set the Contract Review deadline to 1 day"
@@ -161,7 +159,7 @@ Tighten or extend deadlines based on priority, urgency, or other criteria. The t
 
 "If [condition A] AND [condition B], then [action]"
 
-Combine conditions when a single field value isn't enough to trigger the right behavior. Both conditions must be true for the action to fire.
+Both conditions must be true for the action to fire.
 
 - "If department is Sales AND deal size is over $50,000, add the Revenue Operations team to the Forecast Review step"
 - "If vendor type is New AND contract value is over $10,000, show the Extended Vetting step"
@@ -174,15 +172,15 @@ If you need OR logic - where either condition alone should trigger the action - 
 
 **Be explicit about thresholds.** "Greater than $50,000" and "at least $50,000" are different conditions. "Less than" and "up to" have edge cases at the boundary. State the exact threshold and whether the boundary value is included.
 
-**Ask the AI to check for conflicts.** Before creating new automations on a template that already has some, say: "Check for any existing automations that might contradict this before creating it." The AI calls `analyze_template_automations` and flags anything worth reviewing.
+**Ask the AI to check for conflicts.** Before creating new automations on a template that already has some, say: "Check for any existing automations that might contradict this before creating it." The AI calls `analyze_template_automations` and tells you if one does, for example by hiding the same step under a different condition.
 
 **Describe one logical group at a time.** If you have five unrelated automations, describe them in one prompt and let the AI work through them. But if you're setting up a complex routing system with overlapping conditions, take it one automation at a time and verify each one before adding the next.
 
 **Test the logic before going live.** After creating automations, ask: "What would happen if someone selected Engineering in the department field and filled in a start date 3 days from now?" The AI walks through which automations would fire and what the resulting step visibility and assignments would look like - without actually launching a process.
 
-**Specify the field value format your template uses.** If your priority dropdown uses "High / Medium / Low" but you say "urgent" in your prompt, the AI will either ask for clarification or try to map it. Save time by matching the exact option text from your form field.
+**Specify the field value format your template uses.** If your priority dropdown uses "High / Medium / Low" but you say "urgent" in your prompt, the AI will either ask for clarification or try to map it. Match the exact option text from your form field.
 
-**Handle edge cases explicitly.** "If the deal value is over $50,000, add the VP of Sales as an approver" - but what happens for deals under $50,000? If you want the step assignment to stay as-is, that's fine. If you want a different assignee for smaller deals, say so. The AI won't assume what the else condition should be.
+**Handle edge cases explicitly.** "If the deal value is over $50,000, add the VP of Sales as an approver" doesn't cover deals under $50,000. If you want the step assignment to stay as-is, that's fine. If you want a different assignee for smaller deals, say so. The AI won't assume what the else condition should be.
 
 ### Take it further
 
