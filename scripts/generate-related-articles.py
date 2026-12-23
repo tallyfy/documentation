@@ -12,7 +12,7 @@ BLACKLIST_REPLACEMENTS = {
 	'delving': 'looking',
 	'tapestry': 'mix',
 	'multifaceted': 'complex',
-	'pivotal': 'important',
+	'pivotal': 'central',
 	'seamless': 'smooth',
 	'seamlessly': 'smoothly',
 	'robust': 'strong',

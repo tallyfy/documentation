@@ -78,7 +78,7 @@ Example:
 
 `DOCS-VOICE.md` has the rule. An example:
 - Bad: "How do I master task assignment options in Tallyfy?"
-- Good: "Options for assigning tasks"
+- Good: "Options for assigning tasks", or the reader's own question: "How do I assign a task?"
 
 #### Content Elimination Rules
 **IMMEDIATELY DELETE these types of sentences**:

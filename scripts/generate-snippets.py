@@ -45,7 +45,7 @@ BLACKLIST_REPLACEMENTS = {
 	'delving': 'looking',
 	'tapestry': 'mix',
 	'multifaceted': 'complex',
-	'pivotal': 'important',
+	'pivotal': 'central',
 	'meticulous': 'careful',
 	'meticulously': 'carefully',
 	'unwavering': 'steady',
@@ -310,8 +310,8 @@ def strip_dashes(text: str) -> str:
 	unfixed, the next full-corpus run would have gone red and blocked `sync`.
 
 	A dash between digits is a numeric range, so it becomes a plain hyphen. Anywhere
-	else it is separating an aside, so it becomes a spaced hyphen, which CLAUDE.md
-	names as an allowed replacement.
+	else it is separating an aside, so it becomes a spaced hyphen, which DOCS-VOICE.md
+	allows ("Marks").
 	"""
 	if not text:
 		return text

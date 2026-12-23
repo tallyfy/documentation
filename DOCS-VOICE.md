@@ -8,7 +8,8 @@ article. Tallyfy's own team also has an internal writing guide with a skill name
 ever disagree about documentation, open an issue so that both can be mended.
 
 `scripts/ai-tell-check.py` enforces a part of this page, from the rules in `.github/ai-tells.txt`, as
-the `ai-tell-gate` job that blocks `sync` in the pipeline. The rest is up to the writer.
+the `ai-tell-gate` job that blocks `sync` in the pipeline. `scripts/prose-double-hyphen-check.py` looks
+for a double hyphen in every pull request. The rest is up to the writer.
 
 How a page is built is in `REFERENCE/claude-md/writing-style.md` and
 `REFERENCE/claude-md/platform-and-technical.md`. How simple it has to be is in `CLAUDE.md`, "Write for
@@ -18,12 +19,13 @@ business readers, not engineers". What these rules said before, and how each was
 ## How to explain a step
 
 1. Start with the goal: "To open an archived process, ...".
-2. Then the place and the button, each by its label, spelled as the screen spells it.
+2. Then the place and the button, each by its label in bold and without quotes, spelled as the
+   screen spells it.
 3. Then what the reader sees or can do when it is done: "The task now shows both names."
 
-Put one act in each step, in the order they are done. A screenshot or a link shows the rest, so
-don't describe a picture that stands beside the text. If there are two ways to the same end, name
-both, in one sentence each.
+Put one act in each step, in the order they are done. In a numbered list the goal stands above the
+first step. A screenshot or a link shows the rest, so don't describe a picture that stands beside the
+text. If there are two ways to the same end, name both, in one sentence each.
 
 ## How to explain an idea
 
@@ -44,7 +46,8 @@ both, in one sentence each.
 - A paragraph holds one thought. That is often one or two sentences, and five at most.
 - It ends on the last step, the last limit or the link to the next page. It has no summary, no lesson
   and no neat closing line, and neither has a section.
-- It says what works today. A planned feature, a greeting, a joke and "I" stay out.
+- It says what works today. A planned feature, a greeting, a joke and "I" stay out, and so does a claim
+  from experience, such as "in our experience". The page is about the product.
 
 ## Sentences and words
 
@@ -66,7 +69,7 @@ both, in one sentence each.
 - A row of three is for three real things, once for every 400 words or so.
 - An ending such as ", leading to a second email" is fine, because it names something that happens. An
   ending that claims a benefit goes.
-- When the reader could miss a fact, write "Note that" and then the fact.
+- When the reader could miss a fact, write "Note that" and then the fact, or use a note box.
 
 `scripts/simplicity-check.py` also refuses every word in its `BLACKLIST`, wherever it stands in the
 part for business readers. Read the list there.
@@ -193,13 +196,18 @@ the file cannot become a permanent allowlist.
 
 ## Changing a rule
 
-Don't type a rule into `.github/ai-tells.txt`. A command writes that file from the team's internal
-writing guide, and a line added by hand is gone after the next run. Open an issue that names the
-phrase, an article that has it and what to write in its place.
+Don't add a rule to `.github/ai-tells.txt` yourself. A command writes that file from the team's
+internal writing guide, and it takes out a line that the guide doesn't know. Open an issue that names
+the phrase, an article that has it and what to write in its place.
 
-The team then changes the guide, runs the command and changes the checker with it: a fixture in
-`FIXTURES` and the id in `REQUIRED_RULE_IDS`. Both are enforced: a rule with no fixture is a hard
-failure, because nothing would prove it can fire. Measure a new rule against every article before you
-commit. A rule that fires on a large share of the corpus gets the whole gate switched off, so tuning
-it down is part of writing it. Put the measurement in `REFERENCE/claude-md/history.md`, since the
-rule file holds no comments of its own.
+The team changes the guide and runs the command. The command only updates the lines that the file
+already has. So for a new rule, first put a line with six fields in the file, with the name of the
+guide's entry as its id. What the other five fields say doesn't matter, because the command writes them.
+
+Change the checker in the same commit: a fixture in `FIXTURES` and the id in `REQUIRED_RULE_IDS`. A rule
+with no fixture is a hard failure, because nothing would prove it can fire. An id that is missing from
+`REQUIRED_RULE_IDS` only prints a note, so read the output.
+
+Measure a new rule against every article before you commit. A rule that fires on a large share of the
+corpus gets the whole gate switched off, so tuning it down is part of writing it. Put the measurement in
+`REFERENCE/claude-md/history.md`, since the rule file holds no comments of its own.

@@ -62,7 +62,7 @@ writing rules: how to explain a step or an idea, which words and marks to use, a
 place of the phrases it bans. The short form is plain words, one point in a sentence, headings in
 sentence case, and no em dash, en dash, `--` or curly quote.
 
-Every article passes these checks before merge:
+Every article must pass these checks before merge:
 
 ```bash
 python3 scripts/ai-tell-check.py --files src/content/docs/path/to/article.mdx --strict
@@ -556,7 +556,7 @@ This repo is public. All its CI runs on GitHub-hosted runners and it sets no `CI
 
 1. **Scope Creep**: Editing unrelated sections while fixing a specific issue
 2. **Related Articles Edits**: These are auto-generated - NEVER manually modify. The one exception is a `main` pull request that copies `staging`'s generated cards for a page whose description a subset promotion changed (owner decision 2026-11-07, #500; steps in `REFERENCE/claude-md/linking-and-deployment.md`, section "Deploying staging to production"). Check each copied line equals a `staging` line byte for byte, and every page it links to exists on the branch (`main` once the ship is in) with the same title and description as on `staging`.
-3. **Phrases that `DOCS-VOICE.md` bans**: `.github/ai-tells.txt` has the list
+3. **Phrases that `DOCS-VOICE.md` bans**: its section "FORBIDDEN" has the list, and `scripts/ai-tell-check.py` finds most of them
 4. **Fabricated Statistics**: All numbers must be from verifiable sources
 5. **Broken Links**: Always validate internal link targets exist
 6. **Missing Imports**: Components used but not imported at top of file
