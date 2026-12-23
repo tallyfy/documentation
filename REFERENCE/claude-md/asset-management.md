@@ -235,7 +235,9 @@ Dated 2026-12-23 (#720): a picture sent again under its old file name keeps its 
 row with a `shot_kind` has that name, whatever the case of its letters, the new row takes its
 `shot_kind`. It takes its `app_screen` and `app_url` too, when the sidecar gives no place and the
 old row has both. A `title` alone is not a place. A picture sent under a new name keeps neither. A
-`retired` row gives nothing to a new picture. When the old row stops matching, the address goes too.
+`retired` row gives nothing to a new picture. A copied place has `earlier-shot` as its
+`location_source`. When the old row stops matching, the copied address goes too. An address that
+LaunchBrightly gave stays until the picture changes.
 
 Nothing is ever deleted from R2. A changed image gets a new key, and its old URL keeps working.
 When the bytes change, the three captions are cleared and `needs_caption` becomes `yes`, so
@@ -489,7 +491,7 @@ Claude Code session. It took no caption text, so it never produced any.
 - `repo_path` - for an image committed to this repository, the root-relative path articles link, such as `/screenshots/launchbrightly/task-list.png`; the support-docs build is to swap it for `production_url`. Empty for an image that lives only on R2
 - `app_screen` - where in the app the image was taken, as the clicks that reach it, such as `Settings > Organization > Members`
 - `app_url` - the app URL of that screen, path only
-- `location_source` - who supplied `app_screen` and `app_url`: `launchbrightly`, or `inferred` when it was worked out from the image and its article
+- `location_source` - who supplied `app_screen` and `app_url`: `launchbrightly`, `inferred` when it was worked out from the image and its article, or `earlier-shot` when it was copied from the marked row of the same shot
 - `captured_at` - when the image was captured, ISO 8601
 - `content_sha256` - SHA-256 of the bytes on R2; `upload` and `replace` write it
 - `markdown_alt` - the alt text written in the article, kept as a fallback
