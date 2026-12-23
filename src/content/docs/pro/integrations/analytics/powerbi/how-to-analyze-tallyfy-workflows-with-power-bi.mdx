@@ -101,7 +101,7 @@ Check your **Workgroup** setting first. Left at the default `primary`, the drive
 <Steps>
 1. Download the Amazon Athena ODBC driver **version 2** from the [AWS ODBC 2.x driver page](https://docs.aws.amazon.com/athena/latest/ug/odbc-v2-driver.html). Version 1 is the older Simba-branded driver; version 2 is the current one
 2. Run the installer and follow the on-screen instructions
-3. Complete the installation before proceeding
+3. Wait for the installer to finish, because Step 2 needs the driver it installs
 </Steps>
 
 ### Step 2: Configure the ODBC connection
@@ -145,7 +145,7 @@ Check your **Workgroup** setting first. Left at the default `primary`, the drive
 
 ## Working with Tallyfy data
 
-You're connected. Your Tallyfy Analytics data is organized as:
+Your Tallyfy Analytics data is organized as:
 
 - **Per-process Parquet files** - Each process run is exported as a single flat table. Rows are differentiated by the `type` column: `kick_off_task` (kick-off form data), `process_task` (task-level data), `process_task_data` (form field answers within tasks), and `process_task_comment` (comments). Columns include process metadata (`blueprint_name`, `process_status`, `process_owner`), task details (`process_task_name`, `completed_on`, `due_by`, `user_assigned`), and form field data (`form_field_type`, `question_in_form_field`, `answer_in_form_field`).
 
@@ -225,13 +225,13 @@ AVERAGEX (
 ```
 
 **Key Points:**
-- **Timestamp Precision**: Using `DATEVALUE() + TIMEVALUE()` preserves exact completion times down to the second. Using `DATEVALUE()` alone would only give day-level precision, losing hours, minutes, and seconds - resulting in fractional days for sub-day durations (e.g., 2.3 days instead of just 2 days)
+- **Timestamp Precision**: Using `DATEVALUE() + TIMEVALUE()` preserves exact completion times down to the second. `DATEVALUE()` alone drops the hours, minutes, and seconds. A process that took 2.3 days can then show as 2 days
 - Groups by `process_id` ONLY (not by `assigned_or_shown_on`) to avoid duplicate rows
 - Filters out both ISBLANK and "nan" string values
-- Calculates when the last task was completed, representing the true process completion timestamp
+- Takes the end of the process from the last completed task, not from `process_last_modified`.
 - Works correctly even if processes are archived/unarchived later
 
-**Why NaN Appears**: NULL database values → Pandas conversion → Parquet export → string "NaN"
+The "NaN" strings come from the export. Pandas converts a NULL database value to NaN, and the Parquet export writes that as the text "NaN".
 :::
 
 ### Configuration notes
@@ -260,7 +260,7 @@ Personal mode is fine for testing. Use standard mode for anything a team depends
 
 ## Import or DirectQuery, and what it costs
 
-Athena bills per terabyte of data scanned, and that includes queries that fail or get cancelled. Which connectivity mode you pick therefore has a direct cost consequence.
+Athena bills per terabyte of data scanned, and that includes queries that fail or get cancelled.
 
 **Import with scheduled refresh** scans your data once per refresh. **DirectQuery** fires a fresh Athena query every time somebody interacts with a visual, so an actively used dashboard can scan the same data hundreds of times a day.
 
