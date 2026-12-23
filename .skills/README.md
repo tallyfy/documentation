@@ -10,7 +10,7 @@ Claude Code does not look in `.skills/`. It sees a skill only through the user-l
 - Each SKILL.md carries a `paths:` line, so the skill is listed while a session works on files that match it, which is this repo's files. The patterns are loose on purpose: a folder named `documentation`, `src/content/docs`, `screenshots` or `scripts/asset_management` in another repo can match too, so a session there lists these skills as well. A worktree of this repo that sits outside a folder named `documentation` matches nothing when the session started above it. `**/documentation/**` matches when the session started above this repo, for example in `~/GitHub`. The other patterns (`src/content/docs/**`, `screenshots/**` and `scripts/asset_management/**`) match when it started in this repo or one of its worktrees, because a pattern is read against the path from where the session started.
 - No workflow here runs Claude Code, so no runner needs them.
 - Codex reads them through the relative links in `.agents/skills/`.
-- `docs-pangram-check` went on 2026-12-23 (`REFERENCE/claude-md/history.md` says why). A machine that has a link with that name in `~/.claude/skills/` can remove it.
+- `docs-pangram-check` went on 2026-12-23 (`REFERENCE/claude-md/history.md` says why). If your machine still has a link with that name, remove it.
 
 ## A machine runs the pinned copy
 

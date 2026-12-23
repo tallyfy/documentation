@@ -3,8 +3,8 @@
 > the text below names by title is found through that CLAUDE.md, which keeps its heading
 > or names it in a pointer.
 >
-> Shortened on 2026-12-23: how an article is worded is in `../../DOCS-VOICE.md` and no longer here. The
-> last commit with the old text is `3be2e0b08`, and `history.md` says what changed.
+> Shortened on 2026-12-23: how an article is worded is in `../../DOCS-VOICE.md` and no longer here. Commit
+> `3be2e0b08` has the old text, and `history.md` says what changed.
 
 # The writing style guidelines
 

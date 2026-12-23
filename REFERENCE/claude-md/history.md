@@ -10,7 +10,7 @@
 `writing-style.md` had word lists and rules of their own, and some of them asked for what the check
 in CI refuses. What went out of each file is in git:
 
-| File | Last commit with the old text |
+| File | A commit with the old text |
 |---|---|
 | `CLAUDE.md`, "Humanizing Rules Integration" | `bbe4a71d2` |
 | `REFERENCE/claude-md/writing-style.md` | `3be2e0b08` |
@@ -32,8 +32,8 @@ What changed in the rules:
 ## 2026-12-23: the skill `docs-pangram-check` went (#716)
 
 It scanned a finished page with Pangram, a paid AI-text detector, and rewrote what the detector
-flagged. Tallyfy no longer has an account there (owner decision 2026-12-21). The last commit that has
-the skill is `3d0a6639a`.
+flagged. Tallyfy no longer has an account there (owner decision 2026-12-21). Commit `3d0a6639a`
+has the skill.
 
 ## 2026-09-03: a word list finds nothing
 
