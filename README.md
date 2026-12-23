@@ -87,6 +87,7 @@ git push origin improve-docs-topic-name
 
 #### Style Guidelines
 
+- Follow the writing rules in [DOCS-VOICE.md](DOCS-VOICE.md)
 - Use clear, simple language
 - Write in present tense
 - Keep sentences concise

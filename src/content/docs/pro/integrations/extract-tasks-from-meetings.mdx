@@ -1,10 +1,10 @@
 ---
 about_tallyfy: true
-description: Tallyfy is building a feature to transcribe meetings and extract action
-  items as draft tasks with assignee mapping via SSO. Until it launches, you can build
-  your own pipeline using Tallyfy's API with tools like OpenAI Whisper and GPT-5.6 Sol.
+description: Turn what was agreed in a meeting into Tallyfy tasks. Paste your notes
+  into an AI assistant connected to Tallyfy, or build your own pipeline with Tallyfy's
+  API and a transcription service.
 id: 4a8d106a8e4b454b8173469224b72b48
-lastUpdated: 2026-12-03
+lastUpdated: 2026-12-23
 sidebar:
   order: 145
 title: Extract tasks from meetings
@@ -15,161 +15,16 @@ import { Aside, Card, Steps, TabItem, Tabs } from "@astrojs/starlight/components
 
 ## Converting meeting recordings into tasks
 
-<Aside type="note">
-  This feature is in development. For now, use the workaround guide below to build your own pipeline with Tallyfy's API.
-</Aside>
+Tallyfy doesn't record or transcribe meetings. There are two ways to get what was agreed into Tallyfy:
+
+- **Paste your notes or transcript into your AI.** An assistant connected to Tallyfy [creates the tasks for you](/products/pro/integrations/byo-ai/use-cases/create-tasks-from-meeting-notes/), with no code.
+- **Build your own pipeline.** The rest of this page shows how to do that with Tallyfy's API.
 
 ## The meeting productivity problem
 
 Your team finishes an hour-long meeting. Six people agreed to do twelve things. By next week, three get done, five are forgotten, and four were misunderstood.
 
-Meetings generate lots of work, but without tracking, action items disappear. You've seen the cycle - repeated meetings where people ask "wait, who was supposed to do that?" because nobody captured tasks from the last one.
-
-## How Tallyfy will solve this
-
-We're building an integration that connects your meeting platform (Zoom, Teams, Google Meet) to Tallyfy's task system. Record your meeting as usual - Tallyfy handles the rest.
-
-The system will transcribe your meeting using AI that works with multiple languages, then analyze the conversation to identify who committed to what and when.
-
-### Identity recognition
-
-"John, can you send the proposal to the client by Friday?"
-
-Simple for humans. Surprisingly hard for AI.
-
-The planned system will identify both the task creator (the person asking) and the assignee (John) using SSO integration. When your team logs into both the meeting platform and Tallyfy with the same SSO provider, voices get matched to user profiles automatically. John gets assigned the task. The requester becomes the creator.
-
-If someone joins as a guest or SSO isn't configured, the system will create placeholder assignments you can map to real users during review.
-
-### Rich task context, not just titles
-
-A task titled "Send proposal" tells you nothing. The system will capture full context:
-
-**Task Title**: Send Q4 budget proposal to ACME Corp
-**Description**: During the October 15 planning meeting, John committed to sending the revised Q4 budget proposal to ACME Corp's CFO.
-**Meeting Context**:
-- Quoted from recording at 23:45: "John, can you send the updated proposal with the new pricing structure to their CFO? They need it for their board meeting."
-- AI Rationale: Identified as a task due to specific assignee (John), clear deliverable (proposal), explicit deadline (Friday), and confirmation response ("Sure, I'll get that over by Thursday").
-**Deadline**: October 18, 2024 at 5:00 PM
-**Assignee**: John Smith
-**Creator**: Sarah Johnson
-
-Every extracted task will include the actual quote from the meeting and the AI's reasoning for flagging it as a task.
-
-### Conversation thread tracking
-
-Conversations aren't linear. Someone proposes an idea at minute 5. It gets modified at minute 15. By minute 30, the team decides something different. Naive extraction would create three conflicting tasks.
-
-The AI will track conversation threads throughout the meeting and understand when action items evolve, get canceled, or change - delivering only the final agreed-upon version of each task.
-
-## The planned Draft state
-
-<Aside type="caution">
-  The Draft task state doesn't exist yet in Tallyfy. Today, tasks have three active statuses: not-started, in-progress, and completed. The Draft state described here is a planned addition for this feature.
-</Aside>
-
-AI isn't perfect. That's why we plan to introduce a new task state: Draft.
-
-```d2
-direction: down
-
-# Main Process Flow
-Start: Meeting Recording {
-  shape: rectangle
-  style.fill: "#f2faf4"
-  style.stroke: "#225930"
-}
-
-Transcribe: AI Transcript {
-  shape: rectangle
-  style.fill: "#e1f7e6"
-  style.stroke: "#225930"
-}
-
-Extract: Task Extraction {
-  shape: rectangle
-  style.fill: "#e1f7e6"
-  style.stroke: "#225930"
-}
-
-Draft: Draft Tasks {
-  shape: rectangle
-  style.fill: "#f2faf4"
-  style.stroke: "#225930"
-  style.stroke-width: 2
-}
-
-Review: Human Review {
-  shape: diamond
-  style.fill: "#f2faf4"
-  style.stroke: "#225930"
-}
-
-# Review Actions
-Convert: Convert to Active {
-  shape: rectangle
-  style.fill: "#e1f7e6"
-  style.stroke: "#225930"
-}
-
-Edit: Modify Details {
-  shape: rectangle
-  style.fill: "#e1f7e6"
-  style.stroke: "#225930"
-}
-
-Delete: Delete Task {
-  shape: rectangle
-  style.fill: "#fff3cd"
-  style.stroke: "#225930"
-}
-
-# Final State
-Track: Active Task {
-  shape: circle
-  style.fill: "#e1f7e6"
-  style.stroke: "#225930"
-  style.stroke-width: 2
-}
-
-# Main Flow
-Start -> Transcribe {
-  style.stroke: "#225930"
-}
-Transcribe -> Extract {
-  style.stroke: "#225930"
-}
-Extract -> Draft {
-  style.stroke: "#225930"
-}
-Draft -> Review {
-  style.stroke: "#225930"
-}
-
-# Review Branches
-Review -> Convert: Approve {
-  style.stroke: "#225930"
-}
-Review -> Edit: Edit {
-  style.stroke: "#225930"
-}
-Review -> Delete: Reject {
-  style.stroke: "#225930"
-  style.stroke-dash: 3
-}
-
-# Final Connections
-Edit -> Convert {
-  style.stroke: "#225930"
-}
-Convert -> Track {
-  style.stroke: "#225930"
-}
-```
-
-Draft tasks would work like a moderation queue - all extracted tasks appear grouped together for review. You'd edit assignments, adjust deadlines, delete irrelevant items, and convert good ones to active tasks.
-
-This human-in-the-loop approach means AI handles extraction and organization while you provide the final quality check.
+Meetings generate lots of work, but without tracking, action items disappear. You've seen the cycle - repeated meetings where people ask "wait, who was supposed to do that?" because the tasks from the last one weren't captured.
 
 ## Technical challenges
 
@@ -185,7 +40,7 @@ Transcription and task extraction still go wrong in these cases:
 
 Language models sometimes generate tasks that were never discussed - invented from context clues rather than explicit conversation.
 
-The planned approach uses multiple validation layers: requiring explicit transcript evidence for every task, confidence scoring with warning flags on low-confidence items, and human review before tasks go live.
+Ask for a quote from the transcript as evidence for every task. Flag the ones the AI isn't sure about, and have a person review the list before you create the tasks.
 
 ### Meeting evolution patterns
 
@@ -196,23 +51,9 @@ Conversations follow common patterns that affect extraction:
 - **Conditional commitments**: "If X happens, then I'll do Y" requires tracking conditions
 - **Retroactive cancellation**: "Actually, let's not do that" negates earlier commitments
 
-## Planned platform support
+## Build your own pipeline
 
-### Phase 1 - major video conferencing
-- Zoom, Microsoft Teams, Google Meet, Cisco Webex
-
-### Phase 2 - specialized platforms
-- Slack Huddles, Discord, GoTo Meeting, BlueJeans
-
-### Phase 3 - recording tools
-- Otter.ai, Fireflies.ai, Sembly AI, Jamie
-
-### Phase 4 - async collaboration
-- Loom, Vidyard, BombBomb, Soapbox
-
-## Current workaround - build it yourself
-
-You can build your own meeting-to-tasks pipeline today using Tallyfy's API. This requires technical expertise and ongoing maintenance.
+You can build your own meeting-to-tasks pipeline using Tallyfy's API. This requires technical expertise and ongoing maintenance.
 
 **Your AI updates Tallyfy from meetings.** Give it the meeting transcript. It updates the tasks and fields that came up.
 
@@ -460,25 +301,10 @@ Track these to measure pipeline effectiveness:
 - **Deadline accuracy**: Properly parsed due dates
 - **Processing time**: Meeting end to tasks created
 
-## What's next
-
-When the official feature launches, you'll get:
-- Zero-configuration setup
-- Built-in transcription
-- Conversation thread tracking
-- The Draft state review workflow
-- Native integration with major platforms
-- Automatic user mapping via SSO
-- No coding or maintenance required
-
-The initial release will target Zoom, Teams, and Google Meet, with more platforms to follow.
-
-Want early access? Contact our support team to join the beta program.
-
 ## Related articles
 <CardGrid>
 <LinkTitleCard header="<b>Use Cases > Create tasks from meeting notes</b>" href="/products/pro/integrations/byo-ai/use-cases/create-tasks-from-meeting-notes/" > Paste messy meeting notes into any AI assistant connected to Tallyfy. It automatically parses... </LinkTitleCard>
-<LinkTitleCard header="<b>Pro > Integrations</b>" href="/products/pro/integrations/" > Tallyfy connects to your other tools in several ways: an open API for developers, an MCP server... </LinkTitleCard>
-<LinkTitleCard header="<b>Vendors > Microsoft Teams</b>" href="/products/pro/integrations/vendors/teams/" > Microsoft Teams handles communication but not structured process execution. Tallyfy fills that... </LinkTitleCard>
 <LinkTitleCard header="<b>Byo Ai > Use cases</b>" href="/products/pro/integrations/byo-ai/use-cases/" > Connect any major AI platform to Tallyfy through MCP to manage tasks, check process status... </LinkTitleCard>
+<LinkTitleCard header="<b>Byo Ai > Microsoft Copilot integration</b>" href="/products/pro/integrations/byo-ai/microsoft-copilot-integration/" > Use Tallyfy from Microsoft 365 Copilot by adding Tallyfy's MCP server to a Copilot Studio agent... </LinkTitleCard>
+<LinkTitleCard header="<b>Integrations > BYO AI (Bring Your Own AI)</b>" href="/products/pro/integrations/byo-ai/" > BYO AI connects your existing AI subscriptions like ChatGPT or Claude directly into Tallyfy... </LinkTitleCard>
 </CardGrid>
