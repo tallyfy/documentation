@@ -4,7 +4,7 @@ description: Tallyfy's table query engine lets you sort, filter, search, group, 
   and page through the tasks, processes and templates you can see, read a full description
   or form field values on demand, and export the same rows to a CSV or XLSX file.
 id: a182306d4441bee1d38e75ec5be0c33a
-lastUpdated: 2026-12-10
+lastUpdated: 2026-12-12
 sidebar:
   order: 8
 title: Table query engine
@@ -92,6 +92,20 @@ Search is always combined with the filter. It matches:
 ### How do I read archived items?
 
 Rows leave archived items out. Add the condition `{"column": "archived", "operator": "eq", "value": true}` to read the archived ones instead. It has to be a condition every row must meet: the whole filter, or a condition inside `and` groups only.
+
+### How do I read cancelled processes?
+
+Process rows leave cancelled processes out. To read them, name `cancelled` in a `status` condition, such as `{"column": "status", "operator": "eq", "value": "cancelled"}`. The condition can use any operator and sit anywhere in the filter, inside `or` and `not` groups too, and your filter then applies as written. A condition that names only other statuses doesn't bring them back, so `neq` `active` still leaves them out.
+
+A process that was archived after it was cancelled is an archived item. You read it with the `archived` condition above, and its status is `archived`.
+
+A cancelled process has no next step and no due date:
+
+- `current_step`, `next_step`, `next_step_issue`, `due`, `current_task` and `next_task` are `null`, and `next_step_assignees` is an empty list. Filters and sorts treat them as empty too.
+- `due_soon` and `due_date_passed` are `false`.
+- `late_tasks` counts only the tasks completed after their deadline.
+
+The values come back if someone uncancels the process.
 
 ## Which columns can I use?
 
@@ -322,7 +336,7 @@ Fields come in the order the item's screen lists them. Each field's `id` is its 
 
 ### What does a 404 mean here?
 
-You get an item exactly when your own query could list it as a row, archived items included. Anything else gets the same `404` with the code `RESOURCE_NOT_FOUND`. That covers an id that never existed, a deleted item, and an item you can't see. So a `404` never tells you whether a hidden item exists.
+You get an item exactly when your own query could list it as a row, archived items and cancelled processes included. Anything else gets the same `404` with the code `RESOURCE_NOT_FOUND`. That covers an id that never existed, a deleted item, and an item you can't see. So a `404` never tells you whether a hidden item exists.
 
 ```json
 {
@@ -407,7 +421,7 @@ With no `group_keys`, the answer is one page of groups, each with a `key`, a `la
 
 In a page of groups, `meta.count` is the number of groups at that level, not the number of rows.
 
-Status groups come in workflow order, not by name: not started, in progress, completed, auto-skipped and cancelled for tasks, and active, problem, issue, complete, archived and cancelled for processes.
+Status groups come in workflow order, not by name: not started, in progress, completed, auto-skipped and cancelled for tasks, and active, problem, issue, complete, archived and cancelled for processes. Cancelled processes get a group only when your filter names that status.
 
 To open a group, send its `key` back in `group_keys`. With one key per `group_by` column, the answer is the rows of that group, paged like any query. With fewer keys than columns, it's the next level's groups. A `null` key opens the group of rows with no value.
 

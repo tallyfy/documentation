@@ -5,7 +5,7 @@ description: Connect Power BI to your Tallyfy workflow data through Amazon Athen
   Access Key and Secret Key in us-west-2. Set the driver's Authentication Option to
   IAM Credentials, which is the option that accepts a typed key.
 id: a67ebe9971ccbf4268f741283f751f9b
-lastUpdated: 2026-11-08
+lastUpdated: 2026-12-23
 sidebar:
   order: 1
 title: Connect Power BI
@@ -15,9 +15,7 @@ import { Steps } from '@astrojs/starlight/components';
 
 ## Connecting Power BI to Tallyfy Analytics
 
-Connect Power BI to Tallyfy Analytics through Amazon Athena[^1] and build dashboards from your workflow data.
-
-With this connection, you can build interactive dashboards showing bottlenecks and team performance, create metrics tailored to your KPIs, schedule automated reports, and merge Tallyfy data with other business systems like your CRM or ERP.
+Power BI reads your Tallyfy Analytics data through Amazon Athena[^1]. You can build interactive dashboards that show bottlenecks and team performance, with metrics for your own KPIs. You can also schedule automated reports and merge Tallyfy data with other business systems like your CRM or ERP.
 
 ## Connection architecture
 
@@ -79,7 +77,7 @@ When Tallyfy activates your Analytics subscription, you receive two credential s
 | Access Key and Secret Key | A typed key pair the driver sends with each query | Power BI, and every other BI tool |
 
 :::caution[The dropdown named "IAM Credentials" is the right one]
-This is the one genuinely confusing part of the setup. The Athena ODBC driver has an Authentication Option called **IAM Credentials**, and that is the option you want, because it is the one that accepts a typed Access Key and Secret Key. It has nothing to do with the username and password you use to sign in to the AWS console, which the driver cannot use at all.
+The Athena ODBC driver has an Authentication Option called **IAM Credentials**, and that is the option you want, because it is the one that accepts a typed Access Key and Secret Key. It has nothing to do with the username and password you use to sign in to the AWS console, which the driver cannot use at all.
 
 Do not pick **IAM Profile**. That option reads credentials from an instance profile or a local AWS config file, so there is nowhere to type your key and the connection will fail.
 :::
@@ -103,7 +101,7 @@ Check your **Workgroup** setting first. Left at the default `primary`, the drive
 <Steps>
 1. Download the Amazon Athena ODBC driver **version 2** from the [AWS ODBC 2.x driver page](https://docs.aws.amazon.com/athena/latest/ug/odbc-v2-driver.html). Version 1 is the older Simba-branded driver; version 2 is the current one
 2. Run the installer and follow the on-screen instructions
-3. Complete the installation before proceeding
+3. Wait for the installer to finish, because Step 2 needs the driver it installs
 </Steps>
 
 ### Step 2: Configure the ODBC connection
@@ -128,6 +126,7 @@ Check your **Workgroup** setting first. Left at the default `primary`, the drive
 | Secret Key | Your Tallyfy-provided Secret Access Key |
 | Workgroup | Your organization ID (as provided by Tallyfy) |
 | Catalog | AwsDataCatalog |
+| Database | `tallyfy_<your-orgID>` |
 
 ### Step 3: Connect Power BI to Athena
 
@@ -139,17 +138,18 @@ Check your **Workgroup** setting first. Left at the default `primary`, the drive
 5. From the DSN dropdown, select the **Tallyfy Analytics** connection you created
 6. Click **OK** to establish the connection
 7. In the Navigator window, expand **AwsDataCatalog**
-8. Select your database (typically your organization name)
-9. Choose the tables you want to analyze
+8. Select your database, `tallyfy_<your-orgID>`
+9. Choose the table inside it, `<your-orgID>_analytics`
 10. Click **Load** to import the data into Power BI
 </Steps>
 
 ## Working with Tallyfy data
 
-You're connected. Your Tallyfy Analytics data is organized as:
+Your Tallyfy Analytics data is organized as:
 
 - **Per-process Parquet files** - Each process run is exported as a single flat table. Rows are differentiated by the `type` column: `kick_off_task` (kick-off form data), `process_task` (task-level data), `process_task_data` (form field answers within tasks), and `process_task_comment` (comments). Columns include process metadata (`blueprint_name`, `process_status`, `process_owner`), task details (`process_task_name`, `completed_on`, `due_by`, `user_assigned`), and form field data (`form_field_type`, `question_in_form_field`, `answer_in_form_field`).
-- **Members table** - User data including `email`, `full_name`, `job_title`, `is_active`, `timezone`, and login activity timestamps.
+
+Member records are not part of Tallyfy Analytics. Each task row already names the person it was assigned to and the person who completed it.
 
 :::caution[Time metrics show elapsed time]
 Completion times show elapsed calendar time, not actual working time. A "3-day" task might be 30 minutes of work interrupted by a weekend. For accurate effort metrics, implement time tracking fields as described in [how to track time spent on tasks](/products/pro/tutorials/how-to/track-time-in-tasks/#analytics-timestamps-have-the-same-challenges).
@@ -158,7 +158,7 @@ Completion times show elapsed calendar time, not actual working time. A "3-day" 
 :::tip[Calculating accurate process completion times with NaN handling]
 The `process_last_modified` field updates whenever a process is edited, archived, or modified - not just when it's completed. For accurate completion time calculations, use the maximum `completed_on` timestamp from all tasks in the process instead.
 
-**Important**: Date fields may contain the string "NaN" when the original database value was NULL. Always filter these out to prevent errors.
+**Important**: Date fields may contain the string "nan" when the original database value was NULL. Always filter these out to prevent errors.
 
 **DAX Formula (Calculated Column) - Process Completion Timestamp:**
 ```dax
@@ -220,18 +220,19 @@ AVERAGEX (
         NOT(ISBLANK([First_Assigned_Date]))
         && NOT(ISBLANK([Last_Task_Completed_Date]))
     ),
-    DATEDIFF([First_Assigned_Date], [Last_Task_Completed_Date], DAY)
+    DATEDIFF([First_Assigned_Date], [Last_Task_Completed_Date], SECOND) / 86400
 )
 ```
 
 **Key Points:**
-- **Timestamp Precision**: Using `DATEVALUE() + TIMEVALUE()` preserves exact completion times down to the second. Using `DATEVALUE()` alone would only give day-level precision, losing hours, minutes, and seconds - resulting in fractional days for sub-day durations (e.g., 2.3 days instead of just 2 days)
+- **Timestamp precision**: Using `DATEVALUE() + TIMEVALUE()` preserves exact completion times down to the second. `DATEVALUE()` alone drops the hours, minutes and seconds.
+- **Fractions of a day**: The result is in days. The measure counts seconds with `DATEDIFF()` and divides by 86,400, the number of seconds in a day, so a process that took 2.3 days shows as 2.3. `DATEDIFF()` with `DAY` counts only the day boundaries crossed, and would give 2 or 3 for the same process.
 - Groups by `process_id` ONLY (not by `assigned_or_shown_on`) to avoid duplicate rows
 - Filters out both ISBLANK and "nan" string values
-- Calculates when the last task was completed, representing the true process completion timestamp
+- Takes the end of the process from the last completed task, not from `process_last_modified`.
 - Works correctly even if processes are archived/unarchived later
 
-**Why NaN Appears**: NULL database values → Pandas conversion → Parquet export → string "NaN"
+The "nan" strings come from the export. Pandas converts a NULL database value to NaN, and the export writes that as the text "nan".
 :::
 
 ### Configuration notes
@@ -244,7 +245,7 @@ AVERAGEX (
 
 ## Scheduled refresh and the on-premises data gateway
 
-Power BI Desktop connects to Athena with nothing more than the ODBC driver and your DSN. Publishing is where it changes.
+Power BI Desktop connects to Athena with nothing more than the ODBC driver and your DSN.
 
 Once you publish a report to the Power BI Service and want it to refresh on a schedule, you need an **on-premises data gateway**. The Service has no Athena driver of its own, so the gateway machine does the querying on its behalf. Download it from https://powerbi.microsoft.com/en-us/gateway/
 
@@ -260,7 +261,7 @@ Personal mode is fine for testing. Use standard mode for anything a team depends
 
 ## Import or DirectQuery, and what it costs
 
-Athena bills per terabyte of data scanned, and that includes queries that fail or get cancelled. Which connectivity mode you pick therefore has a direct cost consequence.
+Athena bills per terabyte of data scanned, and that includes queries that fail or get cancelled.
 
 **Import with scheduled refresh** scans your data once per refresh. **DirectQuery** fires a fresh Athena query every time somebody interacts with a visual, so an actively used dashboard can scan the same data hundreds of times a day.
 

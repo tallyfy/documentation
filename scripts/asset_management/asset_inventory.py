@@ -45,6 +45,10 @@ class AssetInventory:
     # and every skeleton row `audit_sync.py sync` adds for a URL it found in the docs.
     SOURCE_UNKNOWN = 'legacy-unknown'
 
+    # Every value `shot_kind` may hold, or it is empty (#720). The rules file named above
+    # says what each one means.
+    SHOT_KINDS = ('main', 'smaller', 'email', 'not-app', 'retired')
+
     def __init__(self, csv_path: Optional[Path] = None):
         """
         Initialize inventory manager.
@@ -401,7 +405,8 @@ class AssetInventory:
         """What stops this file being on the #462 schema. Empty means it is migrated.
 
         Migrated means the header starts with COLUMNS in order (columns the file adds
-        after them are allowed) and every row has a non-empty `source`.
+        after them are allowed) and every row has a non-empty `source`. A `shot_kind`
+        that is not one of SHOT_KINDS is a problem too.
         """
         problems = []
         header = self.read_header()
@@ -410,12 +415,17 @@ class AssetInventory:
             problems.append(
                 'header does not start with the known columns in order'
                 + (f"; missing: {', '.join(missing)}" if missing else ''))
-        blank = [i for i, row in enumerate(self.read_inventory(), start=2)
+        rows = self.read_inventory()
+        blank = [i for i, row in enumerate(rows, start=2)
                  if not (row.get('source') or '').strip()]
         if blank:
             shown = ', '.join(str(n) for n in blank[:10])
             more = f' and {len(blank) - 10} more' if len(blank) > 10 else ''
             problems.append(f'{len(blank)} row(s) with no source, at line(s) {shown}{more}')
+        for i, row in enumerate(rows, start=2):
+            kind = row.get('shot_kind') or ''
+            if kind and kind not in self.SHOT_KINDS:
+                problems.append(f'unknown shot_kind {kind!r}, at line {i}')
         return problems
 
     def migrate_columns(self) -> Dict[str, int]:
@@ -591,6 +601,20 @@ def _self_test() -> int:
         check('migrate-columns --check reports a header missing a column, even when every row has a source',
               any('source_ref' in p for p in AssetInventory(short).migration_problems()),
               str(AssetInventory(short).migration_problems()))
+
+        # 8. The kind of shot: each known kind passes, and a made-up one is named.
+        def kinds_problems(*kinds):
+            kinds_csv = tmp / 'kinds.csv'
+            write_text(kinds_csv, ','.join([*AssetInventory.COLUMNS, 'shot_kind']) + '\n' + ''.join(
+                ','.join(['z'] * 16 + ['manual'] + [''] * 9 + [kind]) + '\n' for kind in kinds))
+            return AssetInventory(kinds_csv).migration_problems()
+
+        known = kinds_problems('main', 'smaller', 'email', 'not-app', 'retired', '')
+        check('migrate-columns --check passes every known shot_kind, and an empty one', known == [], str(known))
+        made_up = kinds_problems('retired', 'retierd', 'Main')
+        check('migrate-columns --check reports a shot_kind nobody defined, with its line',
+              made_up == ["unknown shot_kind 'retierd', at line 3", "unknown shot_kind 'Main', at line 4"],
+              str(made_up))
 
     passed = sum(results)
     print(f"SELF-TEST {'PASSED' if passed == len(results) else 'FAILED'}: "

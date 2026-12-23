@@ -1,0 +1,209 @@
+---
+about_tallyfy: true
+description: Tallyfy's API can give every error a stable code, such as TASK_REQUIRED_FIELD_MISSING,
+  that stays the same when a message is reworded. Ask for codes with one header, read
+  them in a standard error body, and find every code with its HTTP status in the API
+  reference.
+id: 9f3be8daea02f89ae33dd3e754c618f5
+lastUpdated: 2026-12-13
+sidebar:
+  order: 9
+title: API error codes
+---
+
+## How do I get a stable code with each API error?
+
+Send the header `Accept-Error-Format: v2` with your API calls. Every error then comes back in one standard body with a stable `code`, such as `TASK_REQUIRED_FIELD_MISSING` or `PROCESS_ACCESS_DENIED`. A code stays the same when Tallyfy rewords a message, so it's safe for your code to check.
+
+You don't have to change anything. If you don't ask for codes, every error keeps the status and body it has always had.
+
+There are two ways to ask, and either one is enough:
+
+- **From a server, a script or Postman**: send `Accept-Error-Format: v2` beside the [required headers](/products/pro/integrations/open-api/#required-headers).
+- **From a web page**: add `application/problem+json` to `Accept`, such as `Accept: application/json, application/problem+json`. A browser can't send `Accept-Error-Format` to Tallyfy from another site, because Tallyfy's answer to the browser's [preflight check](/products/pro/integrations/open-api/how-to-integrate-with-tallyfy-using-api/#cors-or-preflight-issues) doesn't list that header. `Accept` doesn't need to be listed.
+
+```text
+Authorization: Bearer {your_access_token}
+Accept: application/json
+X-Tallyfy-Client: APIClient
+Accept-Error-Format: v2
+```
+
+Only `application/problem+json` itself counts. A catch-all such as `*/*` doesn't ask for codes.
+
+The [table query engine](/products/pro/integrations/open-api/table-query-engine/#what-does-an-error-look-like) always answers its own errors this way, whether you ask or not.
+
+## What does an error look like?
+
+When you ask for codes, an error comes back as `application/problem+json`[^1]. This answer to completing a task says a required field is empty:
+
+```json
+{
+  "type": "urn:tallyfy:problem:task-required-field-missing",
+  "title": "Required field is empty",
+  "status": 422,
+  "detail": "Please fill out the required field \"Invoice number\"",
+  "code": "TASK_REQUIRED_FIELD_MISSING",
+  "path": "taskdata.a1b2c3",
+  "data": { "item": "<task id>", "field": "a1b2c3" },
+  "request_id": "8c3f2a1b9d7e6f50-ORD"
+}
+```
+
+- `code` is the stable code. Check it in your code, never `title` or `detail`.
+- `status` is the HTTP status, the same as the response's.
+- `title` names the code in a few English words.
+- `detail` is one English sentence about this error, and it's safe to show a person. The API doesn't translate it. To show errors in another language, translate by `code` and fall back to `detail`.
+- `path` says where in your request body the problem is, or it's empty.
+- `data` adds facts you can use, such as the item's id, the field, or the values that are allowed.
+- `reasons` only appears when one item failed for more than one reason. Each reason has its own code. The top level repeats the first one, which is the one to fix first.
+- `request_id` identifies the call. Quote it when you contact Tallyfy support.
+- `type` is the code again, as a fixed name: `urn:tallyfy:problem:` and the code in lower case with hyphens.
+
+When something fails on Tallyfy's side in a way that wasn't planned for, `detail` is always the same sentence: `Something went wrong on our side. If it keeps happening, contact support@tallyfy.com and quote the request id.`
+
+## Where's the list of every code?
+
+The [API reference](https://go.tallyfy.com/api/) publishes every code with its HTTP status and title, under `code` in the `QueryProblem` definition. Tallyfy builds that list from the API's own list of codes each time the API is released, so it's always current.
+
+Codes stay stable:
+
+- A code is never renamed or removed, and its status never changes.
+- A new kind of error gets a new code, so new codes can appear. Handle a code you don't know by its HTTP status.
+
+This is the list today:
+
+| Code | Status | Title |
+|---|---|---|
+| `QUERY_UNSUPPORTED_VERSION` | 422 | Unsupported query version |
+| `QUERY_UNKNOWN_FIELD` | 422 | Unknown field |
+| `QUERY_UNKNOWN_COLUMN` | 422 | Unknown column |
+| `QUERY_COLUMN_NOT_ALLOWED` | 422 | Column cannot be used this way |
+| `QUERY_UNKNOWN_OPERATOR` | 422 | Operator not allowed |
+| `QUERY_BAD_VALUE` | 422 | Invalid value |
+| `QUERY_TOO_COMPLEX` | 422 | Query too complex |
+| `QUERY_BAD_CURSOR` | 422 | Invalid cursor |
+| `ADMIN_REQUIRED` | 403 | An admin must do this |
+| `RESOURCE_NOT_FOUND` | 404 | Not found |
+| `ENDPOINT_NOT_FOUND` | 404 | No such endpoint |
+| `RATE_LIMIT_EXCEEDED` | 429 | Too many requests |
+| `ITEM_CHANGED` | 409 | Changed since loaded |
+| `INVALID_INPUT` | 422 | Invalid input |
+| `BOOKMARK_NEEDS_UPGRADE` | 409 | Bookmark needs to be saved again |
+| `BOOKMARK_LIMIT_REACHED` | 422 | Too many bookmarks |
+| `TASK_REQUIRED_FIELD_MISSING` | 422 | Required field is empty |
+| `TASK_NOT_ASSIGNEE` | 403 | Only an assignee can do this |
+| `TASK_BLOCKED_BY_PROBLEM` | 422 | Blocked by an open issue |
+| `TASK_ALREADY_COMPLETED` | 409 | Already completed |
+| `TASK_HIDDEN` | 403 | Task is hidden |
+| `STEP_HAS_DEADLINE_DEPENDENTS` | 422 | Other deadlines depend on this step |
+| `STEP_HAS_RULE_DEPENDENTS` | 422 | Rules depend on this step |
+| `ARCHIVE_FAILED` | 422 | Could not archive |
+| `ALREADY_ARCHIVED` | 409 | Already archived |
+| `PROCESS_ACCESS_DENIED` | 403 | No access to this process |
+| `TEMPLATE_ACCESS_DENIED` | 403 | No access to this template |
+| `ROLE_NOT_ALLOWED` | 403 | Your role cannot do this |
+| `ACCOUNT_DISABLED` | 403 | Account is disabled |
+| `UNAUTHENTICATED` | 401 | Not signed in |
+| `EXPORT_TOO_LARGE` | 422 | Too many rows to export |
+| `EXPORT_NOT_READY` | 409 | Export not ready |
+| `EXPORT_EXPIRED` | 410 | Export expired |
+| `DEADLINE_CIRCULAR_DEPENDENCY` | 422 | Deadline would depend on itself |
+| `GUEST_HAS_INCOMPLETE_TASKS` | 422 | Guest still has open tasks |
+| `USER_ALREADY_ACTIVE` | 409 | Already an active member |
+| `MEMBER_ALREADY_IN_GROUP` | 409 | Already in the group |
+| `MEMBER_ALREADY_NOT_IN_GROUP` | 409 | Already not in the group |
+| `CLIENT_ALREADY_ACTIVE` | 409 | Client already active |
+| `TASK_ALREADY_OPEN` | 409 | Already open |
+| `TASK_COMPLETED_NOT_EDITABLE` | 409 | Completed task cannot change |
+| `TOO_MANY_ASSIGNEES` | 422 | Too many assignees |
+| `GROUP_TOO_LARGE_TO_ASSIGN` | 422 | Group too large to assign |
+| `GROUP_BUSY` | 409 | Group is being changed |
+| `TASK_BUSY` | 409 | Task is being changed |
+| `PROCESS_ARCHIVED` | 409 | Process is archived |
+| `ALREADY_IN_FOLDER` | 409 | Already in the folder |
+| `TAG_ALREADY_ADDED` | 409 | Tag already added |
+| `TAG_ALREADY_REMOVED` | 409 | Tag already removed |
+| `TEMPLATE_ALREADY_ACTIVE` | 409 | Template already active |
+| `IDEMPOTENCY_KEY_REUSED` | 422 | Idempotency key already used |
+| `IDEMPOTENCY_KEY_IN_PROGRESS` | 409 | Same request still running |
+| `INVITATION_NOT_ACCEPTED` | 403 | Invitation not accepted yet |
+| `INVITATION_ALREADY_ACCEPTED` | 409 | Invitation already accepted |
+| `EMAIL_NOT_CONFIRMED` | 403 | Email address not confirmed |
+| `INVITATION_NEEDS_SIGN_IN` | 403 | Sign in to Tallyfy to answer the invitation |
+| `INVITATION_EXPIRED` | 403 | Invitation expired |
+| `ONBOARDING_INCOMPLETE` | 403 | Sign-up not finished |
+| `NOT_ACTIVE_MEMBER` | 403 | Not an active member |
+| `TOKEN_NOT_FOR_ORGANIZATION` | 403 | Token is for another organization |
+| `NOT_ACTIVE_GUEST` | 403 | Not an active guest |
+| `PUBLIC_FORM_HAS_NO_MEMBER` | 422 | Form cannot take submissions |
+| `LOGGING_UNAVAILABLE` | 502 | Log temporarily unavailable |
+| `BAD_REQUEST` | 400 | Bad request |
+| `PLAN_LIMIT_REACHED` | 402 | Plan limit reached |
+| `NOT_ALLOWED` | 403 | Not allowed |
+| `METHOD_NOT_ALLOWED` | 405 | Method not allowed |
+| `STATE_CONFLICT` | 409 | Conflicts with the current state |
+| `ITEM_LOCKED` | 423 | Item is locked |
+| `INTERNAL_ERROR` | 500 | Something went wrong |
+| `UPSTREAM_UNAVAILABLE` | 502 | A service did not answer |
+| `SERVICE_UNAVAILABLE` | 503 | Temporarily unavailable |
+
+`ITEM_CHANGED` is on the list, but no call sends it yet.
+
+Some `409` codes mean the item was already the way you asked, such as `TASK_ALREADY_COMPLETED`, `ALREADY_ARCHIVED` or `MEMBER_ALREADY_IN_GROUP`. Nothing changed, so you can treat the call as done. `RATE_LIMIT_EXCEEDED`, `GROUP_BUSY` and `TASK_BUSY` come with a `Retry-After` header: wait that many seconds, then try again. The same number is in `data.retry_after`.
+
+Four codes say why an organization or a public form turned you away. You only get them when you ask for codes:
+
+- `NOT_ACTIVE_MEMBER`: you aren't an active member of the organization, for example you never were or no longer are. A member the organization disabled gets `ACCOUNT_DISABLED` instead, and someone who hasn't accepted their invitation gets `INVITATION_NOT_ACCEPTED`.
+- `TOKEN_NOT_FOR_ORGANIZATION`: your token is limited to other organizations, so it doesn't open this one.
+- `NOT_ACTIVE_GUEST`: the guest code in the path isn't an active guest of this organization. It's a guest of another organization, or one this organization disabled.
+- `PUBLIC_FORM_HAS_NO_MEMBER`: a public kick-off form has no active member to run as, so it can't be loaded or submitted, and nothing is saved.
+
+If you don't ask for codes, each of these four is the same refusal as before, with the same status and body.
+
+## What if an error has no code of its own yet?
+
+It gets the code of its HTTP status:
+
+| Status | Code |
+|---|---|
+| 400 | `BAD_REQUEST` |
+| 402 | `PLAN_LIMIT_REACHED` |
+| 403 | `NOT_ALLOWED` |
+| 404 | `RESOURCE_NOT_FOUND` |
+| 405 | `METHOD_NOT_ALLOWED` |
+| 409 | `STATE_CONFLICT` |
+| 422 | `INVALID_INPUT` |
+| 423 | `ITEM_LOCKED` |
+| 429 | `RATE_LIMIT_EXCEEDED` |
+| 500 | `INTERNAL_ERROR` |
+| 502 | `UPSTREAM_UNAVAILABLE` |
+| 503 | `SERVICE_UNAVAILABLE` |
+
+These mean there's no more specific code yet. A later release can give a known error its own code, so check the specific codes you care about first and fall back to these.
+
+- `INVALID_INPUT` lists the messages for each field in `data.errors`.
+- A `404` is `RESOURCE_NOT_FOUND` when the path exists but no item you can see has that id. It's `ENDPOINT_NOT_FOUND` when no path matches.
+- A `401` is `UNAUTHENTICATED` when the token is missing, expired, revoked or not valid. Sign in again, or get a new token.
+
+## What stays the same?
+
+If you don't ask for codes, every status and body stays as it is. An error body then has `message` and `code`, and many of those codes are made from the message's first words, so they can change when the wording does. A few errors already send their stable code that way to every caller, such as `USER_ALREADY_ACTIVE` and `INVITATION_EXPIRED`.
+
+Even when you ask for codes, a few answers keep their own shape:
+
+- A `401` for anything other than a failed sign-in.
+- An error whose status has no code of its own, such as a `413`.
+- `ORG_READ_ONLY` (`423`) and `ORGANIZATION_ON_HOLD` (`403`). Both already put a stable `code` at the top level of the body, so reading `code` works for them too.
+
+[^1]: The standard error body for web APIs, called problem details (RFC 9457).
+
+import { CardGrid, LinkTitleCard } from "~/components";
+
+## Related articles
+<CardGrid>
+<LinkTitleCard header="<b>Postman > Troubleshooting common issues</b>" href="/products/pro/integrations/open-api/api-clients/postman/troubleshooting/" > Most Tallyfy API failures in Postman come from a wrong grant type or expired tokens. Fix 400... </LinkTitleCard>
+<LinkTitleCard header="<b>Open Api > API integration guide</b>" href="/products/pro/integrations/open-api/how-to-integrate-with-tallyfy-using-api/" > Tallyfy's REST API lets you connect workflow features to external systems using OAuth 2.0... </LinkTitleCard>
+<LinkTitleCard header="<b>Integrations > Open API</b>" href="/products/pro/integrations/open-api/" > Tallyfy's REST API gives developers full programmatic access to the same platform features that... </LinkTitleCard>
+<LinkTitleCard header="<b>Open Api > Table query engine</b>" href="/products/pro/integrations/open-api/table-query-engine/" > Tallyfy's table query engine lets you sort, filter, search, group, count and page through the... </LinkTitleCard>
+</CardGrid>
