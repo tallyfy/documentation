@@ -34,25 +34,24 @@ import requests
 from pathlib import Path
 from typing import Optional
 
-# Blacklist words that should never appear in AI-generated content
-# Based on humanization guidelines - these words flag content as AI-generated
+from plain_words import put_plain_words
+
+# Words that a generated description never has, each with a plain one to put in its place.
+# DOCS-VOICE.md has the writing rules. Leave out a word that has a plain use of its own: until
+# 2026-12-23 'navigate' made 'use to Settings' of 'navigate to Settings', and 'underscore' made
+# 'add an highlight' of 'add an underscore'.
 BLACKLIST_REPLACEMENTS = {
 	# Tier 1 - worst offenders (200x+ AI frequency)
 	'comprehensive': 'complete',
-	'delve': 'explore',
-	'delving': 'exploring',
-	'navigate': 'use',
-	'navigating': 'using',
-	'landscape': 'field',
+	'delve': 'look',
+	'delving': 'looking',
 	'tapestry': 'mix',
 	'multifaceted': 'complex',
-	'pivotal': 'key',
+	'pivotal': 'central',
 	'meticulous': 'careful',
 	'meticulously': 'carefully',
 	'unwavering': 'steady',
-	'underscore': 'highlight',
-	'underscores': 'highlights',
-	'underscoring': 'highlighting',
+	'underscoring': 'showing',
 	'nuanced': 'specific',
 	'intricate': 'detailed',
 	'holistic': 'complete',
@@ -66,11 +65,8 @@ BLACKLIST_REPLACEMENTS = {
 	'foster': 'encourage',
 	'harnessing': 'using',
 	'beacon': 'example',
-	'plethora': 'many',
+	'plethora': 'range',
 	'bespoke': 'custom',
-	# ai-tells.txt rule difficulty-hurdle (tallyfy/documentation#392)
-	'hurdle': 'obstacle',
-	'hurdles': 'obstacles',
 	'reimagine': 'rethink',
 	'envision': 'imagine',
 	'pinnacle': 'peak',
@@ -87,18 +83,13 @@ BLACKLIST_REPLACEMENTS = {
 	'facilitates': 'helps',
 	'facilitating': 'helping',
 	'paramount': 'important',
-	'optimize': 'improve',
-	'optimizes': 'improves',
-	'optimizing': 'improving',
-	'optimized': 'improved',
 	'streamline': 'simplify',
 	'streamlines': 'simplifies',
 	'streamlining': 'simplifying',
 	'streamlined': 'simplified',
-	'empower': 'enable',
-	'empowers': 'enables',
-	'empowering': 'enabling',
-	'ecosystem': 'suite',
+	'empower': 'help',
+	'empowers': 'helps',
+	'empowering': 'helping',
 	'stakeholder': 'team member',
 	'stakeholders': 'team members',
 	'actionable': 'practical',
@@ -110,10 +101,6 @@ BLACKLIST_REPLACEMENTS = {
 	'harnesses': 'uses',
 	'elevate': 'improve',
 	'elevates': 'improves',
-	'orchestrate': 'coordinate',
-	'orchestrates': 'coordinates',
-	'orchestrating': 'coordinating',
-	'orchestration': 'coordination',
 	'bolster': 'strengthen',
 	'bolsters': 'strengthens',
 	'amplify': 'increase',
@@ -164,13 +151,7 @@ def sanitize_ai_content(text: str) -> str:
 	if not text:
 		return text
 
-	result = text
-
-	# Replace blacklist words (case-insensitive)
-	for bad_word, replacement in BLACKLIST_REPLACEMENTS.items():
-		# Match word boundaries to avoid partial replacements
-		pattern = re.compile(r'\b' + re.escape(bad_word) + r'\b', re.IGNORECASE)
-		result = pattern.sub(replacement, result)
+	result = put_plain_words(text, BLACKLIST_REPLACEMENTS)
 
 	# Replace transition phrases (case-sensitive for sentence starts)
 	for phrase, replacement in TRANSITION_REPLACEMENTS.items():
@@ -183,12 +164,12 @@ HUMANIZATION_PROMPT_SUFFIX = """
 
 CRITICAL WRITING RULES - Follow these exactly:
 
-1. BANNED WORDS (never use): comprehensive, delve, navigate, landscape, tapestry,
+1. BANNED WORDS (never use): comprehensive, delve, landscape, tapestry,
    multifaceted, pivotal, seamless, robust, leverage, facilitate, paramount,
    meticulous, unwavering, underscore, nuanced, intricate, holistic, groundbreaking,
-   paradigm, synergy, optimize, streamline, empower, ecosystem, stakeholder,
+   paradigm, synergy, streamline, empower, stakeholder,
    actionable, cutting-edge, best-in-class, transformative, game-changer, harness,
-   elevate, orchestrate, bolster, amplify, embark, foster, bespoke, reimagine
+   elevate, bolster, amplify, embark, foster, bespoke, reimagine
 
 2. BANNED TRANSITIONS (never start sentences with): Moreover, Furthermore, Indeed,
    Subsequently, Additionally
@@ -201,9 +182,8 @@ CRITICAL WRITING RULES - Follow these exactly:
 
 3. WORD REPLACEMENTS: Use "complete" not "comprehensive", "use" not "leverage",
    "smooth" not "seamless", "strong" not "robust", "help" not "facilitate",
-   "improve" not "optimize", "simplify" not "streamline", "enable" not "empower",
-   "suite" not "ecosystem", "team member" not "stakeholder", "practical" not "actionable",
-   "coordinate" not "orchestrate", "modern" not "cutting-edge"
+   "simplify" not "streamline", "help" not "empower", "team member" not "stakeholder",
+   "practical" not "actionable", "modern" not "cutting-edge"
 
 4. STYLE: Write direct, conversational descriptions. Start with what Tallyfy does,
    not meta-commentary. Use active voice. Keep descriptions 200-350 characters,
@@ -211,9 +191,8 @@ CRITICAL WRITING RULES - Follow these exactly:
 
 5. NO FLUFF: Every word must add value. No empty benefit statements or vague promises.
 
-6. BANNED PHRASES (the docs AI-tell gate blocks publishing on these): "looking to"
-   (write "want to"), "it's important to note", "in today's fast-paced", hurdle,
-   bespoke.
+6. BANNED PHRASES (the docs AI-tell gate blocks publishing on these): "it's important to
+   note", "in today's fast-paced", bespoke.
 """
 
 # Configure logging
@@ -327,8 +306,8 @@ def strip_dashes(text: str) -> str:
 	unfixed, the next full-corpus run would have gone red and blocked `sync`.
 
 	A dash between digits is a numeric range, so it becomes a plain hyphen. Anywhere
-	else it is separating an aside, so it becomes a spaced hyphen, which CLAUDE.md
-	names as an allowed replacement.
+	else it is separating an aside, so it becomes a spaced hyphen, which DOCS-VOICE.md
+	allows in some places ("Marks") and the check in CI lets pass.
 	"""
 	if not text:
 		return text
@@ -556,6 +535,10 @@ REQUIRED_SELF_TEST_CASES = frozenset({
 	"clean-text-unchanged",
 	"two-sentence-cap-still-works",
 	"trailing-period-still-added",
+	"plain-word-mends-the-article",
+	"plain-word-leaves-a-name-alone",
+	"plain-word-keeps-the-capital",
+	"plain-word-leaves-other-text-alone",
 	"text-after-thinking-block",
 	"no-text-block-is-failure",
 	"blank-text-block-is-failure",
@@ -667,6 +650,21 @@ def _self_test(target: str) -> int:
 
 	r = post_process_description("No trailing period here")
 	check("trailing-period-still-added", r.endswith("."), r)
+
+	r = put_plain_words("An empowering view, a paramount step and a nifty tool. A paramount step.",
+	                    {"empowering": "helping", "paramount": "important", "nifty": "useful"})
+	check("plain-word-mends-the-article",
+	      r == "A helping view, an important step and a useful tool. An important step.", r)
+
+	r = sanitize_ai_content("Step A elevates your work.")
+	check("plain-word-leaves-a-name-alone", r == "Step A improves your work.", r)
+
+	r = sanitize_ai_content("Streamline approvals. They streamline work.")
+	check("plain-word-keeps-the-capital", r == "Simplify approvals. They simplify work.", r)
+
+	clean = "Navigate to Settings and add an underscore to a field name."
+	r = sanitize_ai_content(clean)
+	check("plain-word-leaves-other-text-alone", r == clean, r)
 
 	# Response parsing. Opus 5.6 can put thinking blocks before the answer, so the
 	# snippet is the first text block, and a response without usable text is a failure.
