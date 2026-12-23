@@ -4,7 +4,7 @@ description: Paste field names and types from any PDF, Google Form, or spreadshe
   into your AI assistant. It automatically creates matching form fields on your template's
   kick-off form or specific step.
 id: 72173a06353ad9227a4c1b90f2dba4bd
-lastUpdated: 2026-11-07
+lastUpdated: 2026-12-23
 sidebar:
   order: 11
 title: Import forms into kick-off or step fields
@@ -111,15 +111,16 @@ Product Category | Annual Supply Volume | Certifications Held | Payment Terms |
 Notes
 
 Supplier Name, Primary Contact, and Contact Email should be required. Company Type
-and Product Category should be dropdowns - I'll fill in the options after.
+should be a dropdown: Manufacturer, Distributor, Service provider. Product Category
+should be a dropdown: Equipment, Materials, Services.
 ```
 
-Gemini handles pipe-delimited or tab-separated column headers from spreadsheets well. The instruction "I'll fill in the options after" tells it to create the dropdown fields with no options initially - you can add the choices separately once the fields exist. This works if you haven't finalized the option lists yet.
+Gemini handles pipe-delimited or tab-separated column headers from spreadsheets well. List the options for each dropdown too, because Tallyfy won't create a dropdown without any. You can change them once the fields exist.
 
   </TabItem>
 </Tabs>
 
-What happens when you send one of these prompts: the AI calls `get_template` or `search_for_templates` to find the template, then `get_kickoff_fields` or `get_template_steps` to see what fields already exist. Then it calls `add_form_field_to_step` for each field in your list, matching your described type to the right Tallyfy field type. For any dropdowns, it calls `update_dropdown_options` to set the choices. Required fields get flagged via `update_form_field`.
+What happens when you send one of these prompts: the AI calls `get_template` or `search_for_templates` to find the template, then `get_kickoff_fields` or `get_template_steps` to see what fields already exist. Then it adds each field in your list with `add_kickoff_field` or `add_form_field_to_step`, matching your described type to the right Tallyfy field type. A dropdown's options and the required setting go in at the same time.
 
 ### How it works behind the scenes
 
@@ -145,7 +146,7 @@ This is where the translation happens. Tallyfy has a defined set of field types,
 | date | Date field |
 | yes/no, boolean | Radio or dropdown (Yes/No) |
 | checkboxes, multi-select | Multi-select field |
-| number, integer, currency | Number field |
+| number, integer, currency | Text field (number validation) |
 | email | Text field (email validation) |
 | file, attachment | File upload field |
 
@@ -153,7 +154,7 @@ If you describe a field ambiguously - just "Contact" without a type - the AI def
 
 **Step 4 - Create the fields**
 
-The AI calls `add_form_field_to_step` for each field in sequence. Fields are created in the order you listed them, which becomes their display order in the form. For dropdown fields, it calls `update_dropdown_options` immediately after creating the field to set the available choices. Required fields get a separate `update_form_field` call to mark them as required.
+The AI adds the fields one at a time, with `add_kickoff_field` for the kick-off form or `add_form_field_to_step` for a step. Fields are created in the order you listed them, which becomes their display order in the form. A dropdown is created with its options, so the AI needs at least one from you. To change the options later, it calls `update_dropdown_options` for a field on a step, or `update_kickoff_field` for a field on the kick-off form.
 
 **Step 5 - Confirm what was created**
 
@@ -161,7 +162,7 @@ Once all fields are created, the AI returns a summary - something like "Added 10
 
 ### Tips for better results
 
-**Specify the field type inline.** The more explicit you are, the more accurate the result. "Industry (dropdown)" is clearer than just "Industry." If it's a dropdown, list the options too: "Industry (dropdown: Healthcare, Finance, Retail, Technology, Other)." This saves a follow-up call to add the options.
+**Specify the field type inline.** The more explicit you are, the more accurate the result. "Industry (dropdown)" is clearer than just "Industry." If it's a dropdown, list the options too: "Industry (dropdown: Healthcare, Finance, Retail, Technology, Other)." A dropdown can't be created without options.
 
 **Mark required fields explicitly.** Write "required" next to any field that must be completed before submission, or list them separately at the end: "Make Client Name, Email, and Company required." The AI picks up both formats.
 
@@ -173,7 +174,7 @@ Once all fields are created, the AI returns a summary - something like "Added 10
 
 **For large forms, break it into batches.** If you have 30+ fields, consider splitting the request into two or three prompts - maybe grouped by section. This reduces the chance of any single field being missed and makes the confirmation output easier to review.
 
-**If dropdown options aren't final yet, say so.** "Create these as dropdowns - I'll add the options separately" tells the AI to create empty dropdowns that you can populate later. This is useful when you're still deciding on the option values.
+**If dropdown options aren't final yet, give the ones you have.** You can change them later, but a dropdown can't be created empty.
 
 **Check the field order after creation.** Fields are added in the order you listed them. If your original form had a specific logical flow, make sure your list reflects that before pasting. Reordering fields after creation is possible in the template builder, but it's easier to get it right the first time.
 
@@ -216,7 +217,7 @@ Not every form you import from will have explicit type labels. If your source ju
 
 - Fields named with "email", "e-mail" → text field
 - Fields named with "date", "start", "end", "deadline" → date field
-- Fields ending in "amount", "value", "revenue", "budget" → number field
+- Fields ending in "amount", "value", "revenue", "budget" → text field with number validation
 - Fields like "notes", "comments", "description", "justification" → textarea
 - Everything else → text field by default
 
