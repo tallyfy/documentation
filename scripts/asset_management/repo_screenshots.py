@@ -899,6 +899,7 @@ def self_test():
                           app_screen="Somewhere else", shot_kind=""),
                      dict(place, filename="told.png", r2_key="tallyfy/pro/told.png", shot_kind="smaller"),
                      dict(place, filename="titled.png", r2_key="tallyfy/pro/titled.png", shot_kind="main"),
+                     dict(place, filename="addressed.png", r2_key="tallyfy/pro/addressed.png", shot_kind="main"),
                      dict(place, filename="twice.png", r2_key="a/twice.png", shot_kind="main"),
                      dict(place, filename="twice.png", r2_key="b/twice.png", shot_kind="smaller"),
                      dict(place, filename="gone.png", r2_key="tallyfy/pro/gone.png", shot_kind="retired")]
@@ -906,11 +907,12 @@ def self_test():
             writer = csv.DictWriter(f, [*AssetInventory.COLUMNS, "shot_kind"], restval="", lineterminator="\n")
             writer.writeheader()
             writer.writerows([_Scratch.LEGACY, *old_shots])
-        names = ("old-shot", "told", "titled", "twice", "gone", "new-name")
+        names = ("old-shot", "told", "titled", "addressed", "twice", "gone", "new-name")
         s7.commit("Add", files={
             **{f"{root}{n}.png": PNG_A + n.encode() for n in names},
             f"{root}told.json": '{"screen": "Their words"}',
             f"{root}titled.json": '{"title": "Their title"}',
+            f"{root}addressed.json": '{"title": "Their title", "app_url": "/their-org/tasks"}',
             f"{DOCS}/a.mdx": _article("Page", "\n\n".join(f"![Alt](/{root}{n}.png)" for n in names))})
         rc, out, built = run(s7, _FakeR2())
         r = s7.rows()
@@ -926,6 +928,9 @@ def self_test():
               got["told"] == ("smaller", "Their words", ""), str(got))
         check("a sidecar with only a title is not a place, so the clicks and address carry over",
               got["titled"] == got["old-shot"] and got["titled"][2] == place["app_url"], str(got))
+        theirs = ("main", "Their title", "/their-org/tasks")
+        check("a sidecar's own address beats the carried clicks and address",
+              got["addressed"] == theirs, str(got))
         check("a name on two marked rows, or on none, carries nothing over",
               got["twice"] == got["new-name"] == ("", "Page", ""), str(got))
         check("a retired row gives a new picture neither its kind nor its place",
@@ -942,14 +947,17 @@ def self_test():
             if row["r2_key"] == "tallyfy/pro/Old-Shot.png":
                 row.update({"shot_kind": "retired", "app_url": ""})
         s7.inventory().write_inventory(rows)
-        s7.commit("Retire one, and name the place of another",
-                  files={f"{root}titled.json": '{"screen": "Their words"}'})
+        s7.commit("Retire one, name the place of another, and drop a third one's sidecar",
+                  files={f"{root}titled.json": '{"screen": "Their words"}'},
+                  remove=[f"{root}addressed.json"])
         rc, out, built = run(s7, _FakeR2())
         got = seen(s7.rows())
         check("a carried address goes when the old row is retired later",
               rc == 0 and got["old-shot"] == ("main", "Page", ""), f"{got} {out}")
         check("a carried address goes when the sidecar names another place later",
               got["titled"] == ("main", "Their words", ""), str(got))
+        check("LaunchBrightly's own place and address stay when only the sidecar goes",
+              got["addressed"] == theirs, str(got))
 
         # 11. A commit to the CSV by LaunchBrightly stops everything.
         s6 = _Scratch(tmp, "lb-csv")
