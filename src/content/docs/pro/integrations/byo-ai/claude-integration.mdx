@@ -15,27 +15,27 @@ import { CardGrid, LinkTitleCard } from "~/components";
 
 ## Connect Claude to Tallyfy
 
-Connect Claude to Tallyfy and you can manage your work just by chatting. Ask Claude about your tasks, launch a process, or clean up a template, and it does the work in your Tallyfy account for you. It works in both Claude.ai on the web and the Claude Desktop app, on any paid Claude plan.
+Connect Claude to Tallyfy and you can manage your work just by chatting. Ask Claude about your tasks, launch a process, or clean up a template, and it does the work in your Tallyfy account for you. It works in both Claude.ai on the web and the Claude Desktop app, on any Claude plan, including Free, which allows one custom connector.
 
-You connect once by adding Tallyfy as a connector in Claude's settings, then signing in with your Tallyfy account. Claude takes it from there. The exact steps for the web app and the desktop app are under [For developers](#for-developers).
+You connect once by adding Tallyfy as a connector in Claude's settings, then signing in with your Tallyfy account. The exact steps for the web app and the desktop app are under [For developers](#for-developers).
 
 ### What you can do
 
-Once it's connected, you talk to Claude in plain language and it works in Tallyfy for you. Claude can:
+Claude can:
 
-- **Handle your tasks** - find your open tasks, create new ones from a sentence, update them, and mark them done.
-- **Run and track processes** - launch a workflow from a template, check on running work, and archive what's finished.
-- **Build and tidy templates** - read a template, add steps, suggest deadlines and form fields, and check a template's health for problems.
-- **Manage form fields and automations** - add or change fields, and create or clean up the automations that drive your workflows.
-- **Work with comments and people** - read and add task comments, and look up or invite team members and guests.
+- Find your open tasks, create new ones from a sentence, update them and mark them done.
+- Launch a workflow from a template, check on running work and archive what's finished.
+- Read a template, add steps, suggest deadlines and form fields, and check the template's health for problems.
+- Add or change form fields, and create or clean up the automations that drive your workflows.
+- Read and add task comments, and look up or invite team members and guests.
 
 ### How to connect
 
-The setup is quick. In Claude's settings, open **Connectors** (or **Integrations** in the desktop app), add a custom connector named Tallyfy pointing at the Tallyfy MCP server[^1], and sign in with your Tallyfy account to authorize it. Add it once and it syncs across Claude on the web, desktop, and mobile. Step-by-step clicks for both apps are under [For developers](#for-developers).
+In Claude's settings, open **Connectors** (or **Integrations** in the desktop app). Add a custom connector named Tallyfy that points at the Tallyfy MCP server[^1], and sign in with your Tallyfy account to authorize it. Add it once and it syncs across Claude on the web, desktop, and mobile. Step-by-step clicks for both apps are under [For developers](#for-developers).
 
 ### What it costs
 
-You need a paid Claude plan (Pro, Max, Team, or Enterprise). There's no extra Tallyfy charge for using this, but the tool calls count toward your Anthropic usage limits.
+Any Claude plan works: Free, Pro, Max, Ultra, Team or Enterprise. Free users are limited to one custom connector. There's no extra Tallyfy charge for using this, but the tool calls count toward your Anthropic usage limits.
 
 ### Is it secure?
 
@@ -98,11 +98,11 @@ Claude -> Tallyfy: Signs in once {
 
 *(Skip this unless you're setting up the technical side.)*
 
-The integration is live. The Tallyfy MCP server at `https://mcp.tallyfy.com` supports OAuth 2.1 with PKCE. Use Streamable HTTP transport - SSE is no longer supported. Both Claude.ai (web) and Claude Desktop connect through it, and the connection uses OAuth 2.1 with PKCE[^2] - Claude handles the auth flow automatically when you add the server URL.
+Claude.ai (web) and Claude Desktop both connect to the Tallyfy MCP server at `https://mcp.tallyfy.com`. The connection uses OAuth 2.1 with PKCE[^2], and Claude handles the auth flow automatically when you add the server URL. Use Streamable HTTP transport - SSE is no longer supported.
 
 ### Set up Claude.ai (web)
 
-Available on paid Claude plans (Pro, Max, Team, Enterprise). Once added, the connector syncs across Claude web, Claude Desktop, and Claude Mobile.
+Available on every Claude plan, with one custom connector on Free. Once added, the connector syncs across Claude web, Claude Desktop, and Claude Mobile.
 
 <Steps>
 
@@ -141,7 +141,7 @@ Available on paid Claude plans (Pro, Max, Team, Enterprise). Once added, the con
 
 ### Set up Claude Desktop
 
-Available on paid Claude plans (Pro, Max, Team, Enterprise). Download for macOS or Windows.
+Available on every Claude plan, with one custom connector on Free. Download for macOS or Windows.
 
 <Steps>
 
@@ -173,7 +173,7 @@ Available on paid Claude plans (Pro, Max, Team, Enterprise). Download for macOS 
 
 6. **Restart Claude Desktop**
 
-   Quit completely (Cmd+Q on macOS) and relaunch. This ensures the MCP connection initializes cleanly.
+   Quit completely (Cmd+Q on macOS) and relaunch, so the MCP connection loads.
 
 7. **Verify the connection**
 
@@ -191,13 +191,13 @@ Available on paid Claude plans (Pro, Max, Team, Enterprise). Download for macOS 
 
 Tallyfy's MCP server runs on Cloudflare at `https://mcp.tallyfy.com` and exposes your Tallyfy data as tools Claude can call during a conversation.
 
-The flow works like this:
+From connecting to an answer:
 
-1. **Tool discovery** - Claude connects and queries the MCP server for available tools
-2. **OAuth 2.1 authentication** - Claude handles the auth flow. You sign in with Tallyfy credentials and authorize access
-3. **Tool calls** - When you ask a question, Claude picks the right Tallyfy tool and passes the correct parameters
-4. **API execution** - The MCP server uses your credentials to call the Tallyfy API and returns structured results
-5. **Response** - Claude formats the data into a natural language answer
+1. Claude connects and asks the MCP server which tools it has.
+2. You sign in with your Tallyfy credentials and authorize access. Claude handles the rest of the OAuth 2.1 flow.
+3. When you ask a question, Claude picks a Tallyfy tool and passes it the parameters.
+4. The MCP server uses your credentials to call the Tallyfy API, and returns structured results.
+5. Claude turns that data into an answer in plain language.
 
 ### Authentication architecture
 
@@ -212,6 +212,8 @@ The MCP server uses OAuth 2.1 with PKCE (S256). All discovery and token exchange
 | Token exchange (proxy) | `https://mcp.tallyfy.com/mcp/oauth/token` |
 | Client registration (proxy) | `https://mcp.tallyfy.com/mcp/oauth/register` |
 | JWKS (token verification) | `https://mcp.tallyfy.com/.well-known/jwks.json` |
+
+Tokens are JWTs, validated via RS256 using Tallyfy's public key. Only Tallyfy can issue valid tokens. Anthropic doesn't train on API inputs.
 
 **Supported OAuth scopes**:
 
@@ -327,7 +329,7 @@ every task with assignees and deadlines.
 
 **Writing effective prompts for Claude**
 
-Be specific about what you want analyzed and how you want the output structured:
+Name the factors to look at, and say what you want back for each one:
 
 ```text
 Good: "Analyze the proposal considering technical feasibility, financial
@@ -347,15 +349,6 @@ an implementation timeline."
 Bad: "Figure out who this affects and what to do."
 ```
 
-### Security and compliance
-
-- **No training on your data** - Anthropic doesn't train on API inputs
-- **JWT validation** - Tokens validated via RS256 using Tallyfy's public key. Only Tallyfy can issue valid tokens
-- **OS keychain storage** - Claude Desktop stores tokens in macOS Keychain or Windows Credential Manager, never in plaintext
-- **Data isolation** - Each organization's data stays separate
-- **Audit logging** - Complete interaction history
-- **SOC 2 Type II** - Anthropic maintains compliance
-
 ### Troubleshooting
 
 **"MCP tools icon doesn't appear"**
@@ -374,10 +367,9 @@ Bad: "Figure out who this affects and what to do."
 
 ### Best practices
 
-1. **Start with read-only tools** - Use `get_my_tasks`, `search_for_processes`, and `get_all_templates` first to get familiar with the data before running write operations
-2. **Be specific** - Name the template, process, or user explicitly. Claude performs best with complete context
-3. **Add human checkpoints** - For write operations like creating automations, review Claude's plan before confirming
-4. **Iterate on prompts** - Review Claude's outputs and refine your instructions over time
+1. Start with read-only tools. Use `get_my_tasks`, `search_for_processes`, and `get_all_templates` to get familiar with the data before running write operations.
+2. Name the template, process, or user explicitly.
+3. For write operations like creating automations, review Claude's plan before confirming.
 
 [^1]: Model Context Protocol - Anthropic's open standard letting AI models call external tools and access data securely
 [^2]: Proof Key for Code Exchange - prevents authorization code interception attacks during the OAuth flow

@@ -15,13 +15,7 @@ import { CardGrid, LinkTitleCard } from "~/components";
 
 ## Start a workflow with one sentence
 
-Instead of opening Tallyfy, finding the right template, and filling in kick-off form fields one by one, just tell your AI what you need. Describe the details in plain language and it launches the process with everything pre-filled - no tab-switching, no manual data entry, no hunting for the right template name.
-
-### What you'll accomplish
-
-- Launch any Tallyfy process template from your AI chat
-- Pre-fill kick-off form fields with data from your plain language description
-- Skip the manual template-finding and form-filling workflow
+You can launch any Tallyfy template from your AI chat. Say which process you want to start and give the details in plain language. The AI finds the template, fills in the kick-off form fields from your description and launches the process.
 
 ### Try it now
 
@@ -34,7 +28,7 @@ Instead of opening Tallyfy, finding the right template, and filling in kick-off 
 
 > Launch the Client Onboarding template for Acme Corp. They're an Enterprise tier client based in London, primary contact is Jane Smith at jane@acme.com, contract value is $50,000.
 
-**What happens**: Claude calls `get_all_templates` or `search_for_templates` to find the right template by name. Then it calls `get_kickoff_fields` to see exactly what form fields that template expects. Finally, it calls `launch_process` with the template ID, a process name, and the kick-off data matched to the right fields. Claude is particularly good at inferring which field your data belongs to - "Enterprise tier" maps to a dropdown, "$50,000" maps to a currency field, and so on.
+**What happens**: Claude calls `get_all_templates` or `search_for_templates` to find the right template by name. Then it calls `get_kickoff_fields` to see exactly what form fields that template expects. Finally, it calls `launch_process` with the template ID, a process name, and the kick-off data matched to the right fields. "Enterprise tier" goes into a dropdown, for example, and "$50,000" into a currency field.
 
   </TabItem>
   <TabItem label="ChatGPT">
@@ -45,7 +39,7 @@ Instead of opening Tallyfy, finding the right template, and filling in kick-off 
 
 > Start a new Client Onboarding process. Client name: Acme Corp. Tier: Enterprise. Location: London. Contact: Jane Smith, jane@acme.com. Contract: $50,000.
 
-**What happens**: ChatGPT calls `search_for_templates` to locate the Client Onboarding template, then calls `get_kickoff_fields` to discover what the template needs at launch. It maps each piece of data you provided to the corresponding field and calls `launch_process` to start the workflow. The structured format of this prompt - with labeled fields - makes it easy for ChatGPT to match your data precisely.
+**What happens**: The labels in this prompt, such as "Tier" and "Contract", tell ChatGPT which field each value is for. It makes three tool calls: `search_for_templates`, `get_kickoff_fields` and `launch_process`.
 
   </TabItem>
   <TabItem label="Copilot">
@@ -56,7 +50,7 @@ Instead of opening Tallyfy, finding the right template, and filling in kick-off 
 
 > Kick off the Client Onboarding template in Tallyfy for Acme Corp - Enterprise tier, based in London. Main contact is Jane Smith (jane@acme.com), $50K contract.
 
-**What happens**: Copilot calls `get_all_templates` to find the Client Onboarding template, then `get_kickoff_fields` to check what data the template needs. It translates "$50K" to the correct numeric value and maps everything else to the matching fields before calling `launch_process`. Because this prompt is slightly less formal, Copilot may confirm the contract value interpretation before proceeding.
+**What happens**: Copilot turns "$50K" into a number for the contract value field, and it may ask you to confirm the amount. The template comes from `get_all_templates` and the field list from `get_kickoff_fields`. After that, Copilot calls `launch_process`.
 
   </TabItem>
   <TabItem label="Gemini">
@@ -67,14 +61,14 @@ Instead of opening Tallyfy, finding the right template, and filling in kick-off 
 
 > Launch a Client Onboarding in Tallyfy for Acme Corp. Details: Enterprise tier, London office, contact Jane Smith jane@acme.com, contract value $50,000.
 
-**What happens**: Gemini calls `search_for_templates` to locate the right template, then `get_kickoff_fields` to understand the form structure. It maps your description to the available fields and calls `launch_process` to start the workflow. Gemini tends to present a summary of what it's about to do before executing, so you get a clear preview of which field each piece of data is going into.
+**What happens**: Before Gemini calls `launch_process`, it often lists which field each piece of data is going into, so you can check the list first. To make it, Gemini finds the template with `search_for_templates` and reads the form with `get_kickoff_fields`.
 
   </TabItem>
 </Tabs>
 
 ### How it works behind the scenes
 
-Three tool calls happen in sequence - and understanding each one helps you write better prompts.
+Your AI makes three tool calls, one after the other.
 
 **Step 1: Find the template**
 
@@ -82,17 +76,15 @@ Your AI calls `get_all_templates` or `search_for_templates` depending on how spe
 
 **Step 2: Discover the kick-off fields**
 
-Once the AI identifies the template, it calls `get_kickoff_fields` to see exactly what data that template collects at launch. This matters. Tallyfy templates vary - some have two fields, some have fifteen. The AI reads the actual field definitions: field names, field types (text, dropdown, number, date, email), which fields are required, and what the valid options are for dropdown fields.
-
-This step makes pre-filling accurate. Rather than guessing at field names, the AI knows precisely what the template expects.
+Once the AI identifies the template, it calls `get_kickoff_fields` to see exactly what data that template collects at launch. Tallyfy templates vary - some have two fields, some have fifteen. The AI reads the actual field definitions: field names, field types (text, dropdown, number, date, email), which fields are required, and what the valid options are for dropdown fields.
 
 **Step 3: Launch with pre-filled data**
 
 Your AI calls `launch_process` with three things: the template ID it found in step one, a process name (usually derived from your description - something like "Client Onboarding - Acme Corp"), and the kick-off field values matched to the right field IDs.
 
-The matching logic is straightforward. If a field is labeled "Company name" and you said "Acme Corp," that's an obvious match. If a field is a dropdown for "Client tier" with options Enterprise, Business, and Starter, and you said "Enterprise tier client," the AI selects Enterprise. If a field expects an email address and you provided one, it goes there.
+The AI matches on the label, the options and the field type. "Acme Corp" goes into a field labeled "Company name", and an email address goes into the email field. If you said "Enterprise tier client" and "Client tier" is a dropdown with the options Enterprise, Business, and Starter, the AI selects Enterprise.
 
-What happens when data is ambiguous? The AI asks. If you said "50K" and the field expects a number, most AIs will interpret that as 50000 without asking. But if you mentioned a date range and the template has both a "contract start date" and a "contract end date" field, the AI will clarify which date goes where rather than guess.
+If you said "50K" and the field expects a number, most AIs will interpret that as 50000 without asking. When the data is ambiguous, the AI asks. Say you mentioned a date range, and the template has both a "contract start date" and a "contract end date" field. The AI then checks with you which date goes where.
 
 Required fields that are completely missing from your description will always trigger a question before the process launches. The AI won't skip required fields or leave them blank - it'll ask you to provide the missing information first.
 
@@ -100,40 +92,40 @@ Required fields that are completely missing from your description will always tr
 
 **Name the template precisely.** Tallyfy templates have exact names - "Client Onboarding" and "Enterprise Client Onboarding" could be two different templates. If you're not sure of the exact name, ask first: "What onboarding templates do we have?" The AI will list them and you can pick the right one.
 
-**Include all the data you want pre-filled.** The AI can only fill fields from information you provide. If the kick-off form has a "Sales rep" field and you don't mention who that is, the AI will either leave it blank (if it's optional) or ask you. Front-loading all the relevant details in your prompt saves a round-trip.
+**Include all the data you want pre-filled.** The AI can only fill fields from information you provide. If the kick-off form has a "Sales rep" field and you don't mention who that is, the AI will either leave it blank (if it's optional) or ask you.
 
-**Ask what fields are available before launching.** If you're not sure what a template collects, ask: "What kick-off fields does the Client Onboarding template have?" The AI calls `get_kickoff_fields` and returns the full list. Then you can craft a prompt that covers everything.
+**Ask what fields are available before launching.** If you're not sure what a template collects, ask: "What kick-off fields does the Client Onboarding template have?" The AI calls `get_kickoff_fields` and returns the full list.
 
 **Launch multiple processes at once.** You can describe several at the same time: "Launch Employee Onboarding for these three new hires: [names and details]." The AI will launch them sequentially, one per template instance, applying the right data to each. This is useful for batch work - onboarding a cohort of new hires, for example, or starting client processes for everyone who signed up this week.
 
-**Use copy-paste for structured data.** If you have a table or a list of new client details from a spreadsheet, paste it directly into your prompt. The AI handles unstructured input well, but tabular data with clear labels maps to form fields with almost no ambiguity.
+**Use copy-paste for structured data.** If you have a table or a list of new client details from a spreadsheet, paste it directly into your prompt. Unstructured text works too, but a table with clear labels leaves almost no doubt about which field a value is for.
 
 **Mix process launch with context.** You can include relevant background: "Launch the Contract Review template for Acme Corp. Note that their legal team requires two-week turnaround and they flagged data residency as a concern - include that in the notes field." As long as there's a notes or free-text field in the kick-off form, the AI will put that context there.
 
 ### What the AI does with dropdown fields
 
-Dropdown fields deserve a mention because they behave differently from text fields. When the kick-off form has a dropdown - say, "Client tier" with options Enterprise, Business, and Starter - the AI reads those options from `get_kickoff_fields` and matches your description to the closest one.
+When the kick-off form has a dropdown - say, "Client tier" with options Enterprise, Business, and Starter - the AI reads those options from `get_kickoff_fields` and matches your description to the closest one.
 
-If your description is unambiguous ("Enterprise tier"), the match is automatic. If it's ambiguous ("large client"), the AI will either pick what seems most likely and tell you what it chose, or ask you to confirm. Most AIs err toward asking rather than guessing on dropdowns, since picking the wrong option can affect how the process routes and who gets assigned.
+If you say "Enterprise tier", the match is automatic. If you say "large client", most AIs ask you to confirm, because the wrong option can affect how the process routes and who gets assigned. The others pick what seems most likely and tell you what they chose.
 
 Date fields work similarly. If the form expects a specific date format, the AI handles the conversion - "next Monday" becomes an actual date, "end of Q2" becomes June 30.
 
 ### When the AI asks for confirmation
 
-Not everything launches automatically. Your AI will pause and ask before proceeding in a few situations:
+Your AI asks you before it launches the process in these cases:
 
-- **Required fields are missing** - if the form requires a field you didn't mention, the AI will ask for it rather than launch with gaps
-- **Template ambiguity** - if "Client Onboarding" matches multiple templates, the AI lists them and asks which one you mean
-- **Destructive interpretations** - if the AI is unsure whether a value belongs in one field or another, it asks rather than guesses
-- **Dropdown mismatches** - if your description doesn't clearly match any dropdown option, the AI shows you the options and asks you to pick
+- The form requires a field you didn't mention.
+- "Client Onboarding" matches multiple templates. The AI lists them and asks which one you mean.
+- It isn't clear whether a value belongs in one field or another.
+- Your description doesn't clearly match any dropdown option. The AI shows you the options and asks you to pick.
 
-This confirmation behavior is intentional. The whole point of pre-filling data is accuracy - a process launched with the wrong client tier or the wrong contract value creates downstream problems in Tallyfy that are harder to fix after the fact.
+A wrong client tier or contract value is easier to fix before the process is running.
 
 ### After the process launches
 
 Once `launch_process` succeeds, Tallyfy creates a running process with all your kick-off data in place. The AI returns confirmation: the process name, its ID, and usually a direct link to open it in Tallyfy.
 
-From that point, the process runs like any other - Tallyfy assigns tasks to the right people the way the template says to, calculates deadlines, and sends notifications. The only difference from launching manually is that you never touched the Tallyfy interface.
+From that point, the process runs like any other - Tallyfy assigns tasks to the right people the way the template says to, calculates deadlines, and sends notifications.
 
 If you want to verify, ask: "What's the status of the Acme Corp onboarding process?" The AI will call the relevant tools to check and report back.
 
@@ -161,7 +153,7 @@ Underneath, `launch_process` posts to `POST /organizations/{org_id}/runs`. The k
 }
 ```
 
-That's why the `get_kickoff_fields` call in step 2 matters so much: it's where your AI picks up those IDs. A key that isn't a timeline ID matches no field, and Tallyfy drops it without raising an error. The process would launch looking perfectly healthy with the value quietly missing.
+Your AI picks up those IDs from the `get_kickoff_fields` call in step 2. A key that isn't a timeline ID matches no field, and Tallyfy drops it without raising an error, so the process launches with that value missing.
 
 The value format depends on the field type:
 
@@ -179,7 +171,7 @@ Dropdown and radio look alike in the app but take different shapes here. A radio
 
 Watch the multi-select shape in particular. Drop the `"selected": true` flag and the value still saves without an error, but it renders as empty text everywhere the field is used as a `{{variable}}`. Tell your AI to include the flag on every option it picks.
 
-Each `prerun` value's shape depends on the field type. The per-type list lives on [Launch process](/products/pro/integrations/open-api/code-samples/processes/launch-process/).
+The API page has this list too: [Launch process](/products/pro/integrations/open-api/code-samples/processes/launch-process/).
 
 ## Related articles
 <CardGrid>
