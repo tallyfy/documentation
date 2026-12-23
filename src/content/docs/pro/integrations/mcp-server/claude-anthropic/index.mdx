@@ -62,7 +62,7 @@ For a bigger question, the right-side progress sidebar shows Claude working in s
 
 ### Is it secure?
 
-Yes. You sign in with your own Tallyfy account to authorize the connection, and the Claude Desktop app keeps your sign-in token in your computer's secure keychain (macOS Keychain or Windows Credential Manager), never in plain text. All traffic runs over HTTPS. If GDPR or CCPA covers your data in Tallyfy, handle it the same way once it's in Claude. The full security setup is under [For developers](#for-developers).
+Yes. You sign in with your own Tallyfy account to authorize the connection, and Claude stores your sign-in token encrypted. All traffic runs over HTTPS. If GDPR or CCPA covers your data in Tallyfy, handle it the same way once it's in Claude. The full security setup is under [For developers](#for-developers).
 
 ## For developers
 
@@ -142,7 +142,7 @@ Once -> Each: {
 The MCP client is built into Claude Desktop on macOS and Windows. It detects the available MCP tools and displays them. You get it on the Free (one custom connector), Pro, Max, Ultra, Team, and Enterprise plans.
 
 - **Desktop Extensions** install a server and all its dependencies in one click, from an .mcpb file.
-- **Remote MCP servers** are hosted on Cloudflare. You connect by URL and sign in with OAuth 2.1, and the credentials go in the OS keychain (macOS Keychain, Windows Credential Manager).
+- **Remote MCP servers** run on their provider's own hosting. Tallyfy's is hosted on DigitalOcean. You connect by URL and sign in with OAuth 2.1.
 - Local servers use the stdio transport and remote ones use **Streamable HTTP** (SSE is deprecated).
 
 Since December 2025, MCP has been governed by the Agentic AI Foundation under the Linux Foundation.
@@ -211,7 +211,7 @@ You don't build or run anything - Tallyfy hosts the server at `https://mcp.tally
 
 3. **Authorize and restart**
 
-   Sign in to Tallyfy and click **Authorize**. The token is stored in your OS keychain (macOS Keychain or Windows Credential Manager), never in plain text. Then fully quit and relaunch Claude Desktop.
+   Sign in to Tallyfy and click **Authorize**. Claude stores the token encrypted. Then fully quit and relaunch Claude Desktop.
 
 4. **Verify the connection**
 
@@ -309,7 +309,7 @@ Claude Desktop can use several MCP servers in one workflow. For example:
 - MCP server logs: `~/Library/Logs/Claude/` (macOS) or `%APPDATA%\Claude\logs\` (Windows)
 - Built-in tool call debugging
 - Claude Code: VS Code and JetBrains extensions with inline diffs
-- Remote MCP servers on Cloudflare with OAuth - no local setup
+- Remote MCP servers with OAuth - no local setup
 - GitHub Actions support for CI/CD workflows
 
 ### Combining MCP with Computer Use
@@ -402,10 +402,8 @@ You add Tallyfy itself through the connector UI above (no config file needed). T
      return { content: [{ type: 'text', text: result }] };
    } catch (error) {
      return {
-       error: {
-         code: 'TALLYFY_API_ERROR',
-         message: error.message
-       }
+       isError: true,
+       content: [{ type: 'text', text: `TALLYFY_API_ERROR: ${error.message}` }]
      };
    }
    ```
@@ -429,7 +427,7 @@ You add Tallyfy itself through the connector UI above (no config file needed). T
 
 **Claude Desktop**:
 - Desktop Extensions (.mcpb)
-- Remote MCP on Cloudflare with OAuth
+- Remote MCP with OAuth
 - Extended thinking with tool use
 - Computer Use for hybrid automation
 
@@ -447,7 +445,7 @@ You add Tallyfy itself through the connector UI above (no config file needed). T
 3. If you build your own server, write a clear description and an `inputSchema` definition for each of its tools.
 4. Package that server as .mcpb, so people can install it through Desktop Extensions. Use semantic versioning in manifest.json.
 5. Track your API usage, because Claude enforces rate limits per plan.
-6. When a call to your server fails, return an error code and a message, as the example under "Custom server tips" does. Don't return the raw exception.
+6. When a call to your server fails, return a result with `isError: true`, an error code and a message, as the example under "Custom server tips" does. Don't return the raw exception.
 
 ## Related articles
 <CardGrid>

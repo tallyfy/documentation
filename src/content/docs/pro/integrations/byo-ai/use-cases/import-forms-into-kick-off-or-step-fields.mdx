@@ -105,15 +105,16 @@ Product Category | Annual Supply Volume | Certifications Held | Payment Terms |
 Notes
 
 Supplier Name, Primary Contact, and Contact Email should be required. Company Type
-and Product Category should be dropdowns - I'll fill in the options after.
+should be a dropdown: Manufacturer, Distributor, Service provider. Product Category
+should be a dropdown: Equipment, Materials, Services.
 ```
 
-You can paste column headers from a spreadsheet as they are, separated by pipes or tabs. The instruction "I'll fill in the options after" tells Gemini to create the dropdown fields with no options initially - you can add the choices separately once the fields exist.
+You can paste column headers from a spreadsheet as they are, separated by pipes or tabs. List the options for each dropdown too, because Tallyfy won't create a dropdown without any. You can change them once the fields exist.
 
   </TabItem>
 </Tabs>
 
-What happens when you send one of these prompts: the AI calls `get_template` or `search_for_templates` to find the template, then `get_kickoff_fields` or `get_template_steps` to see what fields already exist. Then it calls `add_form_field_to_step` for each field in your list, matching your described type to the right Tallyfy field type. For any dropdowns, it calls `update_dropdown_options` to set the choices. Required fields get flagged via `update_form_field`.
+What happens when you send one of these prompts: the AI calls `get_template` or `search_for_templates` to find the template, then `get_kickoff_fields` or `get_template_steps` to see what fields already exist. Then it adds each field in your list with `add_kickoff_field` or `add_form_field_to_step`, matching your described type to the right Tallyfy field type. A dropdown's options and the required setting go in at the same time.
 
 ### How it works behind the scenes
 
@@ -137,7 +138,7 @@ These are the field types your AI chooses from:
 | date | Date field |
 | yes/no, boolean | Radio or dropdown (Yes/No) |
 | checkboxes, multi-select | Multi-select field |
-| number, integer, currency | Number field |
+| number, integer, currency | Text field (number validation) |
 | email | Text field (email validation) |
 | file, attachment | File upload field |
 
@@ -145,7 +146,7 @@ If you describe a field ambiguously - just "Contact" without a type - the AI def
 
 **Step 4 - Create the fields**
 
-The AI calls `add_form_field_to_step` for each field in sequence. Fields are created in the order you listed them, which becomes their display order in the form. For dropdown fields, it calls `update_dropdown_options` immediately after creating the field to set the available choices. Required fields get a separate `update_form_field` call to mark them as required.
+The AI adds the fields one at a time, with `add_kickoff_field` for the kick-off form or `add_form_field_to_step` for a step. Fields are created in the order you listed them, which becomes their display order in the form. A dropdown is created with its options, so the AI needs at least one from you. To change the options later, it calls `update_dropdown_options`.
 
 **Step 5 - Confirm what was created**
 
@@ -157,9 +158,9 @@ You don't need to reformat your Google Form export, PDF field list, or spreadshe
 
 Fields are added in the order you list them, so put the list in the right order before you paste it. You can still reorder fields in the template builder afterward.
 
-Include the field types where you have them. "Industry (dropdown)" is clearer than just "Industry." For a dropdown, list the options too, which saves a follow-up call: "Industry (dropdown: Healthcare, Finance, Retail, Technology, Other)."
+Include the field types where you have them. "Industry (dropdown)" is clearer than just "Industry." For a dropdown, list the options too, because it can't be created empty: "Industry (dropdown: Healthcare, Finance, Retail, Technology, Other)."
 
-If the options aren't final yet, write "Create these as dropdowns - I'll add the options separately." The AI creates empty dropdowns that you can populate later.
+If the options aren't final yet, give the ones you have and change them later.
 
 Write "required" next to any field that must be completed before submission, or list them separately at the end: "Make Client Name, Email, and Company required." The AI picks up both formats.
 
@@ -206,7 +207,7 @@ Not every form you import from will have explicit type labels. If your source ju
 
 - Fields named with "email", "e-mail" → text field
 - Fields named with "date", "start", "end", "deadline" → date field
-- Fields ending in "amount", "value", "revenue", "budget" → number field
+- Fields ending in "amount", "value", "revenue", "budget" → text field with number validation
 - Fields like "notes", "comments", "description", "justification" → textarea
 - Everything else → text field by default
 

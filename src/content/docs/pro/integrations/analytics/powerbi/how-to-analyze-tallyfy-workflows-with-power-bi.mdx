@@ -158,7 +158,7 @@ Completion times show elapsed calendar time, not actual working time. A "3-day" 
 :::tip[Calculating accurate process completion times with NaN handling]
 The `process_last_modified` field updates whenever a process is edited, archived, or modified - not just when it's completed. For accurate completion time calculations, use the maximum `completed_on` timestamp from all tasks in the process instead.
 
-**Important**: Date fields may contain the string "NaN" when the original database value was NULL. Always filter these out to prevent errors.
+**Important**: Date fields may contain the string "nan" when the original database value was NULL. Always filter these out to prevent errors.
 
 **DAX Formula (Calculated Column) - Process Completion Timestamp:**
 ```dax
@@ -220,18 +220,19 @@ AVERAGEX (
         NOT(ISBLANK([First_Assigned_Date]))
         && NOT(ISBLANK([Last_Task_Completed_Date]))
     ),
-    DATEDIFF([First_Assigned_Date], [Last_Task_Completed_Date], DAY)
+    DATEDIFF([First_Assigned_Date], [Last_Task_Completed_Date], SECOND) / 86400
 )
 ```
 
 **Key Points:**
-- **Timestamp Precision**: Using `DATEVALUE() + TIMEVALUE()` preserves exact completion times down to the second. `DATEVALUE()` alone drops the hours, minutes, and seconds. A process that took 2.3 days can then show as 2 days
+- **Timestamp precision**: Using `DATEVALUE() + TIMEVALUE()` preserves exact completion times down to the second. `DATEVALUE()` alone drops the hours, minutes and seconds.
+- **Fractions of a day**: The result is in days. The measure counts seconds with `DATEDIFF()` and divides by 86,400, the number of seconds in a day, so a process that took 2.3 days shows as 2.3. `DATEDIFF()` with `DAY` counts only the day boundaries crossed, and would give 2 or 3 for the same process.
 - Groups by `process_id` ONLY (not by `assigned_or_shown_on`) to avoid duplicate rows
 - Filters out both ISBLANK and "nan" string values
 - Takes the end of the process from the last completed task, not from `process_last_modified`.
 - Works correctly even if processes are archived/unarchived later
 
-The "NaN" strings come from the export. Pandas converts a NULL database value to NaN, and the Parquet export writes that as the text "NaN".
+The "nan" strings come from the export. Pandas converts a NULL database value to NaN, and the export writes that as the text "nan".
 :::
 
 ### Configuration notes
