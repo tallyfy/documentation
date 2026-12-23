@@ -162,6 +162,9 @@ Dated 2026-12-03 (#115): since 2026-11-26 LaunchBrightly also makes the smaller 
 close-ups, so the paragraph above no longer holds. Their shot list has 142 main shots and 60
 smaller views. The pictures of Tallyfy's emails stay ours and are not on that list.
 
+Dated 2026-12-23 (#720): LaunchBrightly carries on with the main shots. The smaller views wait
+for a starting list that we send later.
+
 #### Screenshots committed to this repository (LaunchBrightly)
 
 Since 2026-11-06 (#464) an image can also live in this repository. LaunchBrightly, a screenshot
