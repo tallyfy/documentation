@@ -1,166 +1,32 @@
 ---
 about_tallyfy: true
-description: Tallyfy's planned Google Workspace integration sends workflow emails
-  from your own Gmail address using OAuth 2.0 with only the `gmail.send` permission.
-  It works with all Google security features and stores nothing beyond an encrypted
-  refresh token and your email address.
+description: Tallyfy doesn't send email from your own Gmail account. Zapier and Power
+  Automate can, because you connect your Google account there. Something happening
+  in Tallyfy starts the automation, and it sends the email.
 id: 357a4a51f010ee37810f427601582575
-lastUpdated: 2026-10-19
+lastUpdated: 2026-12-23
 sidebar:
   order: 2
-title: Google Workspace email connection
+title: Send from your own Gmail address
 ---
 
-import { Steps } from '@astrojs/starlight/components';
 import { CardGrid, LinkTitleCard } from "~/components";
 
-## How will Google Workspace integration work?
+## Send an email from Gmail when something happens in Tallyfy
 
-**This planned feature will let you connect your Gmail or Google Workspace account so Tallyfy can send workflow emails from your email address.** It'll use Google's OAuth 2.0 with only the `gmail.send` permission - the minimum needed to send emails on your behalf without accessing your inbox or contacts.
+Tallyfy doesn't connect to your Gmail account. To send an email from your own address, use a tool that does:
 
-Google classifies email permissions into three tiers. The `gmail.send` scope is "Sensitive" (not "Restricted"), so Tallyfy can offer this integration without the expensive annual security audits that full email access requires. Personalized sending, no privacy concerns.
+- **Zapier.** Start a Zap with a [Tallyfy trigger](/products/pro/integrations/middleware/zapier/zapier-actions-and-triggers/), such as a completed task, and add Gmail's **Send Email** action.
+- **Power Automate.** Start a flow with a Tallyfy [webhook](/products/pro/integrations/webhooks/how-to-set-up-webhooks-in-tallyfy/), a message Tallyfy sends to another app when something happens. Follow the steps on the [Outlook page](/products/pro/integrations/email/connect-your-email/outlook/), which also cover the paid plan you need and who can start the flow. At step 4, add the Gmail connector's **Send email (V2)** instead, and sign in with your Google account. This suits Google Workspace accounts. Google limits which other services an address ending in @gmail.com can work with there, as Microsoft's [Gmail connector page](https://learn.microsoft.com/en-us/connectors/gmail/)<a href="https://learn.microsoft.com/en-us/connectors/gmail/" rel="nofollow noopener noreferrer" target="_blank"><sup>[1]</sup></a> explains.
 
-### What's required for Google OAuth verification?
+The email goes out from the Google account you connected.
 
-**Tallyfy will complete Google's standard OAuth verification for the `gmail.send` scope.** This is a one-time process handled before launch - nothing you need to do.
-
-What this means for you:
-- **No security assessment required**: No CASA audits needed since we don't read your email
-- **Standard verification only**: Takes 2-4 weeks, not months
-- **Faster approval**: Google reviews send-only apps quicker
-
-The verification confirms:
-- Tallyfy's identity and privacy policy
-- The app name and logo
-- Security practices and consent screens
-
-:::note[Why this matters]
-Many email integrations request the `https://mail.google.com/` scope, which requires expensive annual security assessments. By limiting to just `gmail.send`, Tallyfy keeps costs down while maintaining full security.
-:::
-
-### Will users see an "unverified app" warning?
-
-**No.** After verification, you'll see a standard Google consent screen showing Tallyfy's verified publisher badge, the exact permission you're granting (send email only), and how to revoke access later. Beta testers might see an "unverified app" screen during development, but that disappears after Google approves the application.
-
-### What about Google Workspace admin controls?
-
-**Your Google Workspace admin controls whether users can connect third-party apps.**
-
-**Scenario 1: Open access (default)**
-- Admin has "Allow users to access any third-party apps" enabled
-- You can connect Tallyfy immediately - no admin action needed
-
-**Scenario 2: Restricted access**
-- Admin has blocked unconfigured third-party apps
-- Admin must add Tallyfy to the allowed list using the OAuth client ID we'll provide
-
-**Scenario 3: Highly restricted**
-- Organization blocks all third-party API access
-- Requires a policy exception - we'll provide security documentation for review
-
-### How do IT admins approve Tallyfy?
-
-<Steps>
-1. **Access Google Admin Console**
-   - Sign in to admin.google.com
-   - Navigate to Security → API controls → Manage Third-party App Access
-
-2. **Add Tallyfy as trusted app**
-   - Click "Add app" → "OAuth App Name Or Client ID"
-   - Enter Tallyfy's OAuth Client ID (we'll provide this)
-   - Select "Trusted" or "Specific Google data"
-
-3. **Configure permissions**
-   - If choosing "Specific Google data", add scope: `https://www.googleapis.com/auth/gmail.send`
-   - Apply to entire organization or specific units
-   - Save configuration
-
-4. **Notify users**
-   - Changes take effect immediately
-   - Users can now connect their accounts
-   - No individual approval needed
-</Steps>
-
-We'll provide admins with a setup guide including our OAuth client ID, screenshots, security compliance documentation, and a direct support contact.
-
-### What if my organization uses IP restrictions?
-
-IP restrictions won't affect this integration. Emails sent through your account originate from Google's servers, not Tallyfy's. The API calls come from Tallyfy's servers, which you can whitelist if needed - typically just 3-5 IP addresses that rarely change.
-
-### How does this work with Google's "Less Secure Apps" policy?
-
-**It doesn't use "Less Secure Apps" at all.** Tallyfy uses OAuth 2.0, which Google actively recommends. Google has already phased out less secure app access, but OAuth connections continue working indefinitely.
-
-- **Less Secure Apps**: Used your password directly (deprecated)
-- **OAuth 2.0**: Uses revocable tokens without password access (recommended)
-
-### What about sending limits and quotas?
-
-**Your existing Gmail sending limits apply when Tallyfy sends on your behalf.** Google enforces these to prevent spam:
-
-| Account type | Daily limit | Recipients per message |
-|---|---|---|
-| Google Workspace | 2,000 emails | 500 |
-| Free Gmail | 500 emails | 500 |
-
-Workflow notifications rarely hit these limits. 50 task notifications per day is just 2.5% of a Workspace quota.
-
-### Will emails appear in my Sent folder?
-
-**Yes.** Every email Tallyfy sends shows up in your Gmail Sent folder, creating a full audit trail. You can search, forward, or reply to any workflow email. Your existing backup systems and retention policies apply to these messages too.
-
-### How do I revoke access?
-
-Three options:
-
-**From Tallyfy** - Go to **Settings** > **Email Integration** and click "Disconnect Google Account."
-
-**From Google** - Visit myaccount.google.com/permissions, find Tallyfy, and click "Remove Access."
-
-**Admin removal** - In Google Admin Console > Security > API controls, find Tallyfy and remove for specific users or the entire organization.
-
-Revocation takes effect immediately. Tallyfy can't send from your account anymore, but emails already sent stay in your Sent folder.
-
-### What data does Tallyfy store?
-
-**Only the OAuth refresh token - not your emails or password.**
-
-| Stored | Never stored |
-|---|---|
-| OAuth refresh token (encrypted) | Your Google password |
-| Your email address (for display) | Email contents from your inbox |
-| Token expiration time | Contacts or calendar data |
-| Last successful send timestamp | Any other Google data |
-
-The refresh token is encrypted at rest and can only request short-lived access tokens for sending emails.
-
-### Google security feature compatibility
-
-The integration works with all Google security settings:
-
-- **2-Factor Authentication**: Fully supported - OAuth works regardless of 2FA
-- **Advanced Protection Program**: Compatible with Google's highest security tier
-- **Context-Aware Access**: Follows your organization's access policies
-- **Security Keys**: Work normally during initial authorization
-
-If Google detects unusual activity, it might temporarily block sending, require reauthorization, or send you a security alert.
-
-### Troubleshooting common authorization issues
-
-**"This app is blocked"** - Your admin has blocked third-party apps. Ask them to add Tallyfy using the OAuth client ID.
-
-**"Requires admin approval"** - Forward the consent link to your IT team. One-time approval unlocks access for all users.
-
-**"Invalid scope" error** - Clear your browser cache and try again. Contact support if it persists.
-
-**Authorization succeeds but sending fails** - Usually a temporary Google API issue. Wait 5 minutes and retry. Check daily sending limits.
-
-**"Token expired"** - Normal after 6 months of inactivity. Reconnect your account.
+If you want every workflow email to come from your company's domain, and it doesn't have to be each person's own address, set up [custom SMTP](/products/pro/integrations/email/how-to-set-up-custom-smtp-in-tallyfy/).
 
 ## Related articles
 <CardGrid>
-<LinkTitleCard header="<b>Email > Connect your email</b>" href="/products/pro/integrations/email/connect-your-email/" > Connect Your Email lets each user send Tallyfy workflow notifications from their personal Gmail... </LinkTitleCard>
-<LinkTitleCard header="<b>Connect Your Email > Microsoft Outlook email connection</b>" href="/products/pro/integrations/email/connect-your-email/outlook/" > Tallyfy's planned Microsoft Outlook integration sends workflow emails from your Microsoft 365 or... </LinkTitleCard>
+<LinkTitleCard header="<b>Email > Send from your own address</b>" href="/products/pro/integrations/email/connect-your-email/" > Tallyfy sends email from its own address, or from one address on your domain if you set up... </LinkTitleCard>
+<LinkTitleCard header="<b>Connect Your Email > Send from your own Outlook address</b>" href="/products/pro/integrations/email/connect-your-email/outlook/" > Tallyfy doesn't send email from your own Outlook account. Power Automate can, because its... </LinkTitleCard>
 <LinkTitleCard header="<b>Integrations > Email and SMTP</b>" href="/products/pro/integrations/email/" > Tallyfy emails people about their work, and custom SMTP sends those emails from your own domain... </LinkTitleCard>
-<LinkTitleCard header="<b>Authentication > Integrate Google Workspace</b>" href="/products/pro/integrations/authentication/how-to-integrate-google-suite-samlsso-with-tallyfy/" > Connect Google Workspace with Tallyfy through SAML Single Sign-On by creating a custom SAML app... </LinkTitleCard>
+<LinkTitleCard header="<b>Webhooks > Send emails using webhooks</b>" href="/products/pro/integrations/webhooks/how-can-i-send-emails-using-webhooks-in-tallyfy/" > Connect Tallyfy webhooks to middleware tools like Zapier or Make to automatically send custom... </LinkTitleCard>
 </CardGrid>

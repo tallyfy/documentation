@@ -15,9 +15,7 @@ import { CardGrid, LinkTitleCard } from "~/components";
 
 ## Describe what you want - your AI builds the automation
 
-Tallyfy automations use if-then logic to route tasks, skip steps, change assignments, and trigger actions based on data in your processes. Instead of clicking through the automation builder, just describe what you want in plain language. Your AI translates the business logic and builds the automations directly in your template.
-
-No menu hunting. No figuring out which condition type maps to which field. Just say what should happen and when.
+Tallyfy automations use if-then logic to route tasks, skip steps, change assignments, and trigger actions based on data in your processes. Instead of clicking through the automation builder, just describe what you want in plain language. Your AI works out which condition type goes with which field, and builds the automations directly in your template.
 
 **Show the right task at the right time.** A short kick-off form, then rules that show only the steps that apply.
 
@@ -25,12 +23,6 @@ No menu hunting. No figuring out which condition type maps to which field. Just 
   <source srcset="https://tallyfy.com/blog-images/positioning/feature-right-task-v1-once-dark.svg" media="(prefers-color-scheme: dark)" />
   <img src="https://tallyfy.com/blog-images/positioning/feature-right-task-v1-once-light.svg" alt="A kick-off form answer of Drywall turns on a rule, so only the two drywall steps show and get checks while the other steps stay hidden" loading="lazy" width="600" height="360" style="width: 100%; height: auto; max-width: 600px; margin: 0 auto 1rem; display: block;" />
 </picture>
-
-### What you'll accomplish
-
-- Create automations by describing business logic in plain language
-- Set up conditional step visibility, assignment changes, and deadline adjustments
-- Skip the automation builder entirely
 
 ### Try it now
 
@@ -62,7 +54,7 @@ Set up these automations on the Employee Onboarding template in Tallyfy:
 3. If the start type is Rush, make every step due 2 days sooner.
 ```
 
-**What happens**: ChatGPT reads the template structure to locate each step and form field mentioned. It then creates each automation in sequence, showing you the tool calls as they happen - useful for tracking exactly which condition maps to which action. For the department condition, it creates a show-step automation tied to the department dropdown field. For the contractor condition, it creates a hide-step automation. For the rush condition, it moves each step's deadline 2 days earlier. You'll see a summary of all three once they're created in Tallyfy.
+**What happens**: ChatGPT reads the template structure to locate each step and form field mentioned. It then creates each automation in sequence, showing you the tool calls as they happen. Two of them show or hide a step, based on the department dropdown and the employee type. The third moves each step's deadline 2 days earlier when the start type is Rush. You'll see a summary of all three once they're created in Tallyfy.
 
   </TabItem>
   <TabItem label="Copilot">
@@ -78,7 +70,7 @@ I need automations on the Support Ticket template:
 - Priority Low → assign to self-service queue and make the step due 2 days later
 ```
 
-**What happens**: Copilot reads the template to find the priority field and existing step assignments, then creates three separate automations, one per priority level. Each one combines an assignment change and a deadline adjustment in the same action set. Because Copilot lives inside Microsoft 365, you can describe automations directly from emails, Teams conversations, or documents that already contain your support routing logic - copy the relevant section and paste it straight in rather than retyping.
+**What happens**: Copilot reads the template to find the priority field and existing step assignments, then creates three separate automations, one per priority level. Each one combines an assignment change and a deadline adjustment in the same action set. Because Copilot lives inside Microsoft 365, you can describe automations directly from emails, Teams conversations, or documents that already contain your support routing logic.
 
   </TabItem>
   <TabItem label="Gemini">
@@ -94,14 +86,12 @@ Add these automations to the Purchase Order template:
 - If the vendor is flagged as "new vendor", show the Vendor Verification step
 ```
 
-**What happens**: Gemini typically presents a structured plan of the automations it identified before executing - so you get a preview of what it's about to create, with the chance to correct anything before changes land in Tallyfy. Once confirmed, it reads the template to find the amount field, vendor field, and step IDs, then calls `create_automation_rule` for each condition. The overlapping dollar thresholds (over $5,000 AND over $25,000) both apply when a PO exceeds $25,000, so both approvers get added. Gemini handles that layering correctly and will confirm the logic with you if it detects potential overlap.
+**What happens**: Gemini typically presents a structured plan of the automations it identified before it creates them. You can correct anything in it before Tallyfy changes. Once confirmed, it reads the template to find the amount field, vendor field, and step IDs, then calls `create_automation_rule` for each condition. The overlapping dollar thresholds (over $5,000 AND over $25,000) both apply when a PO exceeds $25,000, so both approvers get added. If Gemini detects an overlap like this, it will confirm the logic with you.
 
   </TabItem>
 </Tabs>
 
 ### How it works behind the scenes
-
-Your AI works through a predictable sequence every time you describe an automation. Understanding the steps helps you write better prompts.
 
 **Step 1: Read the template structure**
 
@@ -109,7 +99,7 @@ Before creating anything, the AI calls `get_template` and `get_template_steps` t
 
 **Step 2: Check for conflicts**
 
-The AI calls `analyze_template_automations` to scan existing automations. If one already hides the Legal Review step under a different condition, the AI flags it before creating a contradictory one. That's where describing your intent matters - "skip Legal Review for small deals" tells the AI something different than "always show Legal Review for enterprise customers," even if both involve the same step.
+The AI calls `analyze_template_automations` to scan existing automations. If one already hides the Legal Review step under a different condition, the AI flags it before creating a contradictory one. So describe your intent. "Skip Legal Review for small deals" tells the AI something different than "always show Legal Review for enterprise customers," even if both involve the same step.
 
 **Step 3: Create each automation**
 
@@ -129,17 +119,13 @@ The AI maps your natural language to Tallyfy's automation types:
 
 Once the automations are created, the AI summarizes them in plain language so you can verify the logic before testing. Something like: "I created two automations. The first hides the Legal Review step when deal value is less than $10,000. The second adds VP of Sales as an approver on Final Approval when deal value is greater than $50,000."
 
-That confirmation is worth reading carefully - it's the fastest way to catch a misread condition before it affects live processes.
-
 ### Common automation patterns
-
-Different business scenarios map to different automation types in Tallyfy. Here's what each looks like in plain language.
 
 **Conditional step visibility**
 
 "If [field value matches condition], show/hide [step name]"
 
-This is the most common pattern. Steps that don't apply get hidden; steps needed in special cases get revealed. Real examples:
+This is the most common pattern. For example:
 
 - "If the department is HR, show the HRIS Access Setup step"
 - "If the project type is Internal, skip the Client Sign-off step"
@@ -151,7 +137,7 @@ The condition can be a dropdown selection, a checkbox, a number comparison, or e
 
 "If [condition], assign [step] to [person or group]"
 
-Route tasks to different people based on the data in your process. Useful when the same step should go to different approvers depending on deal size, department, geography, or any other field.
+The same step can go to different approvers depending on deal size, department, geography, or any other field.
 
 - "If the region is EMEA, assign the Compliance Review step to the EU Legal team"
 - "If the budget exceeds $100,000, assign Final Approval to the CFO instead of the department head"
@@ -163,7 +149,7 @@ Note that assignment automations add or change assignees - they don't remove exi
 
 "If [condition], make [step] due [time period] sooner" (or "later")
 
-Tighten or extend deadlines based on priority, urgency, or other criteria. A deadline automation moves a deadline earlier or later. It can't set a fixed length, such as 4 hours from launch. See [deadline actions](/products/pro/documenting/templates/automations/actions/deadline-actions/) for what it can count from.
+A deadline automation moves a deadline earlier or later. It can't set a fixed length, such as 4 hours from launch. See [deadline actions](/products/pro/documenting/templates/automations/actions/deadline-actions/) for what it can count from.
 
 The time period can be minutes, hours, days, weeks or months. Tallyfy counts it in calendar time, then moves a deadline that lands outside your [work week](/products/pro/settings/org-settings/how-to-adjust-task-deadlines-to-work-week/) onto working time. There's no business-day count, so for two working weeks ask for 14 days.
 
@@ -175,12 +161,12 @@ The time period can be minutes, hours, days, weeks or months. Tallyfy counts it 
 
 "If [condition A] AND [condition B], then [action]"
 
-Combine conditions when a single field value isn't enough to trigger the right behavior. Both conditions must be true for the action to fire.
+Both conditions must be true for the action to fire.
 
 - "If department is Sales AND deal size is over $50,000, add the Revenue Operations team to the Forecast Review step"
 - "If vendor type is New AND contract value is over $10,000, show the Extended Vetting step"
 
-The AI handles AND logic naturally when you describe it that way. If you need OR logic - where either condition alone should trigger the action - say "or" explicitly and the AI will create separate automations or ask how you want it structured.
+If you need OR logic - where either condition alone should trigger the action - say "or" explicitly and the AI will create separate automations or ask how you want it structured.
 
 ### Tips for better results
 
@@ -188,15 +174,15 @@ The AI handles AND logic naturally when you describe it that way. If you need OR
 
 **Be explicit about thresholds.** "Greater than $50,000" and "at least $50,000" are different conditions. "Less than" and "up to" have edge cases at the boundary. State the exact threshold and whether the boundary value is included.
 
-**Ask the AI to check for conflicts.** Before creating new automations on a template that already has some, say: "Check for any existing automations that might contradict this before creating it." The AI calls `analyze_template_automations` and flags anything worth reviewing.
+**Ask the AI to check for conflicts.** Before creating new automations on a template that already has some, say: "Check for any existing automations that might contradict this before creating it." The AI calls `analyze_template_automations` and tells you if one does, for example by hiding the same step under a different condition.
 
 **Describe one logical group at a time.** If you have five unrelated automations, describe them in one prompt and let the AI work through them. But if you're setting up a complex routing system with overlapping conditions, take it one automation at a time and verify each one before adding the next.
 
 **Test the logic before going live.** After creating automations, ask: "What would happen if someone selected Engineering as the department and Rush as the start type?" The AI tells you which automations can fire and which steps they would show, without launching a process. It doesn't report a step that an automation hides as hidden yet, and it doesn't say who an automation would assign or what deadline it would set. Launch a test process to check those.
 
-**Specify the field value format your template uses.** If your priority dropdown uses "High / Medium / Low" but you say "urgent" in your prompt, the AI will either ask for clarification or try to map it. Save time by matching the exact option text from your form field.
+**Specify the field value format your template uses.** If your priority dropdown uses "High / Medium / Low" but you say "urgent" in your prompt, the AI will either ask for clarification or try to map it. Match the exact option text from your form field.
 
-**Handle edge cases explicitly.** "If the deal value is over $50,000, add the VP of Sales as an approver" - but what happens for deals under $50,000? If you want the step assignment to stay as-is, that's fine. If you want a different assignee for smaller deals, say so. The AI won't assume what the else condition should be.
+**Handle edge cases explicitly.** "If the deal value is over $50,000, add the VP of Sales as an approver" doesn't cover deals under $50,000. If you want the step assignment to stay as-is, that's fine. If you want a different assignee for smaller deals, say so. The AI won't assume what the else condition should be.
 
 ### Take it further
 

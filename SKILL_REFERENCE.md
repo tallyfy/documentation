@@ -410,15 +410,18 @@ Content-Length: {file_size}
 
 ### Claude Vision API
 
-**Model**: `claude-sonnet-5-5` (Claude Sonnet 5.5)
+**Model**: `claude-sonnet-5-6` (Claude Sonnet 5.6)
 
 `image_captioner.py` does not call this API itself. Captions are written inside a Claude Code session, which reads the image with its own vision, so this request shape is for reference when calling the API directly.
+
+Thinking cannot be turned off on Sonnet 5.6, and it counts toward `max_tokens`, so keep `max_tokens` well above the length of a caption. The example sets `effort` to `high` because that was the default on Sonnet 5.5, and the default on Sonnet 5.6 is `medium`. A reply can open with a `thinking` block, so read the block whose `type` is `text`.
 
 **Request Format**:
 ```json
 {
-  "model": "claude-sonnet-5-5",
-  "max_tokens": 512,
+  "model": "claude-sonnet-5-6",
+  "max_tokens": 16000,
+  "output_config": {"effort": "high"},
   "messages": [
     {
       "role": "user",
@@ -453,7 +456,7 @@ Content-Length: {file_size}
       "text": "Task assignment interface showing user selection dropdown menu with role-based options"
     }
   ],
-  "model": "claude-sonnet-5-5",
+  "model": "claude-sonnet-5-6",
   "stop_reason": "end_turn",
   "usage": {
     "input_tokens": 2048,

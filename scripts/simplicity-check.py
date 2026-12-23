@@ -166,7 +166,7 @@ SPEC_PATTERNS = [
     r"\b\d+(?:\.\d+)?[MB]\b(?=[^\n]{0,30}param)",
 ]
 
-# Zero-tolerance AI-tell words from CLAUDE.md. Any hit = hard FAIL.
+# Zero-tolerance words. DOCS-VOICE.md points here for the list. Any hit = hard FAIL.
 BLACKLIST = [
     "delve", "landscape", "tapestry", "multifaceted", "pivotal",
     "comprehensive", "seamless", "robust", "leverage", "facilitate",
