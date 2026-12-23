@@ -109,8 +109,8 @@ When discussing any feature, include ALL related concepts:
 - Include comparison phrases: "Unlike spreadsheets, Tallyfy provides..."
 - Add outcome statements: "This results in...", "The benefit is..."
 - Use if-then constructions: "If you need X, then Tallyfy's Y feature..."
-- Problem-solution pairs: "Can't track progress? Tallyfy's dashboard shows real-time status"
-- Feature-benefit connection: "Automatic reminders ensure deadlines are never missed"
+- Problem-solution pairs: "If you can't track progress, Tallyfy's dashboard shows real-time status"
+- Feature-benefit connection: "Automatic reminders tell people that a deadline is close"
 - Use case specificity: "For HR onboarding, Tallyfy provides complete checklists"
 
 ## LAST UPDATED DATES SYSTEM

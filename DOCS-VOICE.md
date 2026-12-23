@@ -1,21 +1,94 @@
-# Documentation voice: the AI rhetorical tells
+# Documentation voice
 
 The one rule: **say the thing.** Do not tell the reader that what follows is significant, hard,
 secret or surprising. Write the fact and let them decide.
 
-This file is the standard. `scripts/ai-tell-check.py` enforces it, from the rules in
-`.github/ai-tells.txt`, as the `ai-tell-gate` job that blocks `sync` in the pipeline.
+This page is the one home of the writing rules here, and it is enough for anybody who writes an
+article. Tallyfy's own team also has an internal writing guide with a skill named `voice`. If the two
+ever disagree about documentation, open an issue so that both can be mended.
 
-## Why a word list was not enough
+`scripts/ai-tell-check.py` enforces a part of this page, from the rules in `.github/ai-tells.txt`, as
+the `ai-tell-gate` job that blocks `sync` in the pipeline. The rest is up to the writer.
 
-CLAUDE.md carries a 26 word blacklist. Measured across all 505 eligible articles on 2026-09-03,
-**all 26 appear zero times** in the prose a reader sees. (One raw file carries "stakeholders",
-inside a fenced example block.) The rule was fully satisfied and caught nothing.
+How a page is built is in `REFERENCE/claude-md/writing-style.md` and
+`REFERENCE/claude-md/platform-and-technical.md`. How simple it has to be is in `CLAUDE.md`, "Write for
+business readers, not engineers". What these rules said before, and how each was measured, is in
+`REFERENCE/claude-md/history.md`.
 
-The owner then named three phrasings he never wants to read, and **none of them contains a
-banned word**, so no word list could ever have found them. What he objects to is a move, not a
-vocabulary item: a sentence that promises significance and defers the fact. So the checker looks
-at shapes.
+## How to explain a step
+
+1. Start with the goal: "To open an archived process, ...".
+2. Then the place and the button, each by its label, spelled as the screen spells it.
+3. Then what the reader sees or can do when it is done: "The task now shows both names."
+
+Put one act in each step, in the order they are done. A screenshot or a link shows the rest, so
+don't describe a picture that stands beside the text. If there are two ways to the same end, name
+both, in one sentence each.
+
+## How to explain an idea
+
+- When people get a setting wrong because the idea behind it is new, explain the idea before the
+  clicks. Say what a template is, and only then where its deadline is set.
+- Define a term in one flat sentence the first time: "A process is a template that you have launched."
+  After that, use the word with no gloss.
+- Say what a thing can't do as flatly as what it can, at the place where the reader would try it.
+- Give a rule its reason in the same sentence when a reader would question it. The others need none.
+- Use one case with small numbers for a rule that is difficult to picture. One case is enough for an
+  article.
+- Make a comparison in one plain sentence: "A template is a recipe."
+
+## How an article opens, runs and ends
+
+- It opens on what the thing is or what the reader can do with it. It doesn't say what the article
+  will cover or why the subject matters.
+- A paragraph holds one thought. That is often one or two sentences, and five at most.
+- It ends on the last step, the last limit or the link to the next page. It has no summary, no lesson
+  and no neat closing line, and neither has a section.
+- It says what works today. A planned feature, a greeting, a joke and "I" stay out.
+
+## Sentences and words
+
+- Make one point in a sentence. A sentence of more than two dozen words usually holds two, so make it
+  two. Length has no target, and no sentence is short for effect.
+- Use everyday words: "use" for `utilize` or `leverage`, "lets you" for `facilitates` or `empowers`,
+  "makes it simpler" for `streamlines`. If you need a technical term, explain it in the same sentence.
+- Leave out praise such as `seamless`, `robust` or `world-class`, and say what the feature does.
+- Say who does what: "Tallyfy sends an email", in the present tense. Keep the verb close to its
+  subject. "This" and "that" need something just before them to point at.
+- Say flatly what you know, and claim no more than the product does. "Nobody", "never" and "always"
+  need a limit such as "in most teams". An instruction may keep them: "Never share your password."
+- Give a limit, a price, a version and a setting exactly.
+- Write a contraction where you would say one. There is no quota. Keep the long form where the word
+  carries weight, as in "Do not delete".
+- Write "X, not Y" only when readers mix the two up. Once is enough in a short article, and once for
+  every 600 words in a long one. "Instead of" is plainer than "rather than", and "as well as" is
+  plainer than "not only this but also that".
+- A row of three is for three real things, once for every 400 words or so.
+- An ending such as ", leading to a second email" is fine, because it names something that happens. An
+  ending that claims a benefit goes.
+- When the reader could miss a fact, write "Note that" and then the fact.
+
+`scripts/simplicity-check.py` also refuses every word in its `BLACKLIST`, wherever it stands in the
+part for business readers. Read the list there.
+
+## Headings, lists and bold labels
+
+- A heading is in sentence case. It names the topic or asks the question the reader came with, and
+  then the text under it answers. It gives no verdict. There is no quota for question headings.
+- Write running text. A list is for things to pick from, tick off or do in order. A table is for
+  comparing.
+- A list item or a paragraph may open on a label in bold when the reader scans for the label.
+
+## Marks
+
+- These are out: the em dash, the en dash, `--`, the semicolon, curly quotes, the ellipsis character
+  and emoji. Write two sentences, or use a comma or brackets.
+- A hyphen with a space on each side is fine after an opening phrase or before a reason. Most
+  sentences have none.
+- No comma before the last "and" in a row of words: "simple, fair and predictable".
+- Pick one word instead of two with a slash between them.
+- No exclamation mark. American spelling.
+- Leave code, error messages and quotations as they are.
 
 ## It blocks. It does not rewrite.
 
@@ -41,7 +114,7 @@ search results and to Answers and is therefore prose a reader sees.
 | self-answered-question | asks a question purely to answer it in the next breath |
 | false-contrast | denies a straw alternative to make the real subject look larger |
 | false-intimacy | performs a conversation that is not happening |
-| conclusion-signposting | announces a summary instead of writing one |
+| conclusion-signposting | announces a summary, or calls a point the key one |
 | inflation-verb | a marketing verb where a plain one would do |
 | vague-attribution | borrows authority from a source that is never named |
 | participial-tail | a finished sentence with a decorative clause bolted on |
@@ -57,15 +130,20 @@ running the checker over this file must report findings in this section and nowh
 - What nobody knew. What most people miss. What vendors don't tell you.
 - The hard part. The tricky part. This is where it gets interesting.
 - The result? Now what? Why? followed immediately by your own answer.
-- In conclusion, or to summarize, or all in all, in place of the summary itself.
+- In conclusion, or to summarize, or all in all.
 - The key insight, or the key takeaway, in place of the insight.
 - Studies show, research suggests, experts agree, with nobody named.
 - Let's dive in. Let's unpack this. Sound familiar?
-- Supercharge, revolutionize, unleash, usher in, demystify.
+- Think of it as, or you might be wondering, or you've got this.
+- It's important to note, or worth noting, or worth knowing, or notably.
+- Revolutionize, unleash, usher in, demystify. In today's fast-paced world.
 - A sentence finished, then a clause bolted on the end, ensuring the reader gets one more claim.
 - In plain English, in plain terms, in plain language, in simple terms, put plainly, simply put.
 - Strip away the jargon, forget the technical jargon, skip the jargon.
 - A heading that ends by promising the section is plain.
+
+The check only warns about `most people miss` and `studies show`, and it can't find every line above.
+Take them all out.
 
 ## Write this instead
 
@@ -76,8 +154,7 @@ Each of these is the same information with the promise removed.
 - Instead of framing difficulty: state the constraint. "Recording a step needs Editor access."
 - Instead of a question you answer yourself: join the two halves. "External BI tools give you a
   complete picture, because they mix Tallyfy data with your other systems."
-- Instead of a summary signpost: write the summary. "Set the deadline first; everything else
-  follows from it."
+- Instead of a summary: stop at the last point.
 - Instead of vague authority: name the source, or drop the claim. CLAUDE.md already bans
   invented statistics, and an unnamed study is the same failure with the number hidden.
 - Instead of a participial tail: make it its own sentence, or cut it. Most of them are an empty
@@ -114,10 +191,15 @@ rewriting other people's articles. Every line in it is real and should be fixed.
 sentence, then delete the line: an entry that no longer matches anything is a hard failure, so
 the file cannot become a permanent allowlist.
 
-## Adding a rule
+## Changing a rule
 
-Add a line to `.github/ai-tells.txt`, a fixture to `FIXTURES` in the checker, and the id to
-`REQUIRED_RULE_IDS`. All three are enforced: a rule with no fixture is a hard failure, because
-nothing would prove it can fire. Then measure it against all 505 articles before you commit. A
-rule that fires on a large share of the corpus gets the whole gate switched off, so tuning it
-down is part of writing it, not a follow-up.
+Don't type a rule into `.github/ai-tells.txt`. A command writes that file from the team's internal
+writing guide, and a line added by hand is gone after the next run. Open an issue that names the
+phrase, an article that has it and what to write in its place.
+
+The team then changes the guide, runs the command and changes the checker with it: a fixture in
+`FIXTURES` and the id in `REQUIRED_RULE_IDS`. Both are enforced: a rule with no fixture is a hard
+failure, because nothing would prove it can fire. Measure a new rule against every article before you
+commit. A rule that fires on a large share of the corpus gets the whole gate switched off, so tuning
+it down is part of writing it. Put the measurement in `REFERENCE/claude-md/history.md`, since the
+rule file holds no comments of its own.
