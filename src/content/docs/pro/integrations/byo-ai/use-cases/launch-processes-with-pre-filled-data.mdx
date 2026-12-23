@@ -39,7 +39,7 @@ You can launch any Tallyfy template from your AI chat. Say which process you wan
 
 > Start a new Client Onboarding process. Client name: Acme Corp. Tier: Enterprise. Location: London. Contact: Jane Smith, jane@acme.com. Contract: $50,000.
 
-**What happens**: ChatGPT calls `search_for_templates` to locate the Client Onboarding template, then calls `get_kickoff_fields` to discover what the template needs at launch. It maps each piece of data you provided to the corresponding field and calls `launch_process` to start the workflow. The labels in this prompt, such as "Tier" and "Contract", tell ChatGPT which field each value is for.
+**What happens**: The labels in this prompt, such as "Tier" and "Contract", tell ChatGPT which field each value is for. It makes three tool calls: `search_for_templates`, `get_kickoff_fields` and `launch_process`.
 
   </TabItem>
   <TabItem label="Copilot">
@@ -50,7 +50,7 @@ You can launch any Tallyfy template from your AI chat. Say which process you wan
 
 > Kick off the Client Onboarding template in Tallyfy for Acme Corp - Enterprise tier, based in London. Main contact is Jane Smith (jane@acme.com), $50K contract.
 
-**What happens**: Copilot calls `get_all_templates` to find the Client Onboarding template, then `get_kickoff_fields` to check what data the template needs. It translates "$50K" to the correct numeric value and maps everything else to the matching fields before calling `launch_process`. Because this prompt is slightly less formal, Copilot may confirm the contract value interpretation before proceeding.
+**What happens**: Copilot turns "$50K" into a number for the contract value field, and it may ask you to confirm the amount. The template comes from `get_all_templates` and the field list from `get_kickoff_fields`. After that, Copilot calls `launch_process`.
 
   </TabItem>
   <TabItem label="Gemini">
@@ -61,7 +61,7 @@ You can launch any Tallyfy template from your AI chat. Say which process you wan
 
 > Launch a Client Onboarding in Tallyfy for Acme Corp. Details: Enterprise tier, London office, contact Jane Smith jane@acme.com, contract value $50,000.
 
-**What happens**: Gemini calls `search_for_templates` to locate the right template, then `get_kickoff_fields` to understand the form structure. It maps your description to the available fields and calls `launch_process` to start the workflow. Gemini tends to present a summary of what it's about to do before executing, so you get a clear preview of which field each piece of data is going into.
+**What happens**: Before Gemini calls `launch_process`, it often lists which field each piece of data is going into, so you can check the list first. To make it, Gemini finds the template with `search_for_templates` and reads the form with `get_kickoff_fields`.
 
   </TabItem>
 </Tabs>
@@ -82,7 +82,7 @@ Once the AI identifies the template, it calls `get_kickoff_fields` to see exactl
 
 Your AI calls `launch_process` with three things: the template ID it found in step one, a process name (usually derived from your description - something like "Client Onboarding - Acme Corp"), and the kick-off field values matched to the right field IDs.
 
-The AI matches on the label, the options and the field type. If a field is labeled "Company name" and you said "Acme Corp," that's a match. If a field is a dropdown for "Client tier" with options Enterprise, Business, and Starter, and you said "Enterprise tier client," the AI selects Enterprise. If a field expects an email address and you provided one, it goes there.
+The AI matches on the label, the options and the field type. "Acme Corp" goes into a field labeled "Company name", and an email address goes into the email field. If you said "Enterprise tier client" and "Client tier" is a dropdown with the options Enterprise, Business, and Starter, the AI selects Enterprise.
 
 If you said "50K" and the field expects a number, most AIs will interpret that as 50000 without asking. When the data is ambiguous, the AI asks. Say you mentioned a date range, and the template has both a "contract start date" and a "contract end date" field. The AI then checks with you which date goes where.
 
@@ -92,9 +92,9 @@ Required fields that are completely missing from your description will always tr
 
 **Name the template precisely.** Tallyfy templates have exact names - "Client Onboarding" and "Enterprise Client Onboarding" could be two different templates. If you're not sure of the exact name, ask first: "What onboarding templates do we have?" The AI will list them and you can pick the right one.
 
-**Include all the data you want pre-filled.** The AI can only fill fields from information you provide. If the kick-off form has a "Sales rep" field and you don't mention who that is, the AI will either leave it blank (if it's optional) or ask you. Front-loading all the relevant details in your prompt saves a round-trip.
+**Include all the data you want pre-filled.** The AI can only fill fields from information you provide. If the kick-off form has a "Sales rep" field and you don't mention who that is, the AI will either leave it blank (if it's optional) or ask you.
 
-**Ask what fields are available before launching.** If you're not sure what a template collects, ask: "What kick-off fields does the Client Onboarding template have?" The AI calls `get_kickoff_fields` and returns the full list. Then you can craft a prompt that covers everything.
+**Ask what fields are available before launching.** If you're not sure what a template collects, ask: "What kick-off fields does the Client Onboarding template have?" The AI calls `get_kickoff_fields` and returns the full list.
 
 **Launch multiple processes at once.** You can describe several at the same time: "Launch Employee Onboarding for these three new hires: [names and details]." The AI will launch them sequentially, one per template instance, applying the right data to each. This is useful for batch work - onboarding a cohort of new hires, for example, or starting client processes for everyone who signed up this week.
 
@@ -106,7 +106,7 @@ Required fields that are completely missing from your description will always tr
 
 When the kick-off form has a dropdown - say, "Client tier" with options Enterprise, Business, and Starter - the AI reads those options from `get_kickoff_fields` and matches your description to the closest one.
 
-If your description is unambiguous ("Enterprise tier"), the match is automatic. If it's ambiguous ("large client"), the AI will either pick what seems most likely and tell you what it chose, or ask you to confirm. Most AIs ask, because the wrong option can affect how the process routes and who gets assigned.
+If you say "Enterprise tier", the match is automatic. If you say "large client", most AIs ask you to confirm, because the wrong option can affect how the process routes and who gets assigned. The others pick what seems most likely and tell you what they chose.
 
 Date fields work similarly. If the form expects a specific date format, the AI handles the conversion - "next Monday" becomes an actual date, "end of Q2" becomes June 30.
 
@@ -125,7 +125,7 @@ A wrong client tier or contract value is easier to fix before the process is run
 
 Once `launch_process` succeeds, Tallyfy creates a running process with all your kick-off data in place. The AI returns confirmation: the process name, its ID, and usually a direct link to open it in Tallyfy.
 
-From that point, the process runs like any other - Tallyfy assigns tasks to the right people the way the template says to, calculates deadlines, and sends notifications. The only difference from launching manually is that you never touched the Tallyfy interface.
+From that point, the process runs like any other - Tallyfy assigns tasks to the right people the way the template says to, calculates deadlines, and sends notifications.
 
 If you want to verify, ask: "What's the status of the Acme Corp onboarding process?" The AI will call the relevant tools to check and report back.
 
@@ -171,7 +171,7 @@ Dropdown and radio look alike in the app but take different shapes here. A radio
 
 Watch the multi-select shape in particular. Drop the `"selected": true` flag and the value still saves without an error, but it renders as empty text everywhere the field is used as a `{{variable}}`. Tell your AI to include the flag on every option it picks.
 
-Each `prerun` value's shape depends on the field type. The per-type list lives on [Launch process](/products/pro/integrations/open-api/code-samples/processes/launch-process/).
+The API page has this list too: [Launch process](/products/pro/integrations/open-api/code-samples/processes/launch-process/).
 
 ## Related articles
 <CardGrid>
