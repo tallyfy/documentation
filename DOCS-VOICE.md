@@ -145,8 +145,8 @@ running the checker over this file must report findings in this section and nowh
 - Strip away the jargon, forget the technical jargon, skip the jargon.
 - A heading that ends by promising the section is plain.
 
-The check only warns about `most people miss` and `studies show`, and it can't find every line above.
-Take them all out.
+For a few of these the check only warns, such as `most people miss`, `studies show` and `experts agree`.
+It can't find every line above either. Take them all out.
 
 ## Write this instead
 
@@ -188,11 +188,11 @@ could not look" never share an exit code.
 
 ## The baseline, and why it can only shrink
 
-`.github/ai-tells-baseline.txt` records the 50 findings that already existed in 19 of 505 files
-when the gate was switched on, so a regression guard could start guarding without first
-rewriting other people's articles. Every line in it is real and should be fixed. Fix the
-sentence, then delete the line: an entry that no longer matches anything is a hard failure, so
-the file cannot become a permanent allowlist.
+`.github/ai-tells-baseline.txt` held the 50 findings that already existed in 19 of 505 files when
+the gate was switched on, so a regression guard could start guarding without first rewriting other
+people's articles. All of them are fixed, and the file has had no entry since 2026-10-22. If it ever
+gets one again, fix the sentence and then delete the line: an entry that no longer matches anything
+is a hard failure, so the file cannot become a permanent allowlist.
 
 ## Changing a rule
 

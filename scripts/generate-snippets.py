@@ -34,6 +34,8 @@ import requests
 from pathlib import Path
 from typing import Optional
 
+from plain_words import put_plain_words
+
 # Words that a generated description never has, each with a plain one to put in its place.
 # DOCS-VOICE.md has the writing rules. Leave out a word that has a plain use of its own: until
 # 2026-12-23 'navigate' made 'use to Settings' of 'navigate to Settings', and 'underscore' made
@@ -63,7 +65,7 @@ BLACKLIST_REPLACEMENTS = {
 	'foster': 'encourage',
 	'harnessing': 'using',
 	'beacon': 'example',
-	'plethora': 'many',
+	'plethora': 'range',
 	'bespoke': 'custom',
 	'reimagine': 'rethink',
 	'envision': 'imagine',
@@ -149,13 +151,7 @@ def sanitize_ai_content(text: str) -> str:
 	if not text:
 		return text
 
-	result = text
-
-	# Replace blacklist words (case-insensitive)
-	for bad_word, replacement in BLACKLIST_REPLACEMENTS.items():
-		# Match word boundaries to avoid partial replacements
-		pattern = re.compile(r'\b' + re.escape(bad_word) + r'\b', re.IGNORECASE)
-		result = pattern.sub(replacement, result)
+	result = put_plain_words(text, BLACKLIST_REPLACEMENTS)
 
 	# Replace transition phrases (case-sensitive for sentence starts)
 	for phrase, replacement in TRANSITION_REPLACEMENTS.items():
@@ -539,6 +535,9 @@ REQUIRED_SELF_TEST_CASES = frozenset({
 	"clean-text-unchanged",
 	"two-sentence-cap-still-works",
 	"trailing-period-still-added",
+	"plain-word-mends-the-article",
+	"plain-word-keeps-the-capital",
+	"plain-word-leaves-other-text-alone",
 	"text-after-thinking-block",
 	"no-text-block-is-failure",
 	"blank-text-block-is-failure",
@@ -650,6 +649,16 @@ def _self_test(target: str) -> int:
 
 	r = post_process_description("No trailing period here")
 	check("trailing-period-still-added", r.endswith("."), r)
+
+	r = sanitize_ai_content("An empowering view, a paramount step and a leverage point.")
+	check("plain-word-mends-the-article", r == "A helping view, an important step and a use point.", r)
+
+	r = sanitize_ai_content("Streamline approvals. They streamline work.")
+	check("plain-word-keeps-the-capital", r == "Simplify approvals. They simplify work.", r)
+
+	clean = "Navigate to Settings and add an underscore to a field name."
+	r = sanitize_ai_content(clean)
+	check("plain-word-leaves-other-text-alone", r == clean, r)
 
 	# Response parsing. Opus 5.6 can put thinking blocks before the answer, so the
 	# snippet is the first text block, and a response without usable text is a failure.

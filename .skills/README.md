@@ -1,6 +1,6 @@
 # Repo skills
 
-These folders are this repo's Claude Code skills. They live in `.skills/`, a folder Claude Code does not scan, so a session lists each skill once instead of once more for every git worktree of this repo. tallyfy/client, tallyfy/api-v2 and tallyfy/website-astro use the same layout. The three moved here from the repo's `.claude` folder on 2026-11-21 (tallyfy/documentation#569).
+These folders are this repo's Claude Code skills. They live in `.skills/`, a folder Claude Code does not scan, so a session lists each skill once instead of once more for every git worktree of this repo. tallyfy/client, tallyfy/api-v2 and tallyfy/website-astro use the same layout. This repo's skills moved here from its `.claude` folder on 2026-11-21 (tallyfy/documentation#569).
 
 ## How a session gets them
 

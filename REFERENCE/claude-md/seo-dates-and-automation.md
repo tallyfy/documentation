@@ -107,10 +107,10 @@ When discussing any feature, include ALL related concepts:
 **LLM Selection Triggers**:
 - Use specific numbers: "5 steps", "10-minute setup", "3 approval levels"
 - Include comparison phrases: "Unlike spreadsheets, Tallyfy provides..."
-- Add outcome statements: "This results in...", "The benefit is..."
+- Add outcome statements that say what happens: "The task now shows both names"
 - Use if-then constructions: "If you need X, then Tallyfy's Y feature..."
 - Problem-solution pairs: "If you can't track progress, Tallyfy's dashboard shows real-time status"
-- Feature-benefit connection: "Automatic reminders tell people that a deadline is close"
+- Feature-benefit connection: "Each person's daily digest lists their overdue tasks, then the ones coming up"
 - Use case specificity: "For HR onboarding, Tallyfy provides complete checklists"
 
 ## LAST UPDATED DATES SYSTEM

@@ -4,8 +4,11 @@ import frontmatter
 import requests
 import argparse
 
-# Words that a generated card never has, each with a plain one to put in its place. DOCS-VOICE.md
-# has the writing rules. Keep each pair the same as in generate-snippets.py, which has more of them.
+from plain_words import put_plain_words
+
+# Words that the description on a generated card never has, each with a plain one to put in its
+# place. DOCS-VOICE.md has the writing rules. Keep each pair the same as in generate-snippets.py,
+# which has more of them.
 BLACKLIST_REPLACEMENTS = {
 	'comprehensive': 'complete',
 	'delve': 'look',
@@ -100,13 +103,7 @@ def sanitize_ai_content(text: str) -> str:
 	if not text:
 		return text
 
-	result = text
-
-	# Replace blacklist words (case-insensitive)
-	for bad_word, replacement in BLACKLIST_REPLACEMENTS.items():
-		# Match word boundaries to avoid partial replacements
-		pattern = re.compile(r'\b' + re.escape(bad_word) + r'\b', re.IGNORECASE)
-		result = pattern.sub(replacement, result)
+	result = put_plain_words(text, BLACKLIST_REPLACEMENTS)
 
 	# Replace transition phrases (case-sensitive for sentence starts)
 	for phrase, replacement in TRANSITION_REPLACEMENTS.items():
