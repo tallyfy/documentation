@@ -162,6 +162,9 @@ Dated 2026-12-03 (#115): since 2026-11-26 LaunchBrightly also makes the smaller 
 close-ups, so the paragraph above no longer holds. Their shot list has 142 main shots and 60
 smaller views. The pictures of Tallyfy's emails stay ours and are not on that list.
 
+Dated 2026-12-23 (#720): LaunchBrightly carries on with the main shots. The smaller views wait
+for a starting list that we send later.
+
 #### Screenshots committed to this repository (LaunchBrightly)
 
 Since 2026-11-06 (#464) an image can also live in this repository. LaunchBrightly, a screenshot
@@ -227,6 +230,12 @@ and the job:
   `source_description`, `recipe_id` fills `source_ref`, and `location_source` becomes
   `launchbrightly`. With no sidecar, `app_screen` is the article title plus the nearest heading
   above the image, and `location_source` is `inferred`.
+
+Dated 2026-12-23 (#720): a picture sent again under its old file name keeps its mark. When only one
+row with a `shot_kind` has that name, whatever the case of its letters, the new row takes its
+`shot_kind`. It takes its `app_screen` and `app_url` too, when the sidecar gives no place and the
+old row has both. A `title` alone is not a place. A picture sent under a new name keeps neither. A
+`retired` row gives nothing to a new picture. When the old row stops matching, the address goes too.
 
 Nothing is ever deleted from R2. A changed image gets a new key, and its old URL keeps working.
 When the bytes change, the three captions are cleared and `needs_caption` becomes `yes`, so
@@ -478,7 +487,7 @@ Claude Code session. It took no caption text, so it never produced any.
 - `needs_caption` - `yes`|`no` (based on file type)
 - `source` - who made the image: `manual` (sent with `orchestrator.py upload` or `replace`), `launchbrightly` (committed under `screenshots/launchbrightly/` and uploaded by the `repo-screenshots` pipeline job, see "Screenshots committed to this repository (LaunchBrightly)" above), or `legacy-unknown` (a row from before 2026-11-05, or a skeleton row `sync` added)
 - `repo_path` - for an image committed to this repository, the root-relative path articles link, such as `/screenshots/launchbrightly/task-list.png`; the support-docs build is to swap it for `production_url`. Empty for an image that lives only on R2
-- `app_screen` - where in the app the image was taken, such as `Template editor, step settings`
+- `app_screen` - where in the app the image was taken, as the clicks that reach it, such as `Settings > Organization > Members`
 - `app_url` - the app URL of that screen, path only
 - `location_source` - who supplied `app_screen` and `app_url`: `launchbrightly`, or `inferred` when it was worked out from the image and its article
 - `captured_at` - when the image was captured, ISO 8601
@@ -486,7 +495,7 @@ Claude Code session. It took no caption text, so it never produced any.
 - `markdown_alt` - the alt text written in the article, kept as a fallback
 - `source_description` - the description that came with the image from whoever made it
 - `source_ref` - that maker's own reference for the image, such as a LaunchBrightly recipe id
-- `shot_kind` - who makes the picture, for the screenshots index: `main` (a main shot of the app) and `smaller` (a smaller view of the app) are LaunchBrightly's; `email` (one of our emails) is ours; `not-app` is not a screen of Tallyfy's app; empty when nobody has said. A column of its own after the scripts' known ones, so every write keeps it. `main`, `smaller` and `not-app` come from the marked shot list of 3 December 2026 (142 main shots, 60 smaller views). Measured on 2026-12-10, the csv marks 142 rows `main` and 57 `smaller`, so three of the list's smaller views have no row marked for them; `email` is every `tallyfy/pro/email-...-rendered.png` row
+- `shot_kind` - who makes the picture, for the screenshots index: `main` (a main shot of the app) and `smaller` (a smaller view of the app) are LaunchBrightly's; `email` (one of our emails) is ours; `not-app` is not a screen of Tallyfy's app; `retired` shows a screen that the app no longer has, so nobody takes it again; empty when nobody has said. A column of its own after the scripts' known ones, so every write keeps it. `main`, `smaller` and `not-app` come from the marked shot list of 3 December 2026 (142 main shots, 60 smaller views). Measured on 2026-12-10, the csv marks 142 rows `main` and 57 `smaller`, so three of the list's smaller views have no row marked for them; `email` is every `tallyfy/pro/email-...-rendered.png` row. Dated 2026-12-23 (#720): seven of those rows are now `retired`, which leaves 136 `main` and 56 `smaller`
 
 Dated 2026-11-05 (#462): the schema had the first 16 columns above until then. One migration
 commit added the next ten (all but `shot_kind`), set `source=legacy-unknown` on every row, and left the first 16
