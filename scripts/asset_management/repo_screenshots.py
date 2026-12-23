@@ -390,6 +390,10 @@ def _new_row(inventory, old, rel, data, digest, key, usage, sidecar, etag, now_i
         for column in PROVENANCE_CLEARED_ON_CHANGE:
             row[column] = ""
     sidecar = sidecar or {}
+    if row.get("location_source") != "launchbrightly":
+        # LaunchBrightly didn't give the place, so an address here came from a marked row, and that
+        # row may no longer match. The sidecar or the marked row puts it back below.
+        row["app_url"] = ""
     for key_name, column in SIDECAR_COLUMNS.items():
         if sidecar.get(key_name):
             row[column] = sidecar[key_name]
@@ -933,6 +937,19 @@ def self_test():
         rc, out, built = run(s7, _FakeR2())
         check("GREEN a rerun keeps the carried values and writes nothing",
               rc == 0 and built == 0 and s7.csv.stat().st_ino == inode, out)
+        rows = s7.inventory().read_inventory()
+        for row in rows:
+            if row["r2_key"] == "tallyfy/pro/Old-Shot.png":
+                row.update({"shot_kind": "retired", "app_url": ""})
+        s7.inventory().write_inventory(rows)
+        s7.commit("Retire one, and name the place of another",
+                  files={f"{root}titled.json": '{"screen": "Their words"}'})
+        rc, out, built = run(s7, _FakeR2())
+        got = seen(s7.rows())
+        check("a carried address goes when the old row is retired later",
+              rc == 0 and got["old-shot"] == ("main", "Page", ""), f"{got} {out}")
+        check("a carried address goes when the sidecar names another place later",
+              got["titled"] == ("main", "Their words", ""), str(got))
 
         # 11. A commit to the CSV by LaunchBrightly stops everything.
         s6 = _Scratch(tmp, "lb-csv")
