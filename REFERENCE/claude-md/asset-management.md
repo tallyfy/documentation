@@ -274,13 +274,19 @@ in the workflow, the same in both files, which an app without the workflows perm
 change.
 
 It reads the commits from the head of the last successful `generate-ids.yml` run on the branch
-through this run's head, at most 250. A commit stops the run when a bot other than
+through this run's head, at most 1,000. A commit stops the run when a bot other than
 github-actions[bot] and tallyfy-workhorse[bot] authored or committed it and no merged pull
 request has it as its merge commit. So a squash-merged LaunchBrightly pull request passes, and a
 LaunchBrightly pull request merged with a merge commit or a rebase does not, because its own
 commits then sit on the branch outside a merge commit: squash-merge them. A push or merge by such
 a bot also stops the run, read from the repository activity API, which records who pushed whatever
 the commit says about who wrote it. When the gate cannot read something, it fails.
+
+Dated 2026-12-23 (#730): the limit was 250 commits until then. The promotion in #729 put 254 commits
+on `main`, so the gate could not decide and nothing was published. No later push to `main` could pass
+either, because each one made the range longer. The gate reads the range 100 commits at a time, and
+it still fails when it cannot read every commit in it. It also reads at most 500 pushes since that
+run, as before. For the newest 1,000 commits on `staging` it read 470 pushes (measured that day).
 
 One exception (#548): LaunchBrightly's merge of its own pull request into `staging`. On
 `staging`, a commit LaunchBrightly (`launchbrightly[bot]`, user id 270903805) authored or
