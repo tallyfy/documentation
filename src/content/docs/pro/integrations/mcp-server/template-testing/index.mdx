@@ -1,27 +1,27 @@
 ---
 about_tallyfy: true
-description: Test a Tallyfy template before anyone runs it. Ask Claude or any connected
-  AI to walk every path through a template and report the problems it finds, like
-  a step no answer can ever reach or two automations fighting over the same step,
-  without launching a single process or involving a single person.
+description: Test Tallyfy automations and templates without launching a process. Ask
+  Claude or any connected AI for a dry run. It walks every path and checks your IF-THEN
+  rules. You get the problems it finds, like a step no answer can ever reach or two
+  automations fighting over the same step.
 id: e193339439c65bd82363682f51a0845d
 lastUpdated: 2026-12-15
 sidebar:
   order: 35
-title: Test a template before anyone runs it
+title: Test automations and templates without launching a process
 ---
 
 import { Steps, CardGrid, LinkTitleCard } from "~/components";
 
-## Find the broken path before a person does
+## Can I test automations without launching a process?
 
-Until now the only way to find out what a template really does was to launch it, wait for real
-people to answer, and watch something break. If a step could never appear, you learned that when
-somebody's onboarding stalled.
+Yes. Ask a connected AI, such as Claude, to test your template. It walks every path through it
+internally, then tells you what is wrong. It doesn't launch a process, create a task or assign
+anyone.
 
-Two tools on the Tallyfy MCP server change that. Ask a connected AI to test a template and it walks
-every path through it internally, then tells you what is wrong. Nothing is launched. No assignee
-is added. No task is created.
+This dry run uses two tools on the Tallyfy MCP server. Without them you'd have to launch the
+template, wait for real people to answer and see what breaks. If no answer could show a step,
+you'd learn that when somebody's onboarding stalled.
 
 :::note[Both tools only read]
 They read one template and hand back a list of problems. Neither can change your template, launch a
@@ -37,33 +37,36 @@ You do not need to name the tool. Ask in plain language:
 - "What happens in this template if someone picks Decline on the first form?"
 
 The last one is the scenario version. You describe the answers a person might give, and it tells
-you which steps that person would actually see.
+you which steps your automations would show. When an automation hides a step, the test doesn't
+report it as hidden yet, so check those steps with a test process.
 
 ### What it reports, and what it does not
 
 It reports **problems, not paths**. A template with a few forms can have thousands of possible
 routes through it, and a list of those doesn't help. You get the handful of things that are wrong.
 
-Twelve kinds of problem:
+Thirteen kinds of problem. The two marked **Minor** are left out unless you ask for minor problems too:
 
 | It tells you | Why that matters |
 |---|---|
-| A step no answer can ever reach | The commonest one. Usually an automation hides it and nothing ever shows it again. |
+| A step no answer can ever reach | The commonest one. An automation is set to show the step, and no answer ever makes that happen. A step that automations hide on every answer isn't reported yet. |
 | An automation that can never fire | It waits for a combination that can never happen, so it is dead weight. |
-| An automation that fires but changes nothing | Showing a step already visible, or hiding one already hidden. |
+| An automation that fires but changes nothing | **Minor.** Showing a step already visible, or hiding one already hidden. |
+| An automation with no conditions or no actions | **Minor.** Tallyfy skips it, so it does nothing. |
 | Two automations fighting over the same step | One shows it, one hides it, and the result depends on the order. |
-| A step that can't be finished | The process gets stuck there, because no path through it ever completes. |
-| A step with no assignee | It is visible, but only assignees may complete it, so it stalls. |
+| A step where the process gets stuck | On at least one path it has no assignee, and only assignees may complete it. Only an administrator can complete it then. |
+| A step with no assignee | On at least one path it appears with no assignee, so it gets done only if someone notices it. |
 | An automation pointing at something deleted | The step or field it names is gone. |
-| A deadline counting from a step that never happens | The deadline can never be worked out. |
+| A deadline counting from a step that may not happen | On at least one path that step doesn't happen, so the deadline can't be worked out. |
 | An automation waiting for an answer the field no longer offers | Somebody edited the dropdown and left the automation behind. |
-| A start date that is set but ignored | The step is on "start anytime", so the date does nothing. |
-| An automation whose condition is always true | It compares a field against every value the field offers, so it never filters anything. |
+| A start date that is set but ignored | The step is on "start anytime", so the date does nothing. Tallyfy's own default of 2 hours is normal, so the test only mentions it in its summary. |
+| An automation whose condition is always true | It checks that an answer isn't a certain choice, and the field doesn't offer that choice, so the condition doesn't filter anything. |
 | An automation Tallyfy never checks | None of its conditions names a kick-off field, a step in this template or a form field on one, so it sits there unused. |
 
 **What it cannot tell you** is whether the process is a good idea. It checks that the template can
-work, not that it should. It also cannot see anything outside Tallyfy, so a step that calls a
-webhook is treated as doing something it cannot inspect.
+work, not that it should. It doesn't notice an answer with no automation, or a working automation
+that shows the wrong step, so check those yourself. It also cannot see anything outside Tallyfy, so
+a step that calls a webhook is treated as doing something it cannot inspect.
 
 ### On very large templates
 
@@ -99,7 +102,7 @@ prompt, and because some tools let you call them directly.
 | Tool | What it does |
 |---|---|
 | `test_template` | Walks every path through the template and reports the problems it finds. Takes the template id. |
-| `test_template_scenario` | Walks only the paths that match answers you supply, and tells you which steps that person would actually see. Takes the template id and the answers. |
+| `test_template_scenario` | Walks only the paths that match answers you supply, and tells you which steps your automations would show. It doesn't report a step that an automation hides as hidden yet. Takes the template id and the answers. |
 
 Both are read only. Neither can change your template, launch a process, or touch anyone's tasks.
 

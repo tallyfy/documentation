@@ -1,187 +1,36 @@
 ---
 about_tallyfy: true
-description: Tallyfy's planned Microsoft Outlook integration sends workflow emails
-  from your Microsoft 365 or Outlook.com account using Graph API. It requires only
-  the Mail.Send permission and respects your organization's conditional access policies.
+description: Tallyfy doesn't send email from your own Outlook account. Power Automate can,
+  because its Outlook connector uses the Microsoft account you sign in with. A Tallyfy
+  webhook starts the flow, and the flow sends the email.
 id: 2f6f4ec7aae5d0172145d5373d10add7
 lastUpdated: 2026-10-19
 sidebar:
   order: 3
-title: Microsoft Outlook email connection
+title: Send from your own Outlook address
 ---
 
 import { Steps } from '@astrojs/starlight/components';
 import { CardGrid, LinkTitleCard } from "~/components";
 
-## Send Tallyfy emails from your own Outlook address
+## Send an email from Outlook when something happens in Tallyfy
 
-:::note[Planned feature]
-This isn't available yet. The details below describe how it'll work once it's released.
-:::
+Tallyfy doesn't connect to your Outlook account. To send an email from your own address, use Microsoft Power Automate. You sign in with your Microsoft account there. A Tallyfy webhook, which is a message Tallyfy sends to another app when something happens, tells the flow when to send.
 
-When it's ready, Tallyfy will send its workflow emails from your own Microsoft 365 or Outlook.com address, so the notifications come from you, not a generic Tallyfy address. Tallyfy will only get permission to send email as you. It won't read your inbox, your calendar, or your contacts.
-
-### What you'll get
-
-- **Emails that come from you.** Notifications send from your real address, so they look right to the people who get them and land better in their inboxes.
-- **A copy in your Sent Items.** Every email Tallyfy sends shows up in your Outlook Sent Items, so it's searchable, backed up, and there for any records you need. Your normal replies, forwarding, and rules all still work.
-- **Your company's security, respected.** It follows whatever sign-in rules your company already has, so nothing is bypassed.
-
-### Will it work for your account?
-
-At launch it works with Microsoft 365 (Business or Enterprise) and personal Outlook.com accounts. On-premises Exchange and government clouds will come in a later release.
-
-Whether you can connect it yourself depends on your company's Microsoft settings. In many companies you'll just connect your own account. In others, an IT admin approves Tallyfy once and then everyone can connect. Your IT team can find the setup steps under [For your IT team](#for-your-it-team).
-
-### Sending limits
-
-Microsoft caps how many emails an account can send per day, and those caps apply here. Workflow notifications rarely get close - sending 100 task notifications a day uses about 1% of a Business plan's daily limit. The exact numbers are under [For your IT team](#for-your-it-team).
-
-### Is it secure?
-
-Yes. Tallyfy only ever gets permission to send email as you, never to read your mail. You authorize it for your own account and can take that access away anytime. It honors your company's sign-in rules, including a second sign-in step (multi-factor) if your security team requires it, and it renews its access quietly in the background so you don't have to keep signing in. The integration is built to be GDPR, SOC 2, and HIPAA compatible. The full security and compliance detail is under [For your IT team](#for-your-it-team).
-
-## For your IT team
-
-*(Skip this unless you're setting up the technical side.)*
-
-This planned integration uses Microsoft Graph API with only the `Mail.Send` permission - enough to send as the user, without reading their inbox or calendar. Graph API replaces SMTP authentication (which Microsoft is phasing out). It uses OAuth tokens and respects your organization's security policies.
-
-### App registration
-
-Tallyfy will register as a verified Azure AD application to establish trust with Microsoft's identity platform.
-
-The registration covers:
-- **Publisher verification** - confirms Tallyfy's identity via a Microsoft Partner account
-- **App manifest** - defines exactly which permissions we request
-- **Consent screen** - shows users what they're authorizing
-
-Microsoft's requirements for `Mail.Send`:
-- No security assessment needed
-- Standard verification takes 1-2 weeks
-- Publisher verification requires a valid Microsoft Partner ID
-- Domain ownership must be verified
-
-:::note[Avoiding restricted scopes]
-Tallyfy won't request `Mail.Read` or `Mail.ReadWrite`. Those restricted scopes require expensive annual security assessments. Sticking to `Mail.Send` keeps things simple and secure.
-:::
-
-### Delegated vs application permissions
-
-Tallyfy will use delegated permissions - each user authorizes sending on their behalf. This is safer than application permissions, which would let someone send as anyone in your organization.
-
-**Delegated (what Tallyfy uses)** - each user authorizes individually, sees what they're granting, and can revoke anytime.
-
-**Application (not used)** - requires org-wide admin consent, could send as any user without their knowledge.
-
-### Admin consent requirements
-
-Whether you need admin approval depends on your Azure AD settings.
-
-| Scenario | What happens |
-|----------|-------------|
-| User consent allowed (most common) | You connect your account directly - no IT involvement |
-| Admin consent required for new apps | Admin approves once, then all users can connect |
-| All third-party apps blocked | Requires explicit admin approval and possible security review |
-
-Tallyfy will detect your organization's settings and guide you through the right flow.
-
-### How IT admins pre-approve Tallyfy
+You need a paid Power Automate plan that covers premium connectors, because [Microsoft lists this flow's trigger as premium](https://learn.microsoft.com/en-us/sharepoint/dev/declarative-customization/site-design-trigger-flow-tutorial)<a href="https://learn.microsoft.com/en-us/sharepoint/dev/declarative-customization/site-design-trigger-flow-tutorial" rel="nofollow noopener noreferrer" target="_blank"><sup>[1]</sup></a>. The Power Automate that comes with Microsoft 365 plans [covers only standard connectors](https://learn.microsoft.com/en-us/power-platform/admin/power-automate-licensing/faqs)<a href="https://learn.microsoft.com/en-us/power-platform/admin/power-automate-licensing/faqs" rel="nofollow noopener noreferrer" target="_blank"><sup>[2]</sup></a>. Sign in to Power Automate with a work or school account, because [a personal Microsoft account can use only the free plan](https://learn.microsoft.com/en-us/power-platform/admin/power-automate-licensing/buy-licenses)<a href="https://learn.microsoft.com/en-us/power-platform/admin/power-automate-licensing/buy-licenses" rel="nofollow noopener noreferrer" target="_blank"><sup>[3]</sup></a>.
 
 <Steps>
-1. **Access Azure AD Portal**
-   - Sign in to portal.azure.com
-   - Go to Azure Active Directory, then Enterprise applications
-
-2. **Add Tallyfy application**
-   - Click "New application", then "Create your own application"
-   - Enter name: "Tallyfy Email Integration"
-   - Select "Integrate any other application"
-
-3. **Configure permissions**
-   - Go to API permissions, then Add permission
-   - Select Microsoft Graph, then Delegated permissions
-   - Check only: `Mail.Send`
-   - Grant admin consent for organization
-
-4. **Set user assignment**
-   - Choose who can use the app:
-     - All users (recommended)
-     - Specific groups (for phased rollout)
-     - Selected users (for testing)
-
-5. **Configure consent settings**
-   - Properties, then disable user consent (prevents consent fatigue)
-   - Or allow user consent for verified publishers
+1. In Power Automate, create a flow that starts with **When an HTTP request is received**.
+2. On that trigger, set who can start the flow to **Anyone**. Tallyfy's webhook doesn't sign in to Microsoft, and [Microsoft's other two settings](https://learn.microsoft.com/en-us/power-automate/oauth-authentication)<a href="https://learn.microsoft.com/en-us/power-automate/oauth-authentication" rel="nofollow noopener noreferrer" target="_blank"><sup>[4]</sup></a> accept only signed-in people from your own Microsoft organization. Microsoft calls **Anyone** a legacy setting with open access. Whoever has the address can start the flow, so keep the address private.
+3. Still on the trigger, select **Use sample payload to generate schema**. Paste in an example of what Tallyfy sends, such as the [completed task example](/products/pro/integrations/webhooks/webhook-payload-structure/#complete-example-1), and select **Done**. Power Automate can then offer each piece of that data to the next step.
+4. Add **Send an email (V2)** to the flow. Use the Office 365 Outlook connector for a work account, or the Outlook.com connector for a personal one. Sign in with your own account, then fill in who the email goes to, a subject and a message. You can put data from the webhook in any of them, such as the task's title. Dropdown and table fields need [a little more work](/products/pro/integrations/middleware/power-automate/working-with-data-operations-and-variables/#parsing-json-from-tallyfy).
+5. Save the flow, then copy the web address that **When an HTTP request is received** now shows. It has no address until you save.
+6. In Tallyfy, [set up a webhook](/products/pro/integrations/webhooks/how-to-set-up-webhooks-in-tallyfy/) to that address, for example for a completed task.
 </Steps>
 
-### Conditional access policies
+The email goes out from the account you signed in with. See [email automation in Power Automate](/products/pro/integrations/middleware/power-automate/working-with-email-automation-in-power-automate/) for examples, and Microsoft's [Outlook connector page](https://learn.microsoft.com/en-us/connectors/office365/)<a href="https://learn.microsoft.com/en-us/connectors/office365/" rel="nofollow noopener noreferrer" target="_blank"><sup>[5]</sup></a> for its limits.
 
-Tallyfy will respect all your conditional access policies - MFA, trusted devices, location restrictions, session limits, and risk-based authentication.
-
-Your security team can require MFA for Tallyfy, limit access to corporate devices, or force re-authentication on a schedule.
-
-### Email sending limits
-
-Microsoft 365 enforces daily sending limits that apply to Graph API sends.
-
-| Plan | Recipients per day | Recipients per message | Rate limit |
-|------|-------------------|----------------------|------------|
-| Microsoft 365 Business/Enterprise | 10,000 | 500 | 30 messages/minute |
-| Outlook.com (personal) | 300 | 100 | Lower rate limits |
-
-Workflow notifications rarely approach these limits. 100 task notifications daily uses about 1% of a Business plan quota.
-
-### Exchange on-premises
-
-The initial release supports cloud-based Microsoft 365 and Outlook.com only. On-premises Exchange needs hybrid connectivity and special Graph API configuration. Future support may include Exchange Web Services (EWS) and hybrid modern authentication.
-
-### Sent items visibility
-
-Every email sent through Graph API appears in your Sent Items folder. It's searchable in Outlook, subject to retention policies, included in backups, and available for legal discovery. Replies, forwarding, categories, and rules all work normally.
-
-### Token refresh
-
-Microsoft access tokens expire after 1 hour, but Tallyfy handles refresh automatically. A refresh token (valid 90 days with activity) lets Tallyfy get new access tokens without your involvement. Each use extends the refresh token's life.
-
-You'll only need to re-authenticate if you revoke access, 90 days pass without sends, your organization's policies force it, or Microsoft detects a security concern.
-
-### Security and compliance
-
-The planned integration works with enterprise security features:
-
-- **Data residency** - emails processed in your Microsoft 365 region
-- **Audit logging** - API calls logged in Azure AD with sign-in tracking
-- **Compliance** - GDPR, SOC 2, HIPAA compatible (with BAA)
-- **Zero Trust** - no standing permissions, just-in-time token access, least privilege
-
-Emails pass through Microsoft's full security stack - Defender for Office 365 (outbound scanning, DLP), Purview (retention, eDiscovery), and Azure AD Identity Protection (risk-based access).
-
-### Troubleshooting common issues
-
-**"Need admin approval" message**
-- Your organization requires admin consent
-- Click "Request approval" to notify your admin
-
-**"AADSTS65001: User or admin has not consented"**
-- The app needs to be added to your tenant
-- Admin must grant consent first
-
-**"Invalid client" error**
-- Usually a browser cache issue - try incognito mode
-- Clear cookies for login.microsoftonline.com
-
-**"Token expired" after connection**
-- Normal if unused for 90+ days
-- Reconnect your account
-
-**"SendAs permission denied"**
-- You're trying to send from a shared mailbox
-- Only personal mailbox sending is supported initially
-
-### Government cloud support
-
-GCC and GCC High support is planned for a later release. Government clouds need separate app registration, FedRAMP compliance, and different Graph API endpoints. GCC High / DoD adds ITAR requirements.
+If you want every workflow email to come from your company's domain, and it doesn't have to be each person's own address, set up [custom SMTP](/products/pro/integrations/email/how-to-set-up-custom-smtp-in-tallyfy/).
 
 ## Related articles
 <CardGrid>

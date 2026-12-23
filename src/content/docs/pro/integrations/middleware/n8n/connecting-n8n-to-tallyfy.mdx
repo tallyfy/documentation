@@ -1,10 +1,10 @@
 ---
 about_tallyfy: false
 description: n8n connects to Tallyfy using either a community-built Tallyfy node or
-  HTTP Request nodes. It supports 60+ operations across blueprints, processes, tasks,
-  comments, users, and groups.
+  HTTP Request nodes. The node has 104 operations across 13 resources, such as blueprints,
+  processes, tasks, comments, users, and groups.
 id: 453c767597f639655737478b8aeed689
-lastUpdated: 2026-12-21
+lastUpdated: 2026-12-23
 sidebar:
   order: 1
 title: Connecting n8n
@@ -14,11 +14,9 @@ import { Steps } from '@astrojs/starlight/components';
 
 ## Connect n8n to Tallyfy
 
-You've got two options for connecting n8n to Tallyfy: use the community-built Tallyfy node for quick setup, or use HTTP Request nodes for full flexibility. Both work with Tallyfy's [Open API](/products/pro/integrations/open-api/) and handle authentication automatically.
+You can connect n8n to Tallyfy in two ways. Use the community-built Tallyfy node for quick setup, or HTTP Request nodes for full flexibility. Both work with Tallyfy's [Open API](/products/pro/integrations/open-api/) and sign in with the API token you save in n8n.
 
-### Integration architecture overview
-
-This diagram shows the two ways to connect n8n to Tallyfy, and the test that follows either one.
+### Two ways to connect
 
 ```d2
 # Two ways to connect n8n, then one test
@@ -100,9 +98,9 @@ Debug -> Auth: "Fix and retry" {
 ```
 
 **What to notice:**
-- The Tallyfy node handles most use cases. HTTP Request nodes give you complete flexibility for custom integrations.
+- Use the Tallyfy node in most cases, and HTTP Request nodes for a custom integration.
 - Both methods converge at the authentication test - if it fails, check your API token and permissions first.
-- After connecting, you get access to 60+ operations across multiple resources.
+- After connecting, you can use the node's 104 operations across 13 resources. [n8n actions and triggers](/products/pro/integrations/middleware/n8n/n8n-actions-and-triggers/) lists them all.
 
 ### Prerequisites
 
@@ -184,24 +182,27 @@ Treat your API token like a password. Don't share it publicly or commit it to ve
 **Alternative test with HTTP Request:**
 - **Method**: GET, **URL**: `https://go.tallyfy.com/api/me`
 
-### Step 4: Available operations
+### Step 4: Pick a resource and an operation
 
 | Resource | Operations | Use cases |
 |----------|-----------|-----------|
-| **Blueprint** | Get, Get Many, Create, Update, Delete | Template management |
-| **Process** | Launch, Get, Get Many, Update, Archive, Get Tasks | Process lifecycle |
-| **Task** | Create One-Off, Complete, Get, Get Many, Update Properties, Delete, Clone | Task management |
-| **Form Field** | Get Fields, Update Value | Data collection |
-| **Comment** | Create, Create Bot, Report Problem, Resolve Issue, Update, Delete | Communication |
-| **User** | Get Current, Get, Get Many, Invite, Update Role, Enable, Disable, Convert to Guest | Team management |
-| **Guest** | Create, Get, Get Many, Update, Delete, Convert to Member | External participants |
-| **Group** | Create, Get, Get Many, Update, Delete | Team organization |
-| **Search** | Global, Tasks, Processes, Blueprints | Finding resources |
-| **ID Finder** | Find Process/Task/Blueprint/Form Field/User/Group IDs | Resource lookup |
+| **Blueprint** | Get, Get Many, Create, Update, Delete, Clone, Get Kickoff Fields, List Steps | Create a template or change one |
+| **Process** | Launch, Get, Get Many, Update, Archive, Reactivate, Get Tasks, Complete Kickoff Form, Reopen Kickoff Form | Launch a process, then archive it at the end |
+| **Task** | Create One-Off, Complete, Reopen, Get, Get Many, Get My Tasks, Get User Tasks, Get Guest Tasks, Get Process Task, Update Process Task, Update Properties, Delete, Clone | Add a one-off task, or complete one |
+| **Form Field** | Get Fields, Update Value, Add Field, Update Field, Move Field, Delete Field, Get Dropdown Options, Update Dropdown Options, Add Kickoff Field, Update Kickoff Field, Delete Kickoff Field, Reorder Kickoff Fields | Read a form, or fill in a field |
+| **Comment** | Create, Create Bot Comment, List, Update, Delete, Report Problem, Resolve Issue | Comment on a task, or report a problem with it |
+| **User** | Get Current, Get, Get Many, Get Organization, Invite, Update Role, Enable, Disable, Convert to Guest | Invite a member, or change their role |
+| **Guest** | Create, Get, Get Many, Update, Delete, Enable, Disable, Convert to Member | Add someone from outside your organization |
+| **Group** | Create, Get, Get Many, Update, Delete | Set up a group of people |
+| **Tag** | Get Many, Create, Update, Delete, Tag Template, Untag Template, Tag Process, Untag Process | Tag a template or a process |
+| **Folder** | Get Many, Create, Update, Delete, Add To Folder, Remove From Folder | File a template or a process in a folder |
+| **Scheduled Job** | Get, Get Many, Create, Update, Delete, Pause, Resume, Get History | Launch a process or create a task on a schedule |
+| **Search** | Global Search, Search Tasks, Search Processes, Search Blueprints, Search Snippets | Find a task, process or template |
+| **ID Finder** | Find Process ID, Find Task ID, Find Blueprint ID, Find Form Field ID, Find User ID, Find Group ID | Look up an ID that another node needs |
 
 **Key features:**
 - Built-in pagination with a "Return All" toggle
-- Automatic error handling and retry logic
+- Built-in error handling, with retries if you turn on **Retry On Fail**
 - Field validation and type checking
 - Dynamic field values through n8n expressions
 
@@ -235,7 +236,7 @@ Treat your API token like a password. Don't share it publicly or commit it to ve
 **Tips:**
 - Each **Field** is matched by ID, alias or exact label, so you do not have to reproduce the label character for character
 - Use n8n expressions to map data from previous nodes
-- Leave optional fields empty - the node handles undefined values gracefully
+- Leave optional fields empty if you have no value - the node accepts undefined values
 
 ### Step 6: Handle real-time updates with webhooks
 
@@ -267,7 +268,7 @@ A common trap:
 
 ### Webhook event flow
 
-This diagram shows how events flow from Tallyfy to n8n.
+This diagram follows one completed task from Tallyfy to your n8n webhook URL.
 
 ```d2
 # How a Tallyfy event reaches n8n
@@ -339,7 +340,7 @@ Check -> Fail: "No, 3rd try" {
 
 ### Debugging with the executions panel
 
-n8n records every workflow execution with full input/output data at each node. This makes debugging straightforward.
+n8n records every workflow execution with full input/output data at each node.
 
 ![n8n workflow canvas showing multiple trigger types including Webhook, Chat message, Schedule Trigger, and Execute Workflow nodes](https://screenshots.tallyfy.com/tallyfy/pro/n8n-workflow-canvas-triggers.png)
 
@@ -351,14 +352,12 @@ n8n records every workflow execution with full input/output data at each node. T
 
 **Data pinning - skip expensive operations during testing:**
 
-When building workflows with AI agents or external API calls, re-running every node on each test is slow and costly. Data Pinning freezes a node's output so it's reused in subsequent test runs.
+When building workflows with AI agents, external API calls or rate-limited services, re-running every node on each test is slow and costly. Data Pinning freezes a node's output so it's reused in subsequent test runs.
 
 1. Run your workflow to get real data through the nodes
 2. Click on any node with output data
 3. Click the **Pin** icon to lock that output
 4. On future tests, n8n skips that node and uses the pinned data
-
-This is especially useful for AI agent workflows, slow API calls, or rate-limited services.
 
 **Copy execution to editor:**
 
@@ -376,14 +375,14 @@ If a production execution fails, you can reload it into the editor for debugging
 | **403 Forbidden** | Insufficient permissions | Check that your user role allows API access |
 | **404 Not Found** | Wrong endpoint or resource ID | Verify your Organization ID and resource IDs |
 | **422 Unprocessable Entity** | Invalid data format | Check required fields and data types |
-| **429 Rate limiting** | Too many requests | Add 1-2 second delays between calls |
-| **Connection timeout** | Network or server issues | Enable retry logic with exponential backoff |
+| **429 Rate limiting** | Too many requests | Add a delay between calls, for example 1-2 seconds |
+| **Connection timeout** | Network or server issues | Turn on **Retry On Fail** in the node settings |
 | **Webhook not firing** | URL or events misconfigured | Double-check the webhook URL and selected events |
 | **Webhook works in test only** | Using Test URL in production | Swap to the Production URL after activating the workflow |
 | **AI node timeouts** | Re-running expensive operations | Use Data Pinning to cache outputs while building |
 
 **Advanced debugging:**
-- Enable **Retry on Failure** in node settings
+- Enable **Retry On Fail** in node settings
 - Use **Split in Batches** for large datasets
 - Add **Function** nodes to log request/response data
 - Test authentication with the `/me` endpoint first
@@ -396,22 +395,21 @@ If a production execution fails, you can reload it into the editor for debugging
 - Rotate API tokens quarterly or after team changes
 
 **Performance:**
-- Use **Split in Batches** for processing 50+ items
-- Add 500ms delays between API calls to avoid rate limits
-- Enable **Retry on Failure** with exponential backoff
+- Use **Split in Batches** for a long list, for example 50+ items
+- Add a delay between API calls, such as 500ms, to stay under the rate limits
+- Enable **Retry On Fail**
 
 **Data handling:**
 - Use pagination for large datasets (Tallyfy defaults to 10 items per page)
 - Validate required fields before sending API requests
-- Handle edge cases like missing users or archived processes
+- Decide what your workflow does when a user is missing or a process is archived
 
-### Advanced integration patterns
+### What to build next
 
-Once connected, you can build automations like:
-
-- **AI-enhanced workflows** - Analyze form responses with AI, generate summaries, or auto-categorize incoming requests
-- **Multi-system orchestration** - Launch Tallyfy processes from CRM deals, sync tasks to project tools, or build cross-platform approvals
-- **Real-time dashboards** - Stream process metrics to BI tools or send alerts when SLAs are at risk
+- An AI node can analyze form responses, write summaries or sort incoming requests into categories.
+- When a deal is won in your CRM, n8n can launch a Tallyfy process for that customer.
+- n8n can copy Tallyfy tasks to your project tool, or ask for an approval in another app such as Slack.
+- A dashboard in your BI tool can show process metrics in real time, and n8n can alert you when an SLA is at risk.
 
 import { CardGrid, LinkTitleCard } from "~/components";
 
