@@ -43,7 +43,7 @@ We have two templates: "New Employee IT Setup" and "New Employee HR Onboarding".
 I want to take steps 3, 4, and 5 from the "Sales Qualification" template and add them to the end of the "Lead Intake" template in Tallyfy. Keep all the form fields from those steps.
 ```
 
-**What happens**: ChatGPT calls `get_template_steps` on the Sales Qualification template to find steps 3, 4, and 5 with their full details - descriptions, form fields, and assignments. Then it calls `get_template` on Lead Intake to understand what's already there and where the end is. It adds each of the three steps via `add_step_to_template` and recreates the form fields on each using `add_form_field_to_step`. ChatGPT shows you each tool call in the response, so you can see exactly which fields transferred and confirm everything arrived correctly in Tallyfy.
+**What happens**: ChatGPT calls `get_template_steps` on the Sales Qualification template to find steps 3, 4, and 5 with their full details - descriptions, form fields, and assignments. Then it calls `get_template` on Lead Intake to understand what's already there and where the end is. It adds each of the three steps via `add_step_to_template` and recreates the form fields on each using `add_form_field_to_step`. ChatGPT shows you each tool call in the response, so you can see which fields transferred.
 
   </TabItem>
   <TabItem label="Copilot">
@@ -56,7 +56,7 @@ I want to take steps 3, 4, and 5 from the "Sales Qualification" template and add
 Our "Client Onboarding" template has 15 steps and it's too long. Split it into two templates: "Client Onboarding - Setup" (steps 1-8) and "Client Onboarding - Training" (steps 9-15). Clone the original first so we don't lose it.
 ```
 
-**What happens**: Copilot calls `clone_template` twice - once for each half - then reads the step list from the original via `get_template_steps`. For the Setup clone it removes steps 9-15, and for the Training clone it removes steps 1-8. Because Copilot lives inside Microsoft 365, you can use this from Teams or Outlook - useful when a colleague messages you "this template is way too long" and you want to fix it right there in the chat.
+**What happens**: Copilot calls `clone_template` twice - once for each half - then reads the step list from the original via `get_template_steps`. For the Setup clone it removes steps 9-15, and for the Training clone it removes steps 1-8. Because Copilot lives inside Microsoft 365, you can use this from Teams or Outlook.
 
   </TabItem>
   <TabItem label="Gemini">
@@ -69,7 +69,7 @@ Our "Client Onboarding" template has 15 steps and it's too long. Split it into t
 Merge the "Quarterly Budget Review" and "Quarterly Compliance Check" templates into one "Quarterly Review" template. Interleave the steps so that each budget step is followed by its related compliance step.
 ```
 
-**What happens**: Gemini reads both templates via `get_template` and `get_template_steps`, then presents you with a proposed step order before doing anything in Tallyfy. You see the interleaved sequence and can adjust it before Gemini commits to any changes. Once you confirm, it clones one template, renames it, and adds the other template's steps in the specified interleaved order. Gemini tends to ask for your approval at the planning stage - helpful when the merge logic is complex and you want to catch ordering mistakes early.
+**What happens**: Gemini reads both templates via `get_template` and `get_template_steps`, then presents you with a proposed step order before doing anything in Tallyfy. You see the interleaved sequence and can adjust it before Gemini commits to any changes. Once you confirm, it clones one template, renames it, and adds the other template's steps in the specified interleaved order.
 
   </TabItem>
 </Tabs>
@@ -80,17 +80,17 @@ The AI does a merge in five steps.
 
 **Step 1: Read both source templates**
 
-Before it changes anything, the AI reads every template involved in the merge. It calls `get_template` and `get_template_steps` on each one. This pulls back every step name, description, step type (task, approval, email), position, assignees, groups, and every form field attached to each step.
+The AI calls `get_template` and `get_template_steps` on each template before it changes anything. This pulls back every step name, description, step type (task, approval, email), position, assignees, groups, and every form field attached to each step.
 
 **Step 2: Clone one template as the starting point**
 
-Rather than creating a blank template and rebuilding everything, the AI calls `clone_template` on one of the source templates. The clone preserves all existing steps, form fields, descriptions, and assignments exactly as they are. From there, the AI only needs to add the steps from the second template - which is much less work and much less likely to introduce errors.
+The AI calls `clone_template` on one of the source templates, so it never starts from a blank one. The clone preserves all existing steps, form fields, descriptions, and assignments exactly as they are. From there, the AI only needs to add the steps from the second template.
 
 It usually clones the one that provides the "base" order you want - in the HR/IT example, the HR template gets cloned because you want HR steps first.
 
 **Step 3: Compare and identify duplicates**
 
-Before adding anything from the second template, the AI scans both step lists for duplicates. It looks at step names and descriptions, not just titles. A step called "Send welcome email" in one template and "Welcome email to new hire" in another might be functionally identical even though the names differ.
+The AI compares step names and descriptions in both lists before it adds anything from the second template. A step called "Send welcome email" in one template and "Welcome email to new hire" in another might be functionally identical even though the names differ.
 
 When duplicates are found, the AI picks the more complete version - the one with the longer description, more form fields, or clearer instructions. It tells you which one it kept and which it skipped. If the versions are different enough that keeping both might make sense, the AI asks rather than deciding on its own.
 
@@ -102,7 +102,7 @@ Then, for each added step, the AI calls `edit_description_on_step` if the descri
 
 **Step 5: Handle form fields from the added steps**
 
-Steps brought in from the second template carry their form fields with them - in theory. In practice, the AI calls `add_form_field_to_step` to explicitly recreate each field on the new step, since field definitions don't transfer automatically through a step copy.
+Field definitions don't transfer automatically when a step is copied. The AI calls `add_form_field_to_step` to recreate each field on the new step.
 
 If both templates had a step with a "Client Name" field, the AI adds that field once and notes the duplicate. You don't end up with two "Client Name" fields on the same step.
 
@@ -134,17 +134,17 @@ If one template has a step as a standard task and the other has a matching step 
 
 **Name both templates exactly as they appear in Tallyfy.** Template names are matched case-insensitively but the closer your prompt matches the actual name, the faster the AI finds the right template. If you're not sure of the exact name, ask first: "What templates do I have that relate to onboarding?" The AI will list them.
 
-**Specify the order explicitly.** "Template A steps first, then Template B" is unambiguous. "Merge them together" leaves the AI to guess what order you want, which may or may not match your intent.
+**Specify the order explicitly.** "Template A steps first, then Template B" is unambiguous. "Merge them together" gives no order, so the AI puts the second template's steps after the first template's.
 
 **Say what to do with duplicates before the AI asks.** "Remove any steps that appear in both templates" saves a round-trip. So does "Keep the version with the most detail if steps overlap." If you're fine with the AI deciding, you don't need to say anything - it'll ask when it's unsure.
 
-**Clone the originals first if the source templates matter.** If you want to keep the original templates intact after the merge, tell the AI: "Clone both templates first, then merge the clones. Don't change the originals." This way you can always go back to the pre-merge versions in Tallyfy.
+**Clone the originals first if the source templates matter.** If you want to keep the original templates intact after the merge, tell the AI: "Clone both templates first, then merge the clones. Don't change the originals."
 
 **For splits, specify which steps go where.** "Steps 1-8 into Template A, steps 9-15 into Template B" is clear. "The setup steps in one template and the training steps in another" works too, as long as there's a natural boundary the AI can identify. If the split point isn't obvious, the AI will ask you to clarify rather than guess.
 
-**Be explicit about form fields.** The AI always tries to preserve form fields. Name the ones that are critical to you: "make sure the 'Contract Value' field from the Finance template transfers to the merged template".
+**Be explicit about form fields.** The AI recreates the second template's fields one by one, so name the ones that are critical to you: "make sure the 'Contract Value' field from the Finance template transfers to the merged template".
 
-**Ask for a plan before execution on complex merges.** For anything involving three or more templates, or an interleaved step order, add "Show me the proposed step order before you build anything" to your prompt. You get to review the plan and catch ordering mistakes before any changes land in Tallyfy.
+**Ask for a plan before execution on complex merges.** For anything involving three or more templates, or an interleaved step order, add "Show me the proposed step order before you build anything" to your prompt.
 
 ### Take it further
 
