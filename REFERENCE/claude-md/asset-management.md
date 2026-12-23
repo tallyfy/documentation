@@ -231,6 +231,11 @@ and the job:
   `launchbrightly`. With no sidecar, `app_screen` is the article title plus the nearest heading
   above the image, and `location_source` is `inferred`.
 
+Dated 2026-12-23 (#720): a picture sent again under its old file name keeps its mark. When only one
+row with a `shot_kind` has that name, whatever the case of its letters, the new row takes its
+`shot_kind`. It takes its `app_screen` and `app_url` too, when the sidecar gives no place and the
+old row has both. A picture sent under a new name keeps neither.
+
 Nothing is ever deleted from R2. A changed image gets a new key, and its old URL keeps working.
 When the bytes change, the three captions are cleared and `needs_caption` becomes `yes`, so
 `worklist` offers the image again; `captured_at`, `source_description`, `source_ref` and

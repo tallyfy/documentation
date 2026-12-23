@@ -339,7 +339,19 @@ def _check_inputs(repo):
     return report, usage, refs, problems
 
 
-def _new_row(inventory, old, rel, data, digest, key, usage, sidecar, etag, now_iso):
+def _marked_rows(rows):
+    """{lower-case file name: row} for each name that only one row with a shot_kind has.
+
+    A picture sent again under its old file name is the same shot, so its new row takes the
+    kind, and the way to reach the screen, from the old one (#720)."""
+    named = {}
+    for row in rows:
+        if row.get("shot_kind"):
+            named.setdefault((row.get("filename") or "").lower(), []).append(row)
+    return {name: found[0] for name, found in named.items() if len(found) == 1}
+
+
+def _new_row(inventory, old, rel, data, digest, key, usage, sidecar, etag, now_iso, marked=None):
     rp = rules.repo_path(rel)
     base = dict(old) if old is not None else inventory._fill_defaults(
         {"r2_key": key, "source": "launchbrightly"})
@@ -385,9 +397,14 @@ def _new_row(inventory, old, rel, data, digest, key, usage, sidecar, etag, now_i
         row["app_screen"], row["location_source"] = screen, "launchbrightly"
     elif old is not None and not changed and old.get("location_source") == "launchbrightly":
         pass  # LaunchBrightly said where it was taken, and the image has not changed
+    elif marked and marked.get("app_screen") and marked.get("app_url") and not sidecar.get("app_url"):
+        for column in ("app_screen", "app_url", "location_source"):
+            row[column] = marked[column]
     else:
         row["app_screen"] = (use["screen"] or "") if use else ""
         row["location_source"] = "inferred"
+    if marked and not row.get("shot_kind"):
+        row["shot_kind"] = marked["shot_kind"]
     return row
 
 
@@ -408,6 +425,7 @@ def ingest(repo, inventory, make_uploader, fetch, dry_run=False, now=None):
     by_rp = _rows_by_repo_path(rows, problems)
     if problems:
         return _refuse(problems, "nothing was uploaded")
+    marked_rows = _marked_rows(rows)
 
     now_iso = (now or datetime.now(timezone.utc)).isoformat(timespec="seconds")
     uploader = None
@@ -458,7 +476,8 @@ def ingest(repo, inventory, make_uploader, fetch, dry_run=False, now=None):
                     continue
                 log(f"{rp}: read {url} back; its SHA-256 matches")
         row = _new_row(inventory, old, rel, data, digest, key, usage,
-                       report.sidecars.get(rel), etag, now_iso)
+                       report.sidecars.get(rel), etag, now_iso,
+                       marked_rows.get(PurePosixPath(rel).name))
         if idx is None:
             rows.append(row)
             by_rp[rp] = len(rows) - 1
@@ -496,7 +515,7 @@ def ingest(repo, inventory, make_uploader, fetch, dry_run=False, now=None):
 def _print_rows(rows):
     shown = ("repo_path", "r2_key", "production_url", "source", "source_type", "article_ids",
              "content_sha256", "markdown_alt", "app_screen", "app_url", "location_source",
-             "captured_at", "source_description", "source_ref", "needs_caption")
+             "shot_kind", "captured_at", "source_description", "source_ref", "needs_caption")
     for row in rows:
         log("  " + "; ".join(f"{c}={row.get(c, '')}" for c in shown))
 
@@ -860,6 +879,43 @@ def self_test():
               rc == 0 and gone in r and (r[gone]["source_type"], r[gone]["article_ids"],
                                          r[gone]["article_count"]) == ("orphaned", "", "0")
               and fake5.calls == [], f"{r.get(gone)} {out}")
+
+        # 10b. A picture sent again under its old file name keeps its kind and its way there.
+        s7 = _Scratch(tmp, "same-name")
+        place = {"app_screen": "Tracker > a process", "app_url": "/<org id>/processes/<process id>",
+                 "location_source": "inferred"}
+        old_shots = [dict(place, filename="Old-Shot.png", r2_key="tallyfy/pro/Old-Shot.png", shot_kind="main"),
+                     dict(place, filename="Old-Shot.png", r2_key="tallyfy-demo/pro/Old-Shot.png",
+                          app_screen="Somewhere else", shot_kind=""),
+                     dict(place, filename="told.png", r2_key="tallyfy/pro/told.png", shot_kind="smaller"),
+                     dict(place, filename="twice.png", r2_key="a/twice.png", shot_kind="main"),
+                     dict(place, filename="twice.png", r2_key="b/twice.png", shot_kind="smaller")]
+        with open(s7.csv, "w", encoding="utf-8", newline="") as f:
+            writer = csv.DictWriter(f, [*AssetInventory.COLUMNS, "shot_kind"], restval="", lineterminator="\n")
+            writer.writeheader()
+            writer.writerows([_Scratch.LEGACY, *old_shots])
+        names = ("old-shot", "told", "twice", "new-name")
+        s7.commit("Add", files={
+            **{f"{root}{n}.png": PNG_A + n.encode() for n in names},
+            f"{root}told.json": '{"screen": "Their words"}',
+            f"{DOCS}/a.mdx": _article("Page", "\n\n".join(f"![Alt](/{root}{n}.png)" for n in names))})
+        rc, out, built = run(s7, _FakeR2())
+        r = s7.rows()
+        got = {n: tuple(r.get(f"/{root}{n}.png", {}).get(c) for c in ("shot_kind", "app_screen", "app_url"))
+               for n in names}
+        check("GREEN a new image with the file name of one marked row takes its kind, clicks and address",
+              rc == 0 and got["old-shot"] == ("main", place["app_screen"], place["app_url"]), f"{got} {out}")
+        check("a sidecar's own place wins, and the kind still carries over",
+              got["told"] == ("smaller", "Their words", ""), str(got))
+        check("a name on two marked rows, or on none, carries nothing over",
+              got["twice"] == got["new-name"] == ("", "Page", ""), str(got))
+        check("the old rows stay as they were",
+              all({k: r[o["r2_key"]][k] for k in o} == o for o in old_shots), str(r))
+        inode = s7.csv.stat().st_ino
+        s7.commit("Inventory", files={})
+        rc, out, built = run(s7, _FakeR2())
+        check("GREEN a rerun keeps the carried values and writes nothing",
+              rc == 0 and built == 0 and s7.csv.stat().st_ino == inode, out)
 
         # 11. A commit to the CSV by LaunchBrightly stops everything.
         s6 = _Scratch(tmp, "lb-csv")
