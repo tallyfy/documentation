@@ -147,12 +147,11 @@ What to notice:
 
 #### Accepting existing SSO tokens
 
-Advanced implementations let MCP servers accept existing SSO tokens directly:
+An MCP server can also take a token the user already has, so people who are signed in skip additional login prompts:
 
-- AI client presents a valid OIDC ID token or access token from the identity provider
-- MCP server verifies token authenticity and extracts user permissions
-- Server performs token exchange to get service-specific API credentials
-- Already-authenticated users skip additional login prompts
+- The AI client presents a valid OIDC ID token or access token from the identity provider
+- The MCP server verifies token authenticity and extracts user permissions
+- The server performs token exchange to get service-specific API credentials
 
 ### Which identity providers work, in detail
 
@@ -183,7 +182,7 @@ Advanced implementations let MCP servers accept existing SSO tokens directly:
 
 #### OneLogin and other providers
 
-Most enterprise identity providers support SAML 2.0 and OIDC/OAuth 2.0. Their token exchange limits and marketplace options are similar to those above.
+Most enterprise identity providers support SAML 2.0 and OIDC/OAuth 2.0. They don't exchange tokens with other providers either, and some have an app marketplace like the ones above.
 
 ### Current gaps and challenges
 
@@ -197,13 +196,13 @@ Token exchanges between AI applications and services often happen outside IT's o
 
 #### Implementation complexity
 
-Each MCP server developer must implement OAuth components (authorization endpoints, token management, client registration). A mistake in any of them can open a security hole.
+Each MCP server developer must implement the OAuth components (authorization endpoints, token management, client registration) without leaving a security hole in any of them.
 
 #### Token lifecycle management
 
 Each identity domain refreshes, expires and revokes its own tokens. There's no universal token exchange between providers, and revocation signals don't propagate consistently.
 
-### Solution approaches
+### Ways to close these gaps
 
 #### Centralized profile system
 
@@ -213,13 +212,13 @@ The bridge service becomes the OAuth Authorization Server, storing encrypted API
 
 #### Enterprise IdP extensions
 
-An add-on for existing identity providers handles inter-application authorization. When an AI application needs a Slack token, it asks the mediation service, which validates the user's identity with the corporate IdP, checks admin policies, and returns the token, all without user interaction.
+Your identity provider gets an add-on, a mediation service that hands out tokens. When an AI application needs a Slack token, it asks this service, which validates the user's identity with the corporate IdP, checks admin policies, and returns the token, all without user interaction.
 
 This gives admins a dashboard for approving or denying AI-to-app connections with centralized policy enforcement and audit trails.
 
 #### Developer SDK approach
 
-A pre-built SDK gives MCP server developers ready-made integrations for the major identity providers. It refreshes tokens automatically and handles security the same way each time.
+A pre-built SDK gives MCP server developers ready-made integrations for the major identity providers. Every server built with it refreshes and protects tokens with the same code.
 
 ### Implementation strategies
 
@@ -261,11 +260,11 @@ Tallyfy's MCP server already follows these OAuth 2.1 patterns. Here's what any M
 
 List the AI applications and integrations you approve. Write down what data each one needs. Log all token exchanges and API access, and schedule regular permission audits.
 
-#### User experience optimization
+#### Fewer sign-in prompts
 
-Minimize authentication friction by using existing SSO sessions. Group related tools into logical profiles. Support different client types - web apps use authorization code flow, desktop apps use device authorization flow, and CLI tools use client credentials or device flow.
+Use existing SSO sessions, so people don't sign in again for each tool. Group related tools into one profile, so a single OAuth flow covers them all. Support different client types - web apps use authorization code flow, desktop apps use device authorization flow, and CLI tools use client credentials or device flow.
 
-#### Technical architecture
+#### When a service is slow or down
 
 Cache tokens to reduce identity provider load. Add a circuit breaker that stops calls to an external API while it's failing. Decide what users can still do when the identity provider is down.
 
@@ -285,9 +284,7 @@ Requires OAuth application verification, privacy policy documentation, and minim
 
 ### What's changing
 
-The OpenID Foundation is developing standards for chaining authorization across domains. OAuth 2.0 extensions will make it easier to exchange tokens between providers. Sign-in protocols made for AI are also in development.
-
-Expect integration profiles that users control and carry between AI applications. Zero-trust checks and fuller audit trails for compliance are likely too.
+The OpenID Foundation is developing standards for chaining authorization across domains. OAuth 2.0 extensions will make it easier to exchange tokens between providers.
 
 [^1]: Single sign-on. One company login (Entra ID, Okta, Google Workspace) unlocks every approved app, so people don't manage a password per tool.
 
