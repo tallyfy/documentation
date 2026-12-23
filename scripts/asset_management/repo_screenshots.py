@@ -42,6 +42,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
@@ -341,17 +342,20 @@ def _check_inputs(repo):
     return report, usage, refs, problems
 
 
-def _marked_rows(rows):
-    """{lower-case file name: row} for each name that only one row with a shot_kind has.
+def _marked_rows(rows, images):
+    """{lower-case file name: row} for each name that only one row with a shot_kind has, and no more
+    than one of the committed images.
 
     A picture sent again under its old file name is the same shot, so its new row takes the
     kind, and the way to reach the screen, from the old one (#720). A retired row gives
-    nothing: its screen is gone, so a new picture under that name shows something else."""
+    nothing: its screen is gone, so a new picture under that name shows something else. Two
+    images in two folders may have one name, and nothing says which of them is the old shot."""
+    sent = Counter(PurePosixPath(rel).name for rel in images)
     named = {}
     for row in rows:
         if row.get("shot_kind") not in (None, "", "retired"):
             named.setdefault((row.get("filename") or "").lower(), []).append(row)
-    return {name: found[0] for name, found in named.items() if len(found) == 1}
+    return {name: found[0] for name, found in named.items() if len(found) == 1 and sent[name] < 2}
 
 
 def _new_row(inventory, old, rel, data, digest, key, usage, sidecar, etag, now_iso, marked=None):
@@ -437,7 +441,7 @@ def ingest(repo, inventory, make_uploader, fetch, dry_run=False, now=None):
     by_rp = _rows_by_repo_path(rows, problems)
     if problems:
         return _refuse(problems, "nothing was uploaded")
-    marked_rows = _marked_rows(rows)
+    marked_rows = _marked_rows(rows, report.images)
 
     now_iso = (now or datetime.now(timezone.utc)).isoformat(timespec="seconds")
     uploader = None
@@ -904,6 +908,9 @@ def self_test():
                      dict(place, filename="addressed.png", r2_key="tallyfy/pro/addressed.png", shot_kind="main"),
                      dict(place, filename="address-marked.png", r2_key="tallyfy/pro/address-marked.png",
                           shot_kind="main"),
+                     dict(place, filename="two-folders.png", r2_key="tallyfy/pro/two-folders.png", shot_kind="main"),
+                     dict(place, filename="alone-at-first.png", r2_key="tallyfy/pro/alone-at-first.png",
+                          shot_kind="main"),
                      dict(place, filename="twice.png", r2_key="a/twice.png", shot_kind="main"),
                      dict(place, filename="twice.png", r2_key="b/twice.png", shot_kind="smaller"),
                      dict(place, filename="gone.png", r2_key="tallyfy/pro/gone.png", shot_kind="retired")]
@@ -912,7 +919,7 @@ def self_test():
             writer.writeheader()
             writer.writerows([_Scratch.LEGACY, *old_shots])
         names = ("old-shot", "told", "titled", "addressed", "address-marked", "address-only", "twice", "gone",
-                 "new-name")
+                 "new-name", "two-folders", "tasks/two-folders", "alone-at-first")
         s7.commit("Add", files={
             **{f"{root}{n}.png": PNG_A + n.encode() for n in names},
             f"{root}told.json": '{"screen": "Their words"}',
@@ -940,6 +947,9 @@ def self_test():
               got["addressed"] == theirs, str(got))
         check("a name on two marked rows, or on none, carries nothing over",
               got["twice"] == got["new-name"] == ("", "Page", ""), str(got))
+        check("two new pictures with one file name, in two folders, take nothing from the marked row",
+              got["two-folders"] == got["tasks/two-folders"] == ("", "Page", "")
+              and got["alone-at-first"] == got["old-shot"], str(got))
         check("a retired row gives a new picture neither its kind nor its place",
               got["gone"] == ("", "Page", ""), str(got))
         check("the old rows stay as they were",
@@ -958,12 +968,15 @@ def self_test():
         s7.commit("Retire one, name the place of another, take the address out of three, rename the article",
                   files={f"{root}titled.json": '{"screen": "Their words"}',
                          f"{root}address-marked.json": '{"description": "No address now"}',
+                         f"{root}tasks/alone-at-first.png": PNG_B,
                          f"{DOCS}/a.mdx": article.replace("Page", "Renamed")},
                   remove=[f"{root}addressed.json", f"{root}address-only.json"])
         rc, out, built = run(s7, _FakeR2())
         got = seen(s7.rows())
         check("a carried address goes when the old row is retired later",
               rc == 0 and got["old-shot"] == ("main", "Renamed", ""), f"{got} {out}")
+        check("a carried address goes when a second picture with that file name comes later",
+              got["alone-at-first"] == ("main", "Renamed", ""), str(got))
         check("a carried address goes when the sidecar names another place later",
               got["titled"] == ("main", "Their words", ""), str(got))
         check("LaunchBrightly's own place and address stay when only the sidecar goes",
