@@ -307,7 +307,7 @@ def strip_dashes(text: str) -> str:
 
 	A dash between digits is a numeric range, so it becomes a plain hyphen. Anywhere
 	else it is separating an aside, so it becomes a spaced hyphen, which DOCS-VOICE.md
-	allows ("Marks").
+	allows in some places ("Marks") and the check in CI lets pass.
 	"""
 	if not text:
 		return text
@@ -536,6 +536,7 @@ REQUIRED_SELF_TEST_CASES = frozenset({
 	"two-sentence-cap-still-works",
 	"trailing-period-still-added",
 	"plain-word-mends-the-article",
+	"plain-word-leaves-a-name-alone",
 	"plain-word-keeps-the-capital",
 	"plain-word-leaves-other-text-alone",
 	"text-after-thinking-block",
@@ -650,8 +651,13 @@ def _self_test(target: str) -> int:
 	r = post_process_description("No trailing period here")
 	check("trailing-period-still-added", r.endswith("."), r)
 
-	r = sanitize_ai_content("An empowering view, a paramount step and a leverage point.")
-	check("plain-word-mends-the-article", r == "A helping view, an important step and a use point.", r)
+	r = put_plain_words("An empowering view, a paramount step and a nifty tool. A paramount step.",
+	                    {"empowering": "helping", "paramount": "important", "nifty": "useful"})
+	check("plain-word-mends-the-article",
+	      r == "A helping view, an important step and a useful tool. An important step.", r)
+
+	r = sanitize_ai_content("Step A elevates your work.")
+	check("plain-word-leaves-a-name-alone", r == "Step A improves your work.", r)
 
 	r = sanitize_ai_content("Streamline approvals. They streamline work.")
 	check("plain-word-keeps-the-capital", r == "Simplify approvals. They simplify work.", r)

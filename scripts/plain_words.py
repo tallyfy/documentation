@@ -10,6 +10,8 @@ def put_plain_words(text: str, table: dict) -> str:
 
 	A word that starts with a capital keeps it, and an "a" or "an" in front follows the new word.
 	"""
+	# A capital "A" inside a sentence is a name, as in "Step A", so it is no article.
+	article_in_front = r'(?-i:(an?|(?<!\w )An?)(\s+))'
 	for word, plain in table.items():
 		def swap(found):
 			article, space, old = found.groups()
@@ -19,5 +21,5 @@ def put_plain_words(text: str, table: dict) -> str:
 			# No "u" here: "use" sounds like "you", so it takes "a".
 			return article[0] + ('n' if plain[0] in 'aeio' else '') + space + new
 
-		text = re.sub(rf'\b(?:(an?)(\s+))?({re.escape(word)})\b', swap, text, flags=re.IGNORECASE)
+		text = re.sub(rf'\b{article_in_front}?({re.escape(word)})\b', swap, text, flags=re.IGNORECASE)
 	return text

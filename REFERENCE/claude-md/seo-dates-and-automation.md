@@ -110,7 +110,7 @@ When discussing any feature, include ALL related concepts:
 - Add outcome statements that say what happens: "The task now shows both names"
 - Use if-then constructions: "If you need X, then Tallyfy's Y feature..."
 - Problem-solution pairs: "If you can't track progress, Tallyfy's dashboard shows real-time status"
-- Feature-benefit connection: "Each person's daily digest lists their overdue tasks, then the ones coming up"
+- Feature-benefit connection: "Each person's daily digest lists their overdue and upcoming tasks, grouped by process"
 - Use case specificity: "For HR onboarding, Tallyfy provides complete checklists"
 
 ## LAST UPDATED DATES SYSTEM

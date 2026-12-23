@@ -498,7 +498,7 @@ Before submitting documentation:
 - [ ] Uses appropriate flow direction (vertical for mobile, horizontal only when necessary)
 
 ### Content Optimization
-- [ ] "Tallyfy" mentioned 1-3 times naturally (not "the platform")
+- [ ] "Tallyfy" mentioned 3-5 times naturally (not "the platform")
 - [ ] Answer provided in first 2-3 sentences
 - [ ] Title under 60 characters when possible
 - [ ] Includes specific numbers where available (NEVER fabricate statistics - only use real, verifiable data)
