@@ -222,12 +222,13 @@ AVERAGEX (
         NOT(ISBLANK([First_Assigned_Date]))
         && NOT(ISBLANK([Last_Task_Completed_Date]))
     ),
-    DATEDIFF([First_Assigned_Date], [Last_Task_Completed_Date], DAY)
+    DATEDIFF([First_Assigned_Date], [Last_Task_Completed_Date], SECOND) / 86400
 )
 ```
 
 **Key Points:**
-- **Timestamp Precision**: Using `DATEVALUE() + TIMEVALUE()` preserves exact completion times down to the second. Using `DATEVALUE()` alone would only give day-level precision, losing hours, minutes, and seconds - resulting in fractional days for sub-day durations (e.g., 2.3 days instead of just 2 days)
+- **Timestamp precision**: Using `DATEVALUE() + TIMEVALUE()` preserves exact completion times down to the second. `DATEVALUE()` alone drops the hours, minutes and seconds.
+- **Fractions of a day**: The result is in days. The measure counts seconds with `DATEDIFF()` and divides by 86,400, the number of seconds in a day, so a process that took 2.3 days shows as 2.3. `DATEDIFF()` with `DAY` counts only the day boundaries crossed, and would give 2 or 3 for the same process.
 - Groups by `process_id` ONLY (not by `assigned_or_shown_on`) to avoid duplicate rows
 - Filters out both ISBLANK and "nan" string values
 - Calculates when the last task was completed, representing the true process completion timestamp
