@@ -343,10 +343,11 @@ def _marked_rows(rows):
     """{lower-case file name: row} for each name that only one row with a shot_kind has.
 
     A picture sent again under its old file name is the same shot, so its new row takes the
-    kind, and the way to reach the screen, from the old one (#720)."""
+    kind, and the way to reach the screen, from the old one (#720). A retired row gives
+    nothing: its screen is gone, so a new picture under that name shows something else."""
     named = {}
     for row in rows:
-        if row.get("shot_kind"):
+        if row.get("shot_kind") not in (None, "", "retired"):
             named.setdefault((row.get("filename") or "").lower(), []).append(row)
     return {name: found[0] for name, found in named.items() if len(found) == 1}
 
@@ -889,12 +890,13 @@ def self_test():
                           app_screen="Somewhere else", shot_kind=""),
                      dict(place, filename="told.png", r2_key="tallyfy/pro/told.png", shot_kind="smaller"),
                      dict(place, filename="twice.png", r2_key="a/twice.png", shot_kind="main"),
-                     dict(place, filename="twice.png", r2_key="b/twice.png", shot_kind="smaller")]
+                     dict(place, filename="twice.png", r2_key="b/twice.png", shot_kind="smaller"),
+                     dict(place, filename="gone.png", r2_key="tallyfy/pro/gone.png", shot_kind="retired")]
         with open(s7.csv, "w", encoding="utf-8", newline="") as f:
             writer = csv.DictWriter(f, [*AssetInventory.COLUMNS, "shot_kind"], restval="", lineterminator="\n")
             writer.writeheader()
             writer.writerows([_Scratch.LEGACY, *old_shots])
-        names = ("old-shot", "told", "twice", "new-name")
+        names = ("old-shot", "told", "twice", "gone", "new-name")
         s7.commit("Add", files={
             **{f"{root}{n}.png": PNG_A + n.encode() for n in names},
             f"{root}told.json": '{"screen": "Their words"}',
@@ -909,6 +911,8 @@ def self_test():
               got["told"] == ("smaller", "Their words", ""), str(got))
         check("a name on two marked rows, or on none, carries nothing over",
               got["twice"] == got["new-name"] == ("", "Page", ""), str(got))
+        check("a retired row gives a new picture neither its kind nor its place",
+              got["gone"] == ("", "Page", ""), str(got))
         check("the old rows stay as they were",
               all({k: r[o["r2_key"]][k] for k in o} == o for o in old_shots), str(r))
         inode = s7.csv.stat().st_ino
