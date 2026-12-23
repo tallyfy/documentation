@@ -35,23 +35,24 @@ Replace `{org_id}` with your Organization ID.
 
 -   `title` (string, max 600 chars): The task title.
 -   `task_type` (string): One of `task`, `approval`, `expiring`, `email`, or `expiring_email`.
--   `owners` (object): Assignees - structure: `{ "users": [<user_ids>], "guests": ["email@example.com"], "groups": [<group_ids>] }`.
--   `deadline` (string): Due date/time in ISO 8601 format.
+-   `owners` (object): Assignees - structure: `{ "users": [<user_ids>], "guests": ["email@example.com"], "groups": [<group_ids>] }`. A guest's address can't belong to a member of your organization.
+-   `deadline` (string): Due date/time in ISO 8601 format. Send it in UTC, because a different offset such as `+05:30` is dropped and the clock time is kept as UTC. A deadline outside your [working days and hours](/products/pro/settings/org-settings/how-to-adjust-task-deadlines-to-work-week/) moves forward to the next working time.
 
 #### Optional fields
 
--   `description` (string): Instructions or details for the task.
--   `started_at` (string): Start date/time in ISO 8601 format.
--   `separate_task_for_each_assignee` (boolean): If `true`, creates one task per assignee.
--   `max_assignable` (integer): Maximum number of assignees allowed.
+-   `summary` (string): Instructions or details for the task. A field called `description` is ignored without an error.
+-   `started_at` (string): Start date/time in ISO 8601 format, also in UTC. Defaults to now.
+-   `is_soft_start_date` (boolean): Whether the start date is flexible. Defaults to `false`.
+-   `separate_task_for_each_assignee` (boolean): If `true`, creates one task per assignee and puts them all in a [new process](/products/pro/integrations/open-api/code-samples/processes/launch-process-without-template/).
+-   `max_assignable` (integer): Maximum number of assignees allowed. Everyone inside an assigned group counts, each person once. The default, `0`, means no limit.
 -   `prevent_guest_comment` (boolean): Block guests from commenting.
 -   `everyone_must_complete` (boolean): Whether all assignees must complete the task.
 -   `can_complete_only_assignees` (boolean): Only assigned people can complete it.
 -   `tags` (array of strings): 32-character tag IDs to apply.
--   `form_fields` (array): Form fields to capture data on completion.
+-   `form_fields` (array): Form fields to capture data on completion. Each one needs a `label`, a `field_type` and `required` (`true` or `false`). See the [form field structure](/products/pro/integrations/open-api/code-samples/processes/launch-process-without-template/#form-fields-structure) for the types and their options.
 -   `webhook` (string): URL to call when the task's completed.
 -   `top_secret` (boolean): Mark the task as confidential.
--   `run_id` (string): Link this task to an existing process run.
+-   `run_id` (string): Link this task to an existing process run. You'll get a `403` if you can't open that process, and a `422` if it doesn't allow ad-hoc tasks.
 
 **Example body:**
 
@@ -59,7 +60,7 @@ Replace `{org_id}` with your Organization ID.
 {
   "title": "Prepare Q3 Report",
   "task_type": "task",
-  "description": "Gather data and prepare the quarterly report slides.",
+  "summary": "Gather data and prepare the quarterly report slides.",
   "owners": {
     "users": [1001, 1002],
     "groups": [],
@@ -82,7 +83,7 @@ const apiUrl = `https://go.tallyfy.com/api/organizations/${orgId}/tasks`;
 const taskData = {
   title: "JS One-Off Task: Review Budget",
   task_type: "task",
-  description: "Review the draft budget spreadsheet.",
+  summary: "Review the draft budget spreadsheet.",
   owners: {
     users: [12345]
   },
@@ -138,7 +139,7 @@ headers = {
 task_payload = {
     'title': 'Python One-Off Task: Plan Meeting',
     'task_type': 'task',
-    'description': 'Schedule and plan the project kickoff meeting.',
+    'summary': 'Schedule and plan the project kickoff meeting.',
     'owners': {
         'users': [1001],
         'guests': [],
@@ -395,23 +396,31 @@ public class TallyfyOneOffTaskCreator
     public class TaskOwners
     {
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        [JsonPropertyName("users")]
         public List<int> Users { get; set; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        [JsonPropertyName("guests")]
         public List<string> Guests { get; set; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        [JsonPropertyName("groups")]
         public List<string> Groups { get; set; }
     }
 
     public class TaskPayload
     {
+        [JsonPropertyName("title")]
         public string Title { get; set; }
         [JsonPropertyName("task_type")]
         public string TaskType { get; set; }
+        [JsonPropertyName("owners")]
         public TaskOwners Owners { get; set; }
+        [JsonPropertyName("deadline")]
         public string Deadline { get; set; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public string Description { get; set; }
+        [JsonPropertyName("summary")]
+        public string Summary { get; set; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        [JsonPropertyName("tags")]
         public List<string> Tags { get; set; }
     }
 
@@ -488,21 +497,23 @@ A successful request returns a `201 Created` status and a JSON object with the n
     "status": "not-started",
     "task_type": "task",
     "owners": {
-      "users": [
-        { "id": 1001, "full_name": "Bob", "profile_pic": "..." }
-      ],
+      "users": [1001],
       "guests": [],
       "groups": []
     },
-    "deadline": "2025-06-30T17:00:00.000Z",
-    "started_at": null,
-    "created_at": "2025-05-20T18:00:00.000Z",
-    "last_updated": "2025-05-20T18:00:00.000Z"
+    "deadline": "2025-06-30T17:00:00Z",
+    "started_at": "2025-05-20T18:00:00Z",
+    "created_at": "2025-05-20T18:00:00Z",
+    "last_updated": "2025-05-20T18:00:00Z"
   }
 }
 ```
 
 Save the returned `id`. You'll need it to get, update, complete, or delete this task later.
+
+The example shows only some of the fields. The response leaves out `summary` unless you add `?with=summary` to the URL.
+
+If a field fails a check, you'll get a `422` and no task is created. That includes assigning more people than `max_assignable` allows, or a group that's larger than your organization's limit for assigning a whole group to one task.
 
 ---
 
