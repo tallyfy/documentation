@@ -1,11 +1,11 @@
 ---
 about_tallyfy: false
-description: The n8n community node for Tallyfy grew from 55 operations to 96 across
+description: The n8n community node for Tallyfy grew from 55 operations to 104 across
   users, tasks, processes, templates, form fields, comments, tags, folders, groups,
-  and search, plus a new Tallyfy Trigger node with polling and instant (webhook) modes,
-  all authenticated with a personal access token.
+  scheduled jobs, and search, plus a new Tallyfy Trigger node with polling and instant
+  (webhook) modes, all authenticated with a personal access token.
 id: 8cfe64ac1784acf76cb13492823e946d
-lastUpdated: 2026-12-19
+lastUpdated: 2026-12-23
 sidebar:
   order: 2
 title: n8n actions and triggers
@@ -16,7 +16,7 @@ title: n8n actions and triggers
 The Tallyfy community node for n8n (`n8n-nodes-tallyfy`) already had the broadest coverage of any Tallyfy connector, and it grew again. It went from 55 operations to 96, covering the same ten action categories as Tallyfy's other connectors, and it gained something it never had before: a Tallyfy Trigger node that runs in two modes, polling and instant webhooks.
 
 :::note[Available now on npm]
-The expanded operation set (96 operations) and the new Tallyfy Trigger node are published on npm in version 1.1.1, so `npm install n8n-nodes-tallyfy` gives you the full set today. Version 1.1.1 also includes the fix for encoding choice-field values (dropdown, multiselect, and radio) when you pass them into a kick-off form on launch.
+The expanded operation set (96 operations) and the new Tallyfy Trigger node have been on npm since version 1.1.0, so `npm install n8n-nodes-tallyfy` gives you the full set. Version 1.3.0 added eight more operations, for scheduled jobs. Version 1.1.1 added the fix for encoding choice-field values (dropdown, multiselect, and radio) when you pass them into a kick-off form on launch.
 :::
 
 ### Actions by category
@@ -32,9 +32,10 @@ The expanded operation set (96 operations) and the new Tallyfy Trigger node are 
 | **Comments and issues** | Add comments (including bot comments that skip notifications), edit or delete them, list a task's comments, report an issue on a task, and resolve an issue |
 | **Tags** | List, create, update, and delete tags; tag or untag templates and processes |
 | **Folders** | List, create, update, and delete folders; move templates and processes in and out |
+| **Scheduled jobs** | Schedule a task or a process launch, once or on repeat; read, list, update, pause, resume, and delete the jobs, and see what each one ran |
 | **Search** | Keyword search across tasks, processes, templates, snippets, or everything at once; six ID Finder lookups turn a name into the ID you need |
 
-In total the node now ships 96 operations across 12 resources, up from 55. In the node's Resource dropdown you'll see Blueprint, Process, Task, Form Field, Comment, User, Guest, Group, Tag, Folder, Search, and ID Finder.
+In total the node now ships 104 operations across 13 resources, up from 55. In the node's Resource dropdown you'll see Blueprint, Process, Task, Form Field, Comment, User, Guest, Group, Tag, Folder, Scheduled Job, Search, and ID Finder.
 
 :::note[Not yet included]
 Automations, step-level template edits (adding, cloning, reordering, or reassigning individual steps), and a raw API passthrough operation are a later follow-up. For those, use n8n's built-in HTTP Request node with Tallyfy's [Open API](/products/pro/integrations/open-api/).
@@ -42,7 +43,7 @@ Automations, step-level template edits (adding, cloning, reordering, or reassign
 
 ### Triggers (polling)
 
-The Tallyfy Trigger node runs in two modes, chosen with the **Mode** dropdown when you add it: **Polling** (works everywhere today) and **Instant (Webhook)** (real time, covered below). In Polling mode it checks Tallyfy on the schedule you set, picks up new items, and de-duplicates by record id so nothing repeats. The four polling triggers:
+The Tallyfy Trigger node runs in two modes, chosen with the **Mode** dropdown when you add it: **Polling** (works everywhere) and **Instant (Webhook)** (real time, covered below). Since version 1.4.0, a new trigger starts in Instant mode. In Polling mode it checks Tallyfy on the schedule you set, picks up new items, and de-duplicates by record id so nothing repeats. The four polling triggers:
 
 1. **New process launched** - a process starts, optionally scoped to one template.
 2. **Task completed** - a task is marked complete.
@@ -53,7 +54,7 @@ Set the poll frequency on the trigger node's schedule. More frequent polling mea
 
 ### Triggers (instant, webhook-based)
 
-Switch the node's **Mode** to **Instant (Webhook)** and Tallyfy pushes events to n8n the moment they happen, so the workflow runs in real time instead of on the next poll. One node covers seven events, and you tick the ones you want in the **Events** list:
+In **Instant (Webhook)** mode, Tallyfy pushes events to n8n the moment they happen, so the workflow runs in real time instead of on the next poll. One node covers seven events, and all seven start ticked in the **Events** list. Clear the ones you don't want:
 
 1. **Process launched** (`process.launched`) - a process is launched from a template.
 2. **Process completed** (`process.completed`) - a whole process reaches completed status.
@@ -63,10 +64,10 @@ Switch the node's **Mode** to **Instant (Webhook)** and Tallyfy pushes events to
 6. **Issue raised** (`task.issue_raised`) - an issue is reported on a task.
 7. **Issue resolved** (`task.issue_resolved`) - a reported issue is resolved.
 
-When you activate the workflow, the node registers one organization-wide webhook with Tallyfy and removes it when you deactivate. Tallyfy then posts every selected event to that single webhook.
+When you activate the workflow, the node registers one organization-wide webhook with Tallyfy and removes it when you deactivate. Tallyfy then posts its events to that single webhook, and the node ignores the ones you cleared.
 
-:::note[Instant mode needs an org admin]
-Registering an organization webhook requires an organization admin token. A non-admin token gets a permission error on activation, so either connect an admin account or switch the node back to Polling mode.
+:::note[Instant mode needs an org admin and a reachable n8n]
+Registering an organization webhook requires an organization admin token. A non-admin token gets a permission error on activation, so either connect an admin account or switch the node to Polling mode. Tallyfy also has to be able to reach your n8n address, so Polling is the mode to use when n8n runs behind a firewall.
 :::
 
 ### Authentication (personal access token)
@@ -80,7 +81,7 @@ The token acts on behalf of the user who created it. Use a token from an account
 1. Install the Tallyfy community node - on a self-hosted instance, run `npm install n8n-nodes-tallyfy`.
 2. In n8n, create a **Tallyfy API** credential with your access token and Organization ID, then run the credential test.
 3. Add a **Tallyfy** node to a workflow, pick a resource and operation, for example Process > Launch, and map the input fields.
-4. To react to Tallyfy events, add a **Tallyfy Trigger** node, choose one of the four triggers, and set its poll schedule.
+4. To react to Tallyfy events, add a **Tallyfy Trigger** node. It starts in Instant mode with every event ticked, so clear the ones you don't want. To poll, set **Mode** to **Polling**, choose one of the four triggers, and set its poll schedule.
 5. Test with sample data, then activate the workflow.
 
 Remember the naming: "templates" in the Tallyfy UI show up as Blueprints in the node (the API also calls them "checklists"), and "processes" are "runs". The full setup walkthrough, including the HTTP Request alternative, is in [Connecting n8n](/products/pro/integrations/middleware/n8n/connecting-n8n-to-tallyfy/).
@@ -93,7 +94,7 @@ import { CardGrid, LinkTitleCard } from "~/components";
 
 ## Related articles
 <CardGrid>
-<LinkTitleCard header="<b>N8N > Connecting n8n</b>" href="/products/pro/integrations/middleware/n8n/connecting-n8n-to-tallyfy/" > n8n connects to Tallyfy using either a community-built Tallyfy node or HTTP Request nodes. It... </LinkTitleCard>
+<LinkTitleCard header="<b>N8N > Connecting n8n</b>" href="/products/pro/integrations/middleware/n8n/connecting-n8n-to-tallyfy/" > n8n connects to Tallyfy using either a community-built Tallyfy node or HTTP Request nodes. The... </LinkTitleCard>
 <LinkTitleCard header="<b>Middleware > Connector capability matrix</b>" href="/products/pro/integrations/middleware/connector-capability-matrix/" > Every Tallyfy middleware connector (Zapier, Power Automate, Workato, Celigo, Make.com, and n8n)... </LinkTitleCard>
 <LinkTitleCard header="<b>Workato > Workato actions and triggers</b>" href="/products/pro/integrations/middleware/workato/workato-actions-and-triggers/" > The Workato connector for Tallyfy grew from five actions and three triggers to a full set... </LinkTitleCard>
 <LinkTitleCard header="<b>Zapier > Zapier actions and triggers</b>" href="/products/pro/integrations/middleware/zapier/zapier-actions-and-triggers/" > The Zapier integration for Tallyfy grew from a small set of actions to a full set covering... </LinkTitleCard>

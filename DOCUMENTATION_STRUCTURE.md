@@ -1,4 +1,4 @@
-<!-- Last updated: 2026-12-19 18:53:50 -->
+<!-- Last updated: 2026-12-23 15:51:57 -->
 # Documentation Structure Guide
 
 This file provides a comprehensive overview of the documentation organization to help with navigation, updates, and content creation.
@@ -11,10 +11,10 @@ This file provides a comprehensive overview of the documentation organization to
 ├── answers/         (13 files)  - Tallyfy Answers AI search documentation
 ├── changelog/       (6 files)   - product changelog
 ├── denizen/         (2 files)   - Tallyfy Denizen localization documentation
-└── pro/             (713 files) - Tallyfy Pro main product documentation (90% of all content)
+└── pro/             (716 files) - Tallyfy Pro main product documentation (90% of all content)
 ```
 
-**Total**: 735 .mdx files across 148 directories
+**Total**: 738 .mdx files across 148 directories
 
 > Measured **2026-08-06**. These figures read 585 and 99 until then, having drifted 27% low, and
 > `changelog/` and `404.mdx` were missing from the tree entirely. Re-derive rather than trust:
@@ -27,7 +27,7 @@ This file provides a comprehensive overview of the documentation organization to
 Ordered by size, largest first, so the biggest areas are the ones you see.
 
 ```
-pro/                                   (713 files)
+pro/                                   (716 files)
 ├── integrations/          (299 files) - Third-party connections
 │   ├── open-api/          (84 files)  - REST API documentation
 │   ├── vendors/           (46 files)  - Per-vendor integration guides
@@ -64,12 +64,12 @@ pro/                                   (713 files)
 │   ├── tasks-view/        (3 files)   - Task dashboard and filtering
 │   └── (6 files sit directly in tracking-and-tasks/)
 │
-├── tutorials/             (50 files)  - Guided walkthroughs
+├── tutorials/             (51 files)  - Guided walkthroughs
 ├── miscellaneous/         (34 files)  - Support, troubleshooting, general topics
 │
-├── settings/              (32 files)  - Configuration and preferences
-│   ├── billing/           (11 files)  - Plans, invoices, payment
-│   ├── org-settings/      (10 files)  - Organization-wide settings
+├── settings/              (34 files)  - Configuration and preferences
+│   ├── billing/           (12 files)  - Plans, invoices, payment
+│   ├── org-settings/      (11 files)  - Organization-wide settings
 │   ├── personal-settings/ (10 files)   - Individual user settings
 │   └── (1 file sits directly in settings/)
 │

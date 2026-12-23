@@ -4,7 +4,7 @@ description: SSO integration with MCP servers removes repeated authentication ac
   AI tools. Users log in once with corporate credentials through providers like Azure
   AD or Okta, gaining access to all approved workflow integrations.
 id: 886f31f99a9a826905f2790c69b808fd
-lastUpdated: 2026-12-03
+lastUpdated: 2026-12-23
 sidebar:
   order: 25
 title: Using SSO with MCP servers
@@ -14,9 +14,9 @@ import { Steps, CardGrid, LinkTitleCard } from "~/components";
 
 ## Sign in once, use every AI tool
 
-If your company already uses single sign-on[^1] (SSO) - the "log in with your company account" button you see for email and other apps - your team can use that same login for Tallyfy's AI tools. Sign in once, and every approved tool just works. No separate password per tool. No secret keys to copy around.
+If your company already uses single sign-on[^1] (SSO), your team can use that same login for Tallyfy's AI tools. SSO is the "log in with your company account" button you see for email and other apps. Sign in once, and every approved tool just works. No separate password per tool. No secret keys to copy around.
 
-Here's why that matters. Say someone uses Tallyfy alongside their email, calendar, and a couple of other connected tools. Without SSO, each one is its own login. With SSO, it's one login your IT team controls. And they can switch it off in one place the day someone leaves.
+Say someone uses Tallyfy alongside their email, calendar, and a couple of other connected tools. Without SSO, each one is its own login. With SSO, it's one login your IT team controls. And they can switch it off in one place the day someone leaves.
 
 This is an advanced setup. Your IT team turns it on, usually with a developer's help. The technical details are further down this page.
 
@@ -54,7 +54,7 @@ Tallyfy's MCP server already implements OAuth 2.1 with PKCE S256, Dynamic Client
 
 ### The authentication challenge in MCP
 
-MCP servers don't know who you are by default. They receive requests from AI agents with no identity or context. This creates gaps when accessing enterprise systems that need user credentials.
+MCP servers don't know who you are by default. The requests they get from AI agents carry no user identity or context, even when an enterprise system needs a user's credentials.
 
 Common workarounds and their problems:
 
@@ -147,12 +147,11 @@ What to notice:
 
 #### Accepting existing SSO tokens
 
-Advanced implementations let MCP servers accept existing SSO tokens directly:
+An MCP server can also take a token the user already has, so people who are signed in skip additional login prompts:
 
-- AI client presents a valid OIDC ID token or access token from the identity provider
-- MCP server verifies token authenticity and extracts user permissions
-- Server performs token exchange to get service-specific API credentials
-- Already-authenticated users skip additional login prompts
+- The AI client presents a valid OIDC ID token or access token from the identity provider
+- The MCP server verifies token authenticity and extracts user permissions
+- The server performs token exchange to get service-specific API credentials
 
 ### Which identity providers work, in detail
 
@@ -183,13 +182,13 @@ Advanced implementations let MCP servers accept existing SSO tokens directly:
 
 #### OneLogin and other providers
 
-Most enterprise identity providers offer SAML 2.0 and OIDC/OAuth 2.0 compatibility with similar token exchange limitations and marketplace integration options.
+Most enterprise identity providers support SAML 2.0 and OIDC/OAuth 2.0. Their limits on token exchange are similar to those above, and so are their marketplace options.
 
 ### Current gaps and challenges
 
 #### Repeated consent fatigue
 
-Users face multiple OAuth consent flows for each tool integration, even when using the same SSO credentials. An employee with email, calendar, Slack, GitHub, and Salesforce integrations hits five separate login prompts.
+An employee who connects email, calendar, Slack, GitHub and Salesforce sees five separate OAuth consent prompts. That happens even with the same SSO credentials.
 
 #### Shadow OAuth visibility
 
@@ -197,13 +196,13 @@ Token exchanges between AI applications and services often happen outside IT's o
 
 #### Implementation complexity
 
-Each MCP server developer must implement OAuth components (authorization endpoints, token management, client registration). Building secure OAuth flows requires specialized knowledge, and mistakes introduce vulnerabilities.
+Each MCP server developer must implement the OAuth components (authorization endpoints, token management, client registration) without leaving a security hole in any of them.
 
 #### Token lifecycle management
 
-Coordinating token refresh, expiration, and revocation across multiple identity domains remains hard. There's no universal token exchange between providers, and revocation signals don't propagate consistently.
+Each identity domain refreshes, expires and revokes its own tokens. There's no universal token exchange between providers, and revocation signals don't propagate consistently.
 
-### Solution approaches
+### Ways to close these gaps
 
 #### Centralized profile system
 
@@ -213,13 +212,13 @@ The bridge service becomes the OAuth Authorization Server, storing encrypted API
 
 #### Enterprise IdP extensions
 
-An add-on for existing identity providers handles inter-application authorization. When an AI application needs a Slack token, it asks the mediation service, which validates the user's identity with the corporate IdP, checks admin policies, and returns the token, all without user interaction.
+Your identity provider gets an add-on, a mediation service that hands out tokens. When an AI application needs a Slack token, it asks this service, which validates the user's identity with the corporate IdP, checks admin policies, and returns the token, all without user interaction.
 
 This gives admins a dashboard for approving or denying AI-to-app connections with centralized policy enforcement and audit trails.
 
 #### Developer SDK approach
 
-Pre-built SDKs make OAuth manageable for MCP server developers by providing integrations for major identity providers, automatic token refresh, and consistent security patterns.
+A pre-built SDK gives MCP server developers ready-made integrations for the major identity providers. Every server built with it refreshes and protects tokens with the same code.
 
 ### Implementation strategies
 
@@ -249,7 +248,7 @@ Tallyfy's MCP server already follows these OAuth 2.1 patterns. Here's what any M
 
 #### Security considerations
 
-**Token storage:** Use encrypted key vaults, short-lived access tokens with refresh mechanisms, and monitor for unusual API usage patterns.
+**Token storage:** Keep tokens in an encrypted key vault. Issue short-lived access tokens that can be refreshed. Watch for unusual API usage.
 
 **Network security:** Require HTTPS for all authentication endpoints. Tallyfy's MCP OAuth endpoints limit how many client registrations each caller can make per hour, and how many token requests per minute.
 
@@ -259,15 +258,15 @@ Tallyfy's MCP server already follows these OAuth 2.1 patterns. Here's what any M
 
 #### Governance and compliance
 
-Define approved AI applications and integrations. Document data access requirements. Log all token exchanges and API access, and schedule regular permission audits.
+List the AI applications and integrations you approve. Write down what data each one needs. Log all token exchanges and API access, and schedule regular permission audits.
 
-#### User experience optimization
+#### Fewer sign-in prompts
 
-Minimize authentication friction by using existing SSO sessions. Group related tools into logical profiles. Support different client types - web apps use authorization code flow, desktop apps use device authorization flow, and CLI tools use client credentials or device flow.
+Use existing SSO sessions, so people don't sign in again for each tool. Group related tools into one profile, so a single OAuth flow covers them all. Support different client types - web apps use authorization code flow, desktop apps use device authorization flow, and CLI tools use client credentials or device flow.
 
-#### Technical architecture
+#### When a service is slow or down
 
-Cache tokens to reduce identity provider load. Implement circuit breakers for external API calls and design graceful degradation when identity services go down.
+Cache tokens to reduce identity provider load. Add a circuit breaker that stops calls to an external API while it's failing. Decide what users can still do when the identity provider is down.
 
 ### Integration with popular providers
 
@@ -285,16 +284,14 @@ Requires OAuth application verification, privacy policy documentation, and minim
 
 ### What's changing
 
-The OpenID Foundation is developing cross-domain authorization chaining standards. OAuth 2.0 extensions will enable more flexible cross-provider token exchange. AI-specific authentication protocols are also in development.
-
-The trend is moving toward user-controlled integration profiles that travel between AI applications, zero-trust architecture integration, and stronger audit trails for regulatory compliance.
+The OpenID Foundation is developing standards for chaining authorization across domains. OAuth 2.0 extensions will make it easier to exchange tokens between providers.
 
 [^1]: Single sign-on. One company login (Entra ID, Okta, Google Workspace) unlocks every approved app, so people don't manage a password per tool.
 
 ## Related articles
 <CardGrid>
 <LinkTitleCard header="<b>Integrations > Authentication and SSO</b>" href="/products/pro/integrations/authentication/" > Tallyfy offers free, self-serve SSO and SCIM on any paid plan with support for Microsoft Entra... </LinkTitleCard>
-<LinkTitleCard header="<b>Authentication > Integrate Microsoft Entra ID SSO</b>" href="/products/pro/integrations/authentication/how-to-integrate-azure-ad-samlsso-with-tallyfy/" > Tallyfy integrates with Microsoft Entra ID (formerly Azure Active Directory) for self-serve SAML... </LinkTitleCard>
 <LinkTitleCard header="<b>Pro > Integrations</b>" href="/products/pro/integrations/" > Tallyfy connects to your other tools in several ways: an open API for developers, an MCP server... </LinkTitleCard>
+<LinkTitleCard header="<b>Authentication > Integrate Microsoft Entra ID SSO</b>" href="/products/pro/integrations/authentication/how-to-integrate-azure-ad-samlsso-with-tallyfy/" > Tallyfy integrates with Microsoft Entra ID (formerly Azure Active Directory) for self-serve SAML... </LinkTitleCard>
 <LinkTitleCard header="<b>Authentication > Integrate Okta SSO</b>" href="/products/pro/integrations/authentication/how-to-integrate-okta-samlsso-with-tallyfy/" > Tallyfy integrates with Okta through SAML 2.0 SSO that you set up yourself. Create an Okta SAML... </LinkTitleCard>
 </CardGrid>

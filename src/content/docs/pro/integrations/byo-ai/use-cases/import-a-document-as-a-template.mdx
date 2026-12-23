@@ -4,7 +4,7 @@ description: Paste any messy SOP, checklist, or process document into your AI an
   it'll build a clean Tallyfy template with steps, form fields, and role assignments.
   No cleanup or reformatting needed.
 id: 8bfa9dabaeded92a0da1d3e4cb249345
-lastUpdated: 2026-10-19
+lastUpdated: 2026-12-23
 sidebar:
   order: 9
 title: Import a document as a template
@@ -17,13 +17,7 @@ import { CardGrid, LinkTitleCard } from "~/components";
 
 Got a messy SOP sitting in a Word doc? A checklist buried in a PDF? Paste the text into your AI and it builds a clean Tallyfy template - complete with steps, form fields, assignments, and descriptions - from whatever you give it.
 
-No cleanup required. The AI reads the mess and figures out what goes where.
-
-### What you'll accomplish
-
-- Convert disorganized process documents into structured Tallyfy templates
-- Extract steps, form fields, and role assignments from messy source text
-- Skip the manual template-building process entirely
+You don't have to clean the text up first or build the template by hand. The AI works out what goes where.
 
 ### Try it now
 
@@ -81,7 +75,7 @@ After 30 days, manager does first review. Need to document: performance so far, 
 HR closes out onboarding after 90-day review is complete.
 ```
 
-**What happens**: ChatGPT parses your document paragraph by paragraph, extracting discrete steps and noting who's responsible for each one. It checks for existing templates via `get_all_templates`, then creates a new Tallyfy template and adds each step. For the IT setup step, it notices the dependency ("they need to know what department and what software") and suggests a form field to capture that input. ChatGPT tends to show you each tool call as it happens - useful for watching how the document maps to template structure in real time.
+**What happens**: ChatGPT turns each paragraph of the document into a step, and notes who's responsible, such as HR or IT. It checks for existing templates via `get_all_templates`, then creates a new Tallyfy template and adds each step. For the IT setup step, it notices the dependency ("they need to know what department and what software") and suggests a form field to capture that input. ChatGPT tends to show you each tool call as it happens.
 
   </TabItem>
   <TabItem label="Copilot">
@@ -109,7 +103,7 @@ After 30 days, manager does first review. Need to document: performance so far, 
 HR closes out onboarding after 90-day review is complete.
 ```
 
-**What happens**: Copilot reads the document and treats the instruction "should document the goals somewhere" as a strong signal to add a text field to the orientation step. It calls `get_all_templates` to avoid duplicates, creates the template, adds steps, and builds form fields based on what the document says needs to be captured. Because Copilot works inside Microsoft 365, you can paste text directly from a Word document or OneNote page - no reformatting needed.
+**What happens**: The document says the manager "should document the goals somewhere", so Copilot adds a text field to the orientation step. It calls `get_all_templates` to avoid duplicates, creates the template, adds steps, and builds form fields based on what the document says needs to be captured. Because Copilot works inside Microsoft 365, you can paste text directly from a Word document or OneNote page - no reformatting needed.
 
   </TabItem>
   <TabItem label="Gemini">
@@ -144,17 +138,15 @@ HR closes out onboarding after 90-day review is complete.
 
 ### Start from a picture
 
-You can start from a photo or a screenshot instead of text. Take a photo of the whiteboard, or a screenshot of the flowchart, and attach it to your chat. Claude and ChatGPT can both read images you attach. Then ask the AI to build a Tallyfy template from the picture, the same way as the prompts above.
+Take a photo of a whiteboard, or a screenshot of a flowchart, and attach it to your chat. Claude and ChatGPT can both read images you attach. Then ask the AI to build a Tallyfy template from the picture, the same way as the prompts above.
 
 Before it builds anything, ask it to list the steps it read from the picture. Small text and handwriting can be misread, and a quick check catches that.
 
 ### How it works behind the scenes
 
-The AI works through your document in a logical sequence - and understanding each step helps you write better prompts.
-
 **Step 1: Check for duplicates**
 
-Before creating anything, the AI calls `get_all_templates` to scan your existing Tallyfy templates. If something called "Employee Onboarding" already exists, it'll flag that and ask whether to update the existing template or create a new one. No accidental duplicates.
+Before creating anything, the AI calls `get_all_templates` to scan your existing Tallyfy templates. If something called "Employee Onboarding" already exists, it'll flag that and ask whether to update the existing template or create a new one.
 
 **Step 2: Parse the document**
 
@@ -162,25 +154,25 @@ The AI reads your text looking for natural boundaries - paragraph breaks, number
 
 **Step 3: Create the template and add steps**
 
-The AI creates the template in Tallyfy and calls `add_step_to_template` for each identified step. Then it calls `edit_description_on_step` for each one, writing clear instructions drawn from your source text. "HR should collect all paperwork (tax forms, ID copy, emergency contacts, bank details for payroll)" becomes a proper step description - specific, actionable, and stripped of the vague phrasing from the original doc.
+The AI creates the template in Tallyfy and calls `add_step_to_template` for each identified step. Then it calls `edit_description_on_step` for each one, writing clear instructions drawn from your source text. "HR should collect all paperwork (tax forms, ID copy, emergency contacts, bank details for payroll)" becomes a step description that names each item to collect.
 
 **Step 4: Suggest and add form fields**
 
-This is where the AI earns its keep. For each step, it calls `suggest_form_fields_for_step` to analyze what data needs to be captured. The IT setup step mentions needing to know "what department and what software" - that becomes a department dropdown and a multi-line text field for software requirements. The orientation step says "should document the goals somewhere" - that becomes a text field for first-week goals. Then `add_form_field_to_step` adds each suggested field to the right step.
+For each step, the AI calls `suggest_form_fields_for_step` to analyze what data needs to be captured. The IT setup step mentions needing to know "what department and what software" - that becomes a department dropdown and a multi-line text field for software requirements. The orientation step says "should document the goals somewhere" - that becomes a text field for first-week goals. Then `add_form_field_to_step` adds each suggested field to the right step.
 
 **Step 5: Assign roles**
 
-The AI reads role references in your document - "HR should," "IT needs to," "Manager does" - and calls `add_assignees_to_step` to set assignments. If your Tallyfy account has job titles or groups matching those roles, the AI uses those. If the names in the document don't match anything in your organization, it'll ask before assigning.
+The AI reads role references in your document - "HR should," "IT needs to," "Manager does" - and calls `add_assignees_to_step` to assign people and guests. If your Tallyfy account has a group matching a role, the AI can assign it when it adds the step. It can't assign a job title, so set those in the template builder. If the names in the document don't match anything in your organization, it'll ask before assigning.
 
 ### What the AI does with messy formatting
 
-Disorganized documents aren't a problem. The AI handles all of these without you needing to clean anything up first:
+The AI can work with all of these as they are:
 
-**Prose paragraphs**: Most old SOPs aren't bulleted lists - they're paragraphs of instructions. The AI reads them the same way a human would, picking out discrete actions and responsibilities.
+**Prose paragraphs**: Most old SOPs aren't bulleted lists - they're paragraphs of instructions. The AI picks out the actions, and who does each one.
 
-**Mixed formats**: Some sections might be bulleted, others numbered, others just paragraphs. The AI handles inconsistency fine.
+**Mixed formats**: Some sections might be bulleted, others numbered, others just paragraphs. The AI reads all three in one document.
 
-**Implied information**: Phrases like "collect all paperwork" imply a checklist even if one isn't provided. The AI picks up on these and suggests appropriate form fields.
+**Implied information**: "Collect all paperwork" implies a checklist even if one isn't provided, so the AI suggests form fields for it.
 
 **Vague assignees**: "Someone from the team" for the buddy role is ambiguous. The AI will note the ambiguity and either ask you to clarify or suggest a group assignment so any team member can take it.
 
@@ -190,7 +182,7 @@ Disorganized documents aren't a problem. The AI handles all of these without you
 
 ### Tips for better results
 
-**Paste the full document text, not a summary.** The AI works better with more context. If your Word doc is ten pages, paste all ten pages. Summaries lose the specific details that make form fields and descriptions useful.
+**Paste the full document text, not a summary.** If your Word doc is ten pages, paste all ten pages. Summaries lose the specific details that make form fields and descriptions useful.
 
 **Mention the step types you want.** If some steps should be approvals rather than standard tasks - say, the 90-day review needs sign-off from HR leadership - include that in your prompt: "Make the 90-day review step an approval step."
 
@@ -198,9 +190,9 @@ Disorganized documents aren't a problem. The AI handles all of these without you
 
 **Include related forms or checklists.** If your document references a separate checklist (a new hire paperwork checklist, a software access request form), include that text too. The AI uses it to build more accurate form fields.
 
-**Ask the AI to list what it found before building.** If you're not sure your document is structured clearly enough, add "Before building the template, list the steps you identified and ask me to confirm" to your prompt. You get a preview and a chance to correct any misreadings before anything is created in Tallyfy.
+**Ask the AI to list what it found before building.** If you're not sure your document is structured clearly enough, add "Before building the template, list the steps you identified and ask me to confirm" to your prompt. You can correct any misreadings before anything is created in Tallyfy.
 
-**Specify your role names.** If your document says "Manager" but your Tallyfy account uses a job title called "Department Head," mention that: "When the document says Manager, use the 'Department Head' job title in Tallyfy." This avoids a round of clarification questions mid-build.
+**Specify your role names.** If your document says "Manager" but your Tallyfy account uses a group called "Department Heads," mention that: "When the document says Manager, use the 'Department Heads' group in Tallyfy." This avoids a round of clarification questions mid-build.
 
 ### Take it further
 
@@ -210,8 +202,8 @@ Disorganized documents aren't a problem. The AI handles all of these without you
 
 ## Related articles
 <CardGrid>
-<LinkTitleCard header="<b>Use Cases > Build a template through conversation</b>" href="/products/pro/integrations/byo-ai/use-cases/build-a-template-through-conversation/" > Describe your process in plain language to an AI assistant like Claude or ChatGPT. It'll create... </LinkTitleCard>
 <LinkTitleCard header="<b>Templates > Create templates</b>" href="/products/pro/documenting/templates/create-template/" > Create a template from scratch, have Tallyfy's AI draft one from a short description, or give... </LinkTitleCard>
+<LinkTitleCard header="<b>Use Cases > Build a template through conversation</b>" href="/products/pro/integrations/byo-ai/use-cases/build-a-template-through-conversation/" > Describe your process in plain language to an AI assistant like Claude or ChatGPT. It'll create... </LinkTitleCard>
 <LinkTitleCard header="<b>How To > Import a Word document</b>" href="/products/pro/tutorials/how-to/import-a-word-document/" > Convert any Word document describing a process into a live, runnable Tallyfy template. Works... </LinkTitleCard>
 <LinkTitleCard header="<b>Use Cases > Merge and combine templates</b>" href="/products/pro/integrations/byo-ai/use-cases/merge-and-combine-templates/" > Tallyfy's AI integration lets you merge multiple workflow templates into one or split oversized... </LinkTitleCard>
 </CardGrid>
