@@ -55,80 +55,37 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **Enforcement**: If you accidentally edit the wrong repository, immediately revert those changes before proceeding.
 
-## Humanizing Rules Integration
+## How an article is worded
 
-### Adapted humanization rules for documentation
+Read [`DOCS-VOICE.md`](DOCS-VOICE.md) before you write or edit an article. It is the one home of the
+writing rules: how to explain a step or an idea, which words and marks to use, and what to write in
+place of the phrases it bans. The short form is plain words, one point in a sentence, headings in
+sentence case, and no em dash, en dash, `--` or curly quote.
 
-These rules apply to ALL documentation content (adapted from blog humanization rules -- docs-specific, lighter touch):
-
-**Zero-tolerance blacklisted words** (always replace):
-delve, landscape, tapestry, multifaceted, pivotal, comprehensive, seamless, robust, leverage, facilitate, paramount, meticulous, underscore, moreover, furthermore, indeed, subsequently, additionally, endeavor, embark, "in essence", notably, arguably, methodology, stakeholder, innovative, scalable
-
-**Context-dependent words** (keep when technical, replace when AI filler):
-- "framework" -- KEEP for actual software frameworks, REPLACE "a framework for understanding"
-- "navigate" -- KEEP for UI instructions ("navigate to Settings"), REPLACE "navigate challenges"
-- "utilize" -- KEEP only in URLs that can't be changed, otherwise replace with "use"
-
-**Mandatory rules:**
-- Zero em-dashes (—) in all content. Use periods, commas, colons, or spaced hyphens instead
-- Use contractions naturally throughout, including footnotes (don't, won't, can't, it's, you'll, etc.). Exception: keep uncontracted for emphasis ("Do NOT delete")
-- All headings in sentence case (capitalize first word + proper nouns only)
-- All frontmatter descriptions must end with a period. For their LENGTH see the single
-  rule under "Article Structure Rules" below, and do not restate a number here: a length
-  quoted in two places is how this file came to state two different ones
-- Fix empty alt text on images: `![]()` -> `![Descriptive text]()`
-- Replace wordy phrases: "in order to" -> "to", "prior to" -> "before", etc.
-
-**Do NOT apply to docs** (blog-only rules):
-- E-E-A-T markers, experience markers, catchphrase pools
-- Self-doubt expressions, creative immersion
-- Named entity density, register mixing
-- Paragraph rhythm SD targets, British English markers
-
-### Governance: preventing regression
-
-All new documentation articles must pass these checks before merge:
-- Zero em-dashes
-- Zero blacklisted words (zero-tolerance list)
-- At least 1 contraction per article (3+ for articles over 400 words)
-- Description ends with period
-- Headings in sentence case
-- No empty alt text on images
-- Passes `scripts/simplicity-check.py` below the complexity threshold (business-reader simplicity)
-- Passes `scripts/ai-tell-check.py` (AI rhetorical tells - see below)
-
-⚠️ **The blacklist above is fully satisfied and catches nothing.** Measured across all 505
-eligible articles on 2026-09-03: **all 26** zero-tolerance entries appear **zero** times in the
-prose a reader sees. (One raw file carries "stakeholders", inside a fenced example block.)
-Control on the same sweep: 258 files contain "template", so the probe was not blind. A green
-result against that list therefore says nothing about whether an article reads as
-machine-written.
-
-What the owner actually objects to is a **move, not a vocabulary item**: a sentence that promises
-significance and defers the fact. He named three, and none of them contains a banned word, so no
-word list could ever have found them: *"This is the part worth knowing before you build"*,
-*"the hard part"*, *"what nobody knew"*.
-
-**The standard is [`DOCS-VOICE.md`](DOCS-VOICE.md)**, enforced by `scripts/ai-tell-check.py` from
-the rules in `.github/ai-tells.txt`, as the `ai-tell-gate` job that blocks `sync` in the
-pipeline. It checks twelve shapes rather than words, and it **blocks rather than rewrites** -
-deliberately unlike `scripts/generate-related-articles.py`, which silently maps `comprehensive`
-to `complete`. A silent rewrite is right for the card text that script generates and wrong for an
-article body, because the author never finds out and the next article repeats it.
+Every article must pass these checks before merge:
 
 ```bash
 python3 scripts/ai-tell-check.py --files src/content/docs/path/to/article.mdx --strict
+python3 scripts/simplicity-check.py --files src/content/docs/path/to/article.mdx --report
 ```
 
-Exit 0 clean, 1 findings, **2 the checker itself could not run** - never read a 2 as clean.
-`## Related articles` and every `<CardGrid>` are excluded, because they regenerate from the
-Answers API on each pipeline run and a finding inside one is a finding a human cannot fix.
+- `ai-tell-check.py` looks for the phrases in `.github/ai-tells.txt` and rewrites nothing. Exit 0
+  clean, 1 findings, **2 the checker itself could not run** - never read a 2 as clean. In the
+  pipeline it is the `ai-tell-gate` job, which blocks `sync`.
+- `simplicity-check.py` scores how simple the text is, and refuses the words in its `BLACKLIST`
+  ("Enforce it" below).
+- The frontmatter description ends with a period. For its LENGTH see the single rule under "Article
+  Structure Rules" below, and do not restate a number here: a length quoted in two places is how this
+  file came to state two different ones.
+- No image has an empty alt text: `![]()` -> `![Descriptive text]()`.
+
+What these rules said before, with the measurements behind them, is in `REFERENCE/claude-md/history.md`.
 
 ## ✍️ Write for business readers, not engineers (lowest common denominator)
 
 Tallyfy's docs are read by busy, non-technical business people: buyers, admins, and everyday users, many reading in a second language. NOT engineers. Write for the lowest common denominator. The most common failure in our docs is sounding like a spec sheet: leading with OAuth flows, RFC numbers, VRAM math, and benchmark scores that a business reader neither understands nor needs.
 
-**This rule sits alongside the humanization rules above. It doesn't replace them.** Keep the contractions, varied rhythm, sentence-case headings, and the em-dash ban. This adds one thing: simple enough for anyone.
+**This rule sits alongside `DOCS-VOICE.md`. It doesn't replace it.** This adds one thing: simple enough for anyone.
 
 ### The reading-level target
 
@@ -182,7 +139,7 @@ Before committing any article, run:
 python3 scripts/simplicity-check.py --files src/content/docs/path/to/article.mdx --report
 ```
 
-It must score **below the threshold** (default 45) with no AI-tell words. `--files` takes paths separated by spaces, commas, or both, and a run that scores no file exits 2 (#259). `ai-tell-check.py --files` takes one comma-separated value instead, such as `--files a.mdx,b.mdx`; paths passed as separate arguments stop it with exit 2 (#434). The script is read-only and scores only the business-facing part of the page, so detail you've correctly demoted into a footnote or technical section doesn't count against you.
+It must score **below the threshold** (default 45) and hold no word of the script's `BLACKLIST`. `--files` takes paths separated by spaces, commas, or both, and a run that scores no file exits 2 (#259). `ai-tell-check.py --files` takes one comma-separated value instead, such as `--files a.mdx,b.mdx`; paths passed as separate arguments stop it with exit 2 (#434). The script is read-only and scores only the business-facing part of the page, so detail you've correctly demoted into a footnote or technical section doesn't count against you.
 
 Every pull request into `staging` or `main` also gets a readability report in its job summary, from `.github/workflows/readability-report.yml` (#291). It shows the score of each page the pull request changes. It is report only: a score never fails it, and it is not a required check. It goes red only when the checker itself breaks, and then the summary says "checker error". The workflow landed in #292.
 
@@ -199,7 +156,7 @@ edit it there, not here.
 
 You are working with Tallyfy's comprehensive product documentation. Your role is to act as a workflow expert and exceptionally skilled technical writer creating documentation for Tallyfy - a workflow and business process management SaaS platform.
 
-**Primary Mission**: Write clear, concise articles that help non-technical users understand how to use specific Tallyfy features. Every piece of content must serve the singular goal of making users successful with the product while following all humanizing rules to ensure natural, human-like writing.
+**Primary Mission**: Write clear, concise articles that help non-technical users understand how to use specific Tallyfy features. Every piece of content must serve the singular goal of making users successful with the product, in the plain wording that `DOCS-VOICE.md` asks for.
 
 ## PROJECT OVERVIEW
 
@@ -281,9 +238,8 @@ edit it there, not here.
 - **Logical flow**: Include transitions between sections
 - **Front-loaded information**: Key points first
 - **Paragraph guidelines**:
-  - 3-5 sentences maximum
-  - 50-120 words per paragraph
   - One idea per paragraph
+  - Often one or two sentences, and five at most
 - **High information density**: Every sentence must provide value
   - Bad: "As someone who manages workflows, you've probably noticed inefficiencies. This post guides you through optimization. We'll cover the pitfalls that make processes feel slow."
   - Good: "Manual task assignment wastes 2 hours daily for most managers. Here's how to automate assignments based on workload and expertise."
@@ -529,7 +485,6 @@ Before submitting documentation:
 - [ ] High information density - every sentence adds value
 - [ ] Active voice and present tense throughout
 - [ ] Procedures start with action verbs
-- [ ] Varied sentence lengths for natural rhythm
 
 ### D2 Diagrams (If Applicable)
 - [ ] Deep analysis applied - diagram truly adds value (10-15% of articles)
@@ -543,7 +498,7 @@ Before submitting documentation:
 - [ ] Uses appropriate flow direction (vertical for mobile, horizontal only when necessary)
 
 ### Content Optimization
-- [ ] "Tallyfy" mentioned 1-3 times naturally (not "the platform")
+- [ ] "Tallyfy" mentioned 3-5 times naturally (not "the platform")
 - [ ] Answer provided in first 2-3 sentences
 - [ ] Title under 60 characters when possible
 - [ ] Includes specific numbers where available (NEVER fabricate statistics - only use real, verifiable data)
@@ -560,7 +515,7 @@ Before submitting documentation:
 - [ ] New directories include `index.mdx` files
 - [ ] Content automation scripts run successfully
 - [ ] No empty summary sentences at paragraph ends
-- [ ] Uses spaced hyphens ( - ) not em-dashes (—)
+- [ ] Worded as `DOCS-VOICE.md` asks, and `scripts/ai-tell-check.py` is clean
 
 ### Quality Checks
 - [ ] Pronouns (this, that) have clear references
@@ -594,14 +549,14 @@ This repo is public. All its CI runs on GitHub-hosted runners and it sets no `CI
 1. **MDX Syntax**: Valid frontmatter, correct imports, proper component usage
 2. **Link Validation**: Internal links point to existing files, trailing slashes present
 3. **Heading Structure**: H2 start, no skipped levels, sentence case
-4. **Content Quality**: No AI-typical phrases, answer-first structure, high information density
+4. **Content Quality**: Worded as `DOCS-VOICE.md` asks, answer-first structure, high information density
 5. **Asset References**: Screenshot URLs resolve, alt text present
 
 ### Common Anti-Patterns to Reject
 
 1. **Scope Creep**: Editing unrelated sections while fixing a specific issue
 2. **Related Articles Edits**: These are auto-generated - NEVER manually modify. The one exception is a `main` pull request that copies `staging`'s generated cards for a page whose description a subset promotion changed (owner decision 2026-11-07, #500; steps in `REFERENCE/claude-md/linking-and-deployment.md`, section "Deploying staging to production"). Check each copied line equals a `staging` line byte for byte, and every page it links to exists on the branch (`main` once the ship is in) with the same title and description as on `staging`.
-3. **AI-Typical Phrases**: "delve", "leverage", "comprehensive", etc.
+3. **Phrases that `DOCS-VOICE.md` bans**: its section "FORBIDDEN" has the list, and `scripts/ai-tell-check.py` finds most of them
 4. **Fabricated Statistics**: All numbers must be from verifiable sources
 5. **Broken Links**: Always validate internal link targets exist
 6. **Missing Imports**: Components used but not imported at top of file
@@ -614,7 +569,7 @@ This repo is public. All its CI runs on GitHub-hosted runners and it sets no `CI
 - [ ] Internal links validated (exist and have trailing slashes)
 - [ ] Heading structure correct (H2 start, no skipped levels)
 - [ ] Sentence case used in all headings
-- [ ] No AI-typical phrases present
+- [ ] `scripts/ai-tell-check.py` is clean on the changed articles
 - [ ] No fabricated statistics or percentages
 - [ ] Related articles section NOT modified (except the `main`-only card copy above)
 - [ ] Screenshots have proper alt text
