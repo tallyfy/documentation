@@ -34,25 +34,22 @@ import requests
 from pathlib import Path
 from typing import Optional
 
-# Blacklist words that should never appear in AI-generated content
-# Based on humanization guidelines - these words flag content as AI-generated
+# Words that a generated description never has, each with a plain one to put in its place.
+# DOCS-VOICE.md has the writing rules. Leave out a word that has a plain use of its own: until
+# 2026-12-23 'navigate' made 'use to Settings' of 'navigate to Settings', and 'underscore' made
+# 'add an highlight' of 'add an underscore'.
 BLACKLIST_REPLACEMENTS = {
 	# Tier 1 - worst offenders (200x+ AI frequency)
 	'comprehensive': 'complete',
-	'delve': 'explore',
-	'delving': 'exploring',
-	'navigate': 'use',
-	'navigating': 'using',
-	'landscape': 'field',
+	'delve': 'look',
+	'delving': 'looking',
 	'tapestry': 'mix',
 	'multifaceted': 'complex',
-	'pivotal': 'key',
+	'pivotal': 'important',
 	'meticulous': 'careful',
 	'meticulously': 'carefully',
 	'unwavering': 'steady',
-	'underscore': 'highlight',
-	'underscores': 'highlights',
-	'underscoring': 'highlighting',
+	'underscoring': 'showing',
 	'nuanced': 'specific',
 	'intricate': 'detailed',
 	'holistic': 'complete',
@@ -68,9 +65,6 @@ BLACKLIST_REPLACEMENTS = {
 	'beacon': 'example',
 	'plethora': 'many',
 	'bespoke': 'custom',
-	# ai-tells.txt rule difficulty-hurdle (tallyfy/documentation#392)
-	'hurdle': 'obstacle',
-	'hurdles': 'obstacles',
 	'reimagine': 'rethink',
 	'envision': 'imagine',
 	'pinnacle': 'peak',
@@ -87,18 +81,13 @@ BLACKLIST_REPLACEMENTS = {
 	'facilitates': 'helps',
 	'facilitating': 'helping',
 	'paramount': 'important',
-	'optimize': 'improve',
-	'optimizes': 'improves',
-	'optimizing': 'improving',
-	'optimized': 'improved',
 	'streamline': 'simplify',
 	'streamlines': 'simplifies',
 	'streamlining': 'simplifying',
 	'streamlined': 'simplified',
-	'empower': 'enable',
-	'empowers': 'enables',
-	'empowering': 'enabling',
-	'ecosystem': 'suite',
+	'empower': 'help',
+	'empowers': 'helps',
+	'empowering': 'helping',
 	'stakeholder': 'team member',
 	'stakeholders': 'team members',
 	'actionable': 'practical',
@@ -110,10 +99,6 @@ BLACKLIST_REPLACEMENTS = {
 	'harnesses': 'uses',
 	'elevate': 'improve',
 	'elevates': 'improves',
-	'orchestrate': 'coordinate',
-	'orchestrates': 'coordinates',
-	'orchestrating': 'coordinating',
-	'orchestration': 'coordination',
 	'bolster': 'strengthen',
 	'bolsters': 'strengthens',
 	'amplify': 'increase',
@@ -183,12 +168,12 @@ HUMANIZATION_PROMPT_SUFFIX = """
 
 CRITICAL WRITING RULES - Follow these exactly:
 
-1. BANNED WORDS (never use): comprehensive, delve, navigate, landscape, tapestry,
+1. BANNED WORDS (never use): comprehensive, delve, landscape, tapestry,
    multifaceted, pivotal, seamless, robust, leverage, facilitate, paramount,
    meticulous, unwavering, underscore, nuanced, intricate, holistic, groundbreaking,
-   paradigm, synergy, optimize, streamline, empower, ecosystem, stakeholder,
+   paradigm, synergy, streamline, empower, stakeholder,
    actionable, cutting-edge, best-in-class, transformative, game-changer, harness,
-   elevate, orchestrate, bolster, amplify, embark, foster, bespoke, reimagine
+   elevate, bolster, amplify, embark, foster, bespoke, reimagine
 
 2. BANNED TRANSITIONS (never start sentences with): Moreover, Furthermore, Indeed,
    Subsequently, Additionally
@@ -201,9 +186,8 @@ CRITICAL WRITING RULES - Follow these exactly:
 
 3. WORD REPLACEMENTS: Use "complete" not "comprehensive", "use" not "leverage",
    "smooth" not "seamless", "strong" not "robust", "help" not "facilitate",
-   "improve" not "optimize", "simplify" not "streamline", "enable" not "empower",
-   "suite" not "ecosystem", "team member" not "stakeholder", "practical" not "actionable",
-   "coordinate" not "orchestrate", "modern" not "cutting-edge"
+   "simplify" not "streamline", "help" not "empower", "team member" not "stakeholder",
+   "practical" not "actionable", "modern" not "cutting-edge"
 
 4. STYLE: Write direct, conversational descriptions. Start with what Tallyfy does,
    not meta-commentary. Use active voice. Keep descriptions 200-350 characters,
@@ -211,9 +195,8 @@ CRITICAL WRITING RULES - Follow these exactly:
 
 5. NO FLUFF: Every word must add value. No empty benefit statements or vague promises.
 
-6. BANNED PHRASES (the docs AI-tell gate blocks publishing on these): "looking to"
-   (write "want to"), "it's important to note", "in today's fast-paced", hurdle,
-   bespoke.
+6. BANNED PHRASES (the docs AI-tell gate blocks publishing on these): "it's important to
+   note", "in today's fast-paced", bespoke.
 """
 
 # Configure logging

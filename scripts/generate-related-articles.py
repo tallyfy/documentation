@@ -4,18 +4,15 @@ import frontmatter
 import requests
 import argparse
 
-# Blacklist words that should never appear in AI-generated content
-# Based on humanization guidelines - these words flag content as AI-generated
+# Words that a generated card never has, each with a plain one to put in its place. DOCS-VOICE.md
+# has the writing rules. Keep each pair the same as in generate-snippets.py, which has more of them.
 BLACKLIST_REPLACEMENTS = {
 	'comprehensive': 'complete',
-	'delve': 'explore',
-	'delving': 'exploring',
-	'navigate': 'use',
-	'navigating': 'using',
-	'landscape': 'field',
+	'delve': 'look',
+	'delving': 'looking',
 	'tapestry': 'mix',
 	'multifaceted': 'complex',
-	'pivotal': 'key',
+	'pivotal': 'important',
 	'seamless': 'smooth',
 	'seamlessly': 'smoothly',
 	'robust': 'strong',
@@ -29,9 +26,7 @@ BLACKLIST_REPLACEMENTS = {
 	'meticulous': 'careful',
 	'meticulously': 'carefully',
 	'unwavering': 'steady',
-	'underscore': 'highlight',
-	'underscores': 'highlights',
-	'underscoring': 'highlighting',
+	'underscoring': 'showing',
 }
 
 # Transition words to remove or replace
