@@ -21,7 +21,7 @@ You connect once by adding Tallyfy as a connector in Claude's settings, then sig
 
 ### What you can do
 
-Once it's connected, you talk to Claude in plain language and it works in Tallyfy for you. Claude can:
+Claude can:
 
 - Find your open tasks, create new ones from a sentence, update them and mark them done.
 - Launch a workflow from a template, check on running work and archive what's finished.
@@ -98,7 +98,7 @@ Claude -> Tallyfy: Signs in once {
 
 *(Skip this unless you're setting up the technical side.)*
 
-The integration is live. The Tallyfy MCP server at `https://mcp.tallyfy.com` supports OAuth 2.1 with PKCE. Use Streamable HTTP transport - SSE is no longer supported. Both Claude.ai (web) and Claude Desktop connect through it, and the connection uses OAuth 2.1 with PKCE[^2] - Claude handles the auth flow automatically when you add the server URL.
+Claude.ai (web) and Claude Desktop both connect to the Tallyfy MCP server at `https://mcp.tallyfy.com`. The connection uses OAuth 2.1 with PKCE[^2], and Claude handles the auth flow automatically when you add the server URL. Use Streamable HTTP transport - SSE is no longer supported.
 
 ### Set up Claude.ai (web)
 
@@ -191,13 +191,13 @@ Available on every Claude plan, with one custom connector on Free. Download for 
 
 Tallyfy's MCP server runs on Cloudflare at `https://mcp.tallyfy.com` and exposes your Tallyfy data as tools Claude can call during a conversation.
 
-The flow works like this:
+From connecting to an answer:
 
-1. **Tool discovery** - Claude connects and queries the MCP server for available tools
-2. **OAuth 2.1 authentication** - Claude handles the auth flow. You sign in with Tallyfy credentials and authorize access
-3. **Tool calls** - When you ask a question, Claude picks the right Tallyfy tool and passes the correct parameters
-4. **API execution** - The MCP server uses your credentials to call the Tallyfy API and returns structured results
-5. **Response** - Claude formats the data into a natural language answer
+1. Claude connects and asks the MCP server which tools it has.
+2. You sign in with your Tallyfy credentials and authorize access. Claude handles the rest of the OAuth 2.1 flow.
+3. When you ask a question, Claude picks a Tallyfy tool and passes it the parameters.
+4. The MCP server uses your credentials to call the Tallyfy API, and returns structured results.
+5. Claude turns that data into an answer in plain language.
 
 ### Authentication architecture
 
@@ -212,6 +212,8 @@ The MCP server uses OAuth 2.1 with PKCE (S256). All discovery and token exchange
 | Token exchange (proxy) | `https://mcp.tallyfy.com/mcp/oauth/token` |
 | Client registration (proxy) | `https://mcp.tallyfy.com/mcp/oauth/register` |
 | JWKS (token verification) | `https://mcp.tallyfy.com/.well-known/jwks.json` |
+
+Tokens are JWTs, validated via RS256 using Tallyfy's public key. Only Tallyfy can issue valid tokens. Anthropic doesn't train on API inputs.
 
 **Supported OAuth scopes**:
 
@@ -327,7 +329,7 @@ every task with assignees and deadlines.
 
 **Writing effective prompts for Claude**
 
-Be specific about what you want analyzed and how you want the output structured:
+Name the factors to look at, and say what you want back for each one:
 
 ```text
 Good: "Analyze the proposal considering technical feasibility, financial
@@ -347,15 +349,6 @@ an implementation timeline."
 Bad: "Figure out who this affects and what to do."
 ```
 
-### Security and compliance
-
-- **No training on your data** - Anthropic doesn't train on API inputs
-- **JWT validation** - Tokens validated via RS256 using Tallyfy's public key. Only Tallyfy can issue valid tokens
-- **OS keychain storage** - Claude Desktop stores tokens in macOS Keychain or Windows Credential Manager, never in plaintext
-- **Data isolation** - Each organization's data stays separate
-- **Audit logging** - Every interaction is logged
-- **SOC 2 Type II** - Anthropic maintains compliance
-
 ### Troubleshooting
 
 **"MCP tools icon doesn't appear"**
@@ -374,9 +367,9 @@ Bad: "Figure out who this affects and what to do."
 
 ### Best practices
 
-1. **Start with read-only tools** - Use `get_my_tasks`, `search_for_processes`, and `get_all_templates` first to get familiar with the data before running write operations
-2. **Be specific** - Name the template, process, or user explicitly
-3. **Add human checkpoints** - For write operations like creating automations, review Claude's plan before confirming
+1. Start with read-only tools. Use `get_my_tasks`, `search_for_processes`, and `get_all_templates` to get familiar with the data before running write operations.
+2. Name the template, process, or user explicitly.
+3. For write operations like creating automations, review Claude's plan before confirming.
 
 [^1]: Model Context Protocol - Anthropic's open standard letting AI models call external tools and access data securely
 [^2]: Proof Key for Code Exchange - prevents authorization code interception attacks during the OAuth flow
