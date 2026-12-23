@@ -4,7 +4,7 @@ description: Tell your AI what process to launch in plain language. It finds the
   Tallyfy template, pre-fills all kick-off form fields, and starts the process without
   manual searching or data entry.
 id: eee0be06a71dcc3ce9de5b88810174ae
-lastUpdated: 2026-10-19
+lastUpdated: 2026-12-23
 sidebar:
   order: 7
 title: Launch processes with pre-filled data
@@ -28,7 +28,7 @@ You can launch any Tallyfy template from your AI chat. Say which process you wan
 
 > Launch the Client Onboarding template for Acme Corp. They're an Enterprise tier client based in London, primary contact is Jane Smith at jane@acme.com, contract value is $50,000.
 
-**What happens**: Claude calls `get_all_templates` or `search_for_templates` to find the right template by name. Then it calls `get_kickoff_fields` to see exactly what form fields that template expects. Finally, it calls `launch_process` with the template ID, a process name, and the kick-off data matched to the right fields. "Enterprise tier" goes into a dropdown, for example, and "$50,000" into a currency field.
+**What happens**: Claude calls `get_all_templates` or `search_for_templates` to find the right template by name. Then it calls `get_kickoff_fields` to see exactly what form fields that template expects. Finally, it calls `launch_process` with the template ID, a process name, and the kick-off data matched to the right fields. "Enterprise tier" goes into a dropdown, for example, and "$50,000" goes into a short text field with a number rule, as 50000.
 
   </TabItem>
   <TabItem label="ChatGPT">
@@ -50,7 +50,7 @@ You can launch any Tallyfy template from your AI chat. Say which process you wan
 
 > Kick off the Client Onboarding template in Tallyfy for Acme Corp - Enterprise tier, based in London. Main contact is Jane Smith (jane@acme.com), $50K contract.
 
-**What happens**: Copilot turns "$50K" into a number for the contract value field, and it may ask you to confirm the amount. The template comes from `get_all_templates` and the field list from `get_kickoff_fields`. After that, Copilot calls `launch_process`.
+**What happens**: Copilot turns "$50K" into 50000 for the contract value field, and it may ask you to confirm the amount. The template comes from `get_all_templates` and the field list from `get_kickoff_fields`. After that, Copilot calls `launch_process`.
 
   </TabItem>
   <TabItem label="Gemini">
@@ -76,15 +76,15 @@ Your AI calls `get_all_templates` or `search_for_templates` depending on how spe
 
 **Step 2: Discover the kick-off fields**
 
-Once the AI identifies the template, it calls `get_kickoff_fields` to see exactly what data that template collects at launch. Tallyfy templates vary - some have two fields, some have fifteen. The AI reads the actual field definitions: field names, field types (text, dropdown, number, date, email), which fields are required, and what the valid options are for dropdown fields.
+Once the AI identifies the template, it calls `get_kickoff_fields` to see exactly what data that template collects at launch. Tallyfy templates vary - some have two fields, some have fifteen. The AI reads the actual field definitions: field names, field types (short text, long text, radio button, dropdown, checklist, date, file, table or assignees), which fields are required, and what the valid options are for dropdown fields. Tallyfy has no number or email field type. A number, an amount or an email address goes into a short text field, with a rule that says what it accepts.
 
 **Step 3: Launch with pre-filled data**
 
 Your AI calls `launch_process` with three things: the template ID it found in step one, a process name (usually derived from your description - something like "Client Onboarding - Acme Corp"), and the kick-off field values matched to the right field IDs.
 
-The AI matches on the label, the options and the field type. "Acme Corp" goes into a field labeled "Company name", and an email address goes into the email field. If you said "Enterprise tier client" and "Client tier" is a dropdown with the options Enterprise, Business, and Starter, the AI selects Enterprise.
+The AI matches on the label, the options and the field type. "Acme Corp" goes into a field labeled "Company name", and an email address goes into a field labeled "Contact email". If you said "Enterprise tier client" and "Client tier" is a dropdown with the options Enterprise, Business, and Starter, the AI selects Enterprise.
 
-If you said "50K" and the field expects a number, most AIs will interpret that as 50000 without asking. When the data is ambiguous, the AI asks. Say you mentioned a date range, and the template has both a "contract start date" and a "contract end date" field. The AI then checks with you which date goes where.
+If you said "50K" and the field is a short text field with a number rule, most AIs will interpret that as 50000 without asking. When the data is ambiguous, the AI asks. Say you mentioned a date range, and the template has both a "contract start date" and a "contract end date" field. The AI then checks with you which date goes where.
 
 Required fields that are completely missing from your description will always trigger a question before the process launches. The AI won't skip required fields or leave them blank - it'll ask you to provide the missing information first.
 
@@ -159,7 +159,7 @@ The value format depends on the field type:
 
 | Field type | Value to send |
 |------------|---------------|
-| Short text, long text, email | A plain string |
+| Short text, long text | A plain string |
 | Date | An ISO 8601 string, like `"2026-03-15T00:00:00.000Z"` |
 | Radio button | The option's text as a plain string |
 | Dropdown | An object with both keys: `{ "id": 2, "text": "Enterprise" }` |
