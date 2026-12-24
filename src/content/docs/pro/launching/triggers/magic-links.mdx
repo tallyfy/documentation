@@ -5,7 +5,7 @@ description: Magic links in Tallyfy are special URLs that let logged-in users tr
   these can be embedded in emails or intranet pages with pre-filled data using URL
   parameters and JSON-encoded field values.
 id: a0471a1f36348d07424e0c774f7c429e
-lastUpdated: 2026-12-21
+lastUpdated: 2026-12-03
 sidebar:
   order: 3
 title: Launch via a magic link
@@ -15,7 +15,7 @@ import { Audience } from "~/components";
 
 <Audience to="editor" />
 
-Magic links are URLs that trigger Tallyfy actions when a logged-in user clicks them. Here's what you can create links to:
+Magic links are URLs that trigger Tallyfy actions automatically when a logged-in user clicks them. Here's what you can create links to:
 
 - Launch a process from a template (and pre-fill kick-off data)
 - Create a one-off task
@@ -24,67 +24,63 @@ Magic links are URLs that trigger Tallyfy actions when a logged-in user clicks t
 - Change a task's deadline
 - Update a form field value on a task
 
-Before a link changes anything, Tallyfy asks **Use this link?** and says what the link is about to do. Click **Continue** to go ahead, or **Cancel** to leave everything as it was.
-
 :::note[Pre-filled values on public forms]
-Magic link URL parameters (`ko_fields`, `default_run_name`) work on internal kick-off forms for logged-in users. On a [public kick-off form](/products/pro/launching/triggers/kick-off-forms/), they only carry through for someone signed in as a member of your organization. That person skips the email step and goes straight to the launch page, with the values filled in. Anyone else gets an emailed link to the form, and that link opens it without the pre-filled values.
+Magic link URL parameters (`ko_fields`, `default_run_name`) work on internal kick-off forms for logged-in users. On a [public kick-off form](/products/pro/launching/triggers/kick-off-forms/), they only carry through when the visitor's email belongs to a member of your organization. Anyone else gets an emailed link to the form, and that link opens it without the pre-filled values.
 :::
 
-:::note[Required kick-off fields]
-After you click **Continue**, a launch link starts the process only when it carries a value for every required kick-off field. The link the helper makes lists every kick-off field, so put a value in each required one. If one is missing, the link opens the launch page on its kick-off form, which says **Please fill out the required form fields below before launching.** The person fills them in and launches it.
+:::warning[Required kick-off fields]
+Magic links can't bypass required kick-off form fields. If your template has required fields, the magic link won't work because it tries to start the process without showing the form. Workarounds:
+- Make kick-off fields optional if appropriate
+- Use API calls that can supply all required field data
+- Use [public kick-off forms](/products/pro/launching/triggers/kick-off-forms/) for manual entry
+- Use middleware platforms that programmatically supply required values
 :::
-
-On the launch page, each answer the link sets shows as text, with "The link you opened set this answer." under it, and can't be changed there. A dropdown or radio answer must match one of the field's answers. If it doesn't, the field is left empty with a line saying that answer is no longer a choice, and the person picks one. An answer the field can't take, such as a date Tallyfy can't read, is left empty the same way, with a line saying it doesn't fit the field. A link that would launch by itself waits on that page.
 
 ## Access the magic link generator
 
-1. Go to **Settings** and pick **All integrations**.
-2. Under **Magic links**, find **Magic link helper** and click **Get a magic link**.
-3. Tallyfy asks **What type of link do you want to create?** Pick one of the actions below.
+1. Go to **Settings** > **Integrations**.
+2. Find the **Magic Links** card and click **Get a Magic Link**.
 
 ## Available actions
 
 | Action | What it does |
 |--------|-------------|
-| Create a one-off task | Creates a task with the name in the link, assigned to you and due now |
-| Launch a process | Starts a process from a template, with the link's answers filled in |
-| Complete a task | Completes the task the link names, then shows it with your completed tasks |
-| Reopen a task | Asks why, then re-opens the completed task the link names |
-| Write comment to a task | Posts the link's comment on the task, in your name |
-| Edit task deadline | Sets the task's deadline to the date and time in the link |
-| Update form field value | Puts the link's values into the task's form fields |
+| Create one-off task | Creates a standalone task |
+| Launch a process | Starts a new process from a template |
+| Complete a task | Completes a specific task |
+| Reopen a task | Re-opens a completed task |
+| Write comment to a task | Adds a comment to a specific task |
+| Edit task deadline | Updates the due date of a task |
+| Update form field value | Changes a form field value on a task |
 
 ## Create a magic link to launch a process
 
-1. Click **Get a magic link** on the **Magic link helper**.
+1. Click **Get a Magic Link** in the Magic Links card.
 2. Choose **Launch a process**.
-3. Under **Select process**, pick the template you want the link to launch.
-4. Click **Copy link**. The link already holds a process name and every kick-off field of your template, ready for you to change. **Understanding your magic link** explains each part.
-5. Put a value in each [kick-off field](/products/pro/launching/triggers/kick-off-forms/) you want pre-filled. The required ones need a value.
-
-To get one link for each answer of a dropdown or radio kick-off field, use the **Magic link** card in the template's [Before launch](/products/pro/documenting/templates/edit-templates/launch-options/) band.
+3. Select the template you want the link to launch.
+4. Set the default process name (you can use variables).
+5. Copy the generated URL.
+6. Optionally add more parameters manually to pre-fill [kick-off fields](/products/pro/launching/triggers/kick-off-forms/).
 
 ## Create a magic link for one-off tasks
 
-1. Click **Get a magic link**.
+1. Click **Get a Magic Link**.
 2. Choose **Create a one-off task**.
-3. Type the **Task name**.
-4. Click **Copy link**.
+3. Set the default task name.
+4. Copy the generated URL.
 
 ## Magic link URL structure
 
 A link to launch a process and pre-fill data follows this pattern:
 
 ```text
-https://go.tallyfy.com/[YourOrgID]/templates/[TemplateID]/launch?default_run_name=Your+Process+Name&ko_fields=[{"fieldName1":"Value1"},{"fieldName2":"Value2"}]&launchprocess=true
+https://go.tallyfy.com/[YourOrgID]/process/[TemplateID]/create?default_run_name=Your+Process+Name&ko_fields=[{"fieldName1":"Value1"},{"fieldName2":"Value2"}]&launchprocess=true
 ```
-
-Links made with the older address, `/[YourOrgID]/process/[TemplateID]/create`, still work. Tallyfy opens the launch page with the same values.
 
 - Replace `[YourOrgID]` and `[TemplateID]` with your actual IDs.
 - `default_run_name` sets the process name (max 550 characters).
 - `ko_fields` contains kick-off field names and values to pre-fill as JSON.
-- All values must be [URL encoded](https://www.w3schools.com/tags/ref_urlencode.ASP) (spaces become `+` or `%20`).
+- All values must be [URL encoded](https://www.w3schools.com/tags/ref_urlencode.ASP) (spaces become `+` or `%20`). Don't forget this step.
 - The `ko_fields` JSON - `[{"field-name":"field-value"}]` - must also be URL-encoded.
 
 :::note[This isn't the API format]
@@ -94,7 +90,7 @@ Launching through the [REST API](/products/pro/launching/triggers/via-api/) is a
 :::
 
 :::note[Auto-naming]
-If your template has auto-naming enabled, Tallyfy generates the process name from kick-off field values using the `default_process_name_format` set on the template. The auto-generated name can't exceed 550 characters. You'll still need every required kick-off field in `ko_fields`, or the link opens the kick-off form instead of launching.
+If your template has auto-naming enabled, Tallyfy generates the process name from kick-off field values using the `default_process_name_format` set on the template. The auto-generated name can't exceed 550 characters. You'll still need to provide all required kick-off fields in `ko_fields`, or the launch will fail.
 :::
 
 ## Field value syntax
@@ -122,13 +118,13 @@ Replace `[YourOrgID]` and `[TaskID]` with your actual values. All task-based act
 
 ## Pre-fill public kick-off forms
 
-Public kick-off forms accept the same `ko_fields` and `default_run_name` parameters, but the values only carry through for someone signed in as a member of your organization. Anyone else gets an emailed link to the form, and the pre-filled values are lost. The public form URL follows this pattern:
+Public kick-off forms accept the same `ko_fields` and `default_run_name` parameters, but the values only carry through when the visitor's email belongs to a member of your organization. Anyone else gets an emailed link to the form, and the pre-filled values are lost. The public form URL follows this pattern:
 
 ```text
 https://go.tallyfy.com/public/library/[YourOrgID]/blueprint/[TemplateID]/kick-off?ko_fields=[JSON]&default_run_name=[Name]
 ```
 
-This is meant for links with specific values pre-selected, such as a property name based on which listing page someone clicked from.
+This is meant for links with specific values pre-selected, such as a property name based on which listing page someone clicked from. Today that only works for visitors who are members of your organization.
 
 **Field value format reference** (before URL-encoding):
 
@@ -164,7 +160,7 @@ import { CardGrid, LinkTitleCard } from "~/components";
 ## Related articles
 <CardGrid>
 <LinkTitleCard header="<b>Launching > Launch from a form</b>" href="/products/pro/launching/how-to-launch-a-tallyfy-process-from-a-webform/" > External web forms can automatically launch Tallyfy processes. Use a public kick-off form link... </LinkTitleCard>
-<LinkTitleCard header="<b>Launching > Triggers</b>" href="/products/pro/launching/triggers/" > Tallyfy offers seven ways to start a process, from ad hoc launches and form submissions to API... </LinkTitleCard>
+<LinkTitleCard header="<b>Launching > Triggers</b>" href="/products/pro/launching/triggers/" > Tallyfy offers seven ways to start a process, from manual clicks and form submissions to API... </LinkTitleCard>
 <LinkTitleCard header="<b>Triggers > Launch via a kick-off form</b>" href="/products/pro/launching/triggers/kick-off-forms/" > Kick-off forms collect information before a Tallyfy template launches and pass that data into... </LinkTitleCard>
-<LinkTitleCard header="<b>Edit Templates > Launch options</b>" href="/products/pro/documenting/templates/edit-templates/launch-options/" > Launch options holds everything about how a process starts from a template. Set up the kick-off... </LinkTitleCard>
+<LinkTitleCard header="<b>Edit Templates > Launch options</b>" href="/products/pro/documenting/templates/edit-templates/launch-options/" > In the new Tallyfy client, Launch options holds everything about how a process starts from a... </LinkTitleCard>
 </CardGrid>
