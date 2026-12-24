@@ -30,8 +30,9 @@ Replace `{org_id}` with your Organization ID and `{checklist_id}` with the templ
 
 ### Query parameters (optional)
 
--   `with` (string): A comma-separated list of related data to include. Accepted values are `steps`, `tags`, and `folder`. Including `steps` automatically loads nested relations like form fields, comments, assigned users, guests, and groups. Example: `with=steps,tags`
--   `entire_folder_tree` (string, `"0"` or `"1"`): Include the template's full folder hierarchy in the response.
+-   `with` (string): A comma-separated list of related data to include. Accepted values include `steps`, `tags`, `folder`, `permissions`, `stages`, `assets`, `linked_tasks`, `member_watchers` and `guest_watchers`. Including `steps` also returns each step's form fields (as `captures`), assigned users, guests and groups. Comments aren't part of it. Ask for `steps.threads` to get the steps with their comments, or `steps.tags` to get them with their tags. Example: `with=steps,tags`
+-   `entire_folder_tree` (string, `"0"` or `"1"`): Include the template's full folder hierarchy in the response. It comes back in `folders`, from the top folder down, and each entry has an `id`, `parent` and `name`. `with=folder` fills `folders` too.
+-   `fields` (string): A comma-separated list of the fields to return, such as `id,title,status`. The same list trims each entry in `prerun`, so name the keys you need from there as well: `fields=id,prerun,label,field_type`.
 
 ### Code samples
 
@@ -410,13 +411,13 @@ A successful request returns a `200 OK` status code and a JSON object with a `da
     "starred": false,
     "webhook": null,
     "guidance": "Detailed guidance notes here.",
-    "alias": "customer-onboarding-v2",
+    "alias": "customer-onboarding-process-48213",
     "folder_id": null,
     "prerun": [
       {
         "id": "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6",
         "checklist_id": "YOUR_TEMPLATE_ID",
-        "alias": "customer_name",
+        "alias": "customer-name-48214",
         "label": "Customer name",
         "field_type": "text"
       }
@@ -425,8 +426,8 @@ A successful request returns a `200 OK` status code and a JSON object with a `da
     "owner_id": 1001,
     "kickoff_title": null,
     "kickoff_description": null,
-    "created_at": "2025-01-10T10:00:00.000Z",
-    "last_updated": "2025-05-15T14:30:00.000Z",
+    "created_at": "2025-01-10T10:00:00Z",
+    "last_updated": "2025-05-15T14:30:00Z",
     "archived_at": null,
     "is_public": false,
     "automated_actions": [],
@@ -435,35 +436,45 @@ A successful request returns a `200 OK` status code and a JSON object with a `da
     "is_public_kickoff": false,
     "default_process_name_format": null,
     "explanation_video": null,
-    "status": "active",
-    "steps": [
-      {
-        "id": "step_1_id",
-        "checklist_id": "YOUR_TEMPLATE_ID",
-        "alias": "welcome_call",
-        "title": "Schedule Welcome Call"
-      }
-    ],
-    "tags": [
-      {
-        "id": "tag_abc",
-        "title": "Onboarding",
-        "color": "#3498db"
-      }
-    ]
+    "status": "started",
+    "steps": {
+      "data": [
+        {
+          "id": "step_1_id",
+          "checklist_id": "YOUR_TEMPLATE_ID",
+          "alias": "schedule-welcome-call-48215",
+          "title": "Schedule Welcome Call"
+        }
+      ]
+    },
+    "tags": {
+      "data": [
+        {
+          "id": 5021,
+          "tag_id": "tag_abc",
+          "title": "Onboarding",
+          "color": "#3498db",
+          "tag_type": "private"
+        }
+      ]
+    }
   }
 }
 ```
 
-The `steps` and `tags` arrays only appear when you request them via the `with` parameter. Kick-off form fields (`prerun`) and automations (`automated_actions`) are always included.
+`steps` and `tags` only appear when you request them via the `with` parameter, and each holds its list in its own `data` field. Steps come in the order they have in the template. In a tag, `tag_id` is the tag's own ID, and `id` is the ID of the link between the tag and this template. Unless you use `fields`, kick-off form fields (`prerun`) and automations (`automated_actions`) are always included.
+
+The example leaves out some fields. `steps_count` is the number of steps, and `started_processes` is the number of processes launched from the template, archived ones included. `kickoff_form_borrower_count` is the number of other templates that use this template's kick-off form. Archived templates aren't counted there. `custom_fields` is `null` until the template has [custom field](/products/pro/integrations/open-api/custom-fields/) values. Most of the others are the settings described in [Create a template](/products/pro/integrations/open-api/code-samples/templates/create-template/).
 
 :::tip[This is where you get IDs for pre-filling a kick-off form]
 The `id` on each entry of the `prerun` array is that field's timeline ID, a 32-character hex string. It's the key you use in the `prerun` object when you [launch a process](/products/pro/integrations/open-api/code-samples/processes/launch-process/) with values already filled in.
 
-Use the `id`, not the `alias` sitting beside it. An alias key matches no field, and Tallyfy drops keys it can't match without an error, so the process launches fine with that field left empty.
+Use the `id`, not the `alias` sitting beside it. An alias key matches no field, and Tallyfy drops keys it can't match without an error, so an optional field is left empty. If the field is required, the launch fails with a `422` error.
 :::
 
-If the template isn't found or you don't have permission, you'll get a `404 Not Found` error.
+If no template has that ID, you'll get a `404 Not Found` error. An archived template gives a `404` too, until you [restore it](/products/pro/integrations/open-api/code-samples/templates/delete-archive-template/).
+
+You can open a template if you're an admin, its owner or its creator. Other members need permission to read, edit or launch it, given to them, to one of their groups or to everyone. Without it you'll get a `403` error with the plain text `Access denied for this template.`
 
 ---
 
