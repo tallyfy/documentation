@@ -404,8 +404,15 @@ function fakeGitHub(world, broken) {
         }
         case 'GET /repos/{owner}/{repo}/branches/{branch}':
           return { data: { commit: { sha: world.head } } };
-        case 'GET /repos/{owner}/{repo}/compare/{basehead}':
-          return { data: { status: world.commits.length ? 'ahead' : 'identical', total_commits: world.commits.length, commits: world.commits } };
+        case 'GET /repos/{owner}/{repo}/compare/{basehead}': {
+          // As GitHub pages a range (measured 2026-12-23, #730): total_commits is the same on every page, and a
+          // page after the last one is empty.
+          const per = params.per_page || 30;
+          const page = params.page || 1;
+          const commits = world.commits.slice((page - 1) * per, page * per);
+          if (page === world.shortPage) commits.pop();  // this page comes back one commit short
+          return { data: { status: world.commits.length ? 'ahead' : 'identical', total_commits: world.commits.length, commits } };
+        }
         case 'GET /repos/{owner}/{repo}/commits/{commit_sha}/pulls':
           world.commitReads = (world.commitReads || 0) + 1;
           // GitHub may link a commit to its pull request a little after the merge.
@@ -625,6 +632,17 @@ const CASES = [
     { changes: [lbMerge({ guard: 'pending' })], acceptFirst: true, oldTitle: true }],
   ['a closed issue with another title accepts nothing', 'stop', 'had not finished',
     { changes: [lbMerge({ guard: 'pending' })], acceptFirst: true, otherTitle: true }],
+  // Long ranges (#730): at most 250 commits on staging and 1,000 on main. 254 is the promotion that the limit of
+  // 250 stopped on main.
+  ['on staging, a range of 250 commits, the most the gate reads there', 'pass', null, { manyCommits: { count: 250 }, maxCommitReads: 0 }],
+  ['on staging, a range of 254 commits', 'stop', '254 commits since the last checked run, over the cap of 250', { manyCommits: { count: 254 } }],
+  ['on main, a promotion of 254 commits is read in full', 'pass', null, { branch: 'main', manyCommits: { count: 254 } }],
+  ['on main, a promotion of 254 commits with their commit on the third page', 'stop', `\`${sha('many-252')}\`: author launchbrightly[bot]`,
+    { branch: 'main', manyCommits: { count: 254, theirs: 252 } }],
+  ['on main, a range of 1,000 commits, the most the gate reads there', 'pass', null, { branch: 'main', manyCommits: { count: 1000 } }],
+  ['on main, a range of 1,001 commits', 'stop', '1001 commits since the last checked run, over the cap of 1000',
+    { branch: 'main', manyCommits: { count: 1001 } }],
+  ['on main, a page of the range comes back short', 'stop', 'read 253 of 254 commits', { branch: 'main', manyCommits: { count: 254, shortPage: 2 } }],
   ['github-actions pushes generated files', 'pass', null, { changes: [{ kind: 'push', by: ACTIONS }] }],
   ['nothing changed since the last good run', 'pass', null, { changes: [] }],
   ['a push or merge that names no commit is not judged', 'pass', null, { noCommitActivity: true }],
@@ -763,6 +781,15 @@ function worldFor(spec) {
     world.openIssues = [{ number: 8, title: `Docs pipeline stopped: the push gate did not let commits on ${world.branch} through`,
       body: `- \`${world.head}\`: ${spec.openIssueSaid}` }];
   }
+  if (spec.manyCommits) {
+    // One push by a person that brings many commits at once, as a promotion does. theirs is the place, counted
+    // from 1, of a commit by their app among people's own; shortPage is a page of the range that comes back short.
+    const { count, theirs = 0, shortPage = 0 } = spec.manyCommits;
+    world.commits = Array.from({ length: count }, (_, i) => commitBy(`many-${i + 1}`, i + 1 === theirs ? LB : PERSON));
+    world.shortPage = shortPage;
+    world.head = world.commits[count - 1].sha;
+    world.activity.unshift({ activity_type: 'push', actor: PERSON, after: world.head, timestamp: '2026-12-23T22:21:05Z' });
+  }
   if (spec.notInClosedList) world.notInClosedList = true;
   if (spec.linkLag) world.linkLag = world.commits.map((c) => c.sha);
   if (spec.flaky) world.flaky = Object.fromEntries(spec.flaky.map((route) => [route, 1]));
@@ -805,6 +832,12 @@ async function runCases(gate, label) {
 
 // Each planted fault is one exact edit to the gate script. Each must make at least one case go wrong.
 const FAULTS = [
+  ['the limit on main put back to 250 commits', 'branch === LB_BRANCH ? 250 : 1000;', 'branch === LB_BRANCH ? 250 : 250;'],
+  ['the limit on staging raised to 1,000 commits', 'branch === LB_BRANCH ? 250 : 1000;', 'branch === LB_BRANCH ? 1000 : 1000;'],
+  ['a range over the limit not refused', 'if (total > MAX_COMMITS) throw', 'if (false) throw'],
+  ['only three pages of the range read', 'page <= Math.ceil(MAX_COMMITS / 100);', 'page <= 3;'],
+  ['a short range of commits trusted', 'if (seen.size !== total) throw', 'if (false) throw'],
+  ['only the first 250 commits of the range judged', 'for (const c of range.commits) {', 'for (const c of range.commits.slice(0, 250)) {'],
   ['their merge allowed on any branch', 'if (branch !== LB_BRANCH) return', 'if (false) return'],
   ['the guard result ignored', "if (job.conclusion !== 'success') {", 'if (false) {'],
   ['an unfinished guard counted as finished', "if (job.status !== 'completed') {", 'if (false) {'],
