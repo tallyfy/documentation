@@ -36,29 +36,44 @@ Pass a JSON object with the template properties you want to set.
 | :----------------------------- | :------ | :--------------------------------------------------------------------------------------------------------- |
 | `title`                        | string  | **Required.** Template title (max 250 characters).                                                         |
 | `type`                         | string  | **Required.** One of `procedure`, `form`, or `document`.                                                   |
-| `summary`                      | string  | Short description (max 2000 characters).                                                                   |
-| `owner_id`                     | integer | Member ID of the template owner. Must belong to the organization.                                          |
-| `user_id`                      | integer | Member ID of the template starter. Must belong to the organization.                                        |
-| `webhook`                      | string  | URL for webhook notifications on template events. Must be a valid URL.                                     |
+| `summary`                      | string  | Description of the template. For a `document`, this is its body text.                                      |
+| `owner_id`                     | integer | Member ID of the template owner. Must belong to the organization. Defaults to the member making the request. |
+| `user_id`                      | integer | Must be a member of the organization, but isn't saved. The starter is always the member making the request. |
+| `webhook`                      | string  | URL that Tallyfy calls when a process launches or completes, and when a task completes. Must be a valid URL. You can [choose other events](/products/pro/integrations/webhooks/webhooks-api/) later. |
 | `explanation_video`            | string  | URL of a video explaining the template. Must be a valid URL.                                               |
 | `starred`                      | boolean | Whether to star the template.                                                                              |
 | `guidance`                     | string  | Instructions or guidance for using the template.                                                           |
 | `icon`                         | string  | Icon name to associate with the template.                                                                  |
 | `is_public`                    | boolean | Make the template publicly visible in the library.                                                         |
-| `is_featured`                  | boolean | Feature the template in the public library.                                                                |
+| `is_featured`                  | boolean | Feature the template in the public library. Only Tallyfy's support team can set this. It's ignored for everyone else. |
 | `public_cover`                 | string  | Cover image URL for the public library listing.                                                            |
 | `folder_id`                    | string  | ID of an existing folder to place the template in.                                                         |
 | `default_process_name_format`  | string  | Format string for auto-naming processes launched from this template.                                       |
-| `is_public_kickoff`            | boolean | Make the kick-off form publicly accessible.                                                                |
+| `is_public_kickoff`            | boolean | Make the kick-off form publicly accessible. The form also needs a kick-off field and a `kickoff_sharing_user_id`. |
+| `kickoff_sharing_user_id`      | integer | Member ID the public kick-off form runs as. Must be an active member. Without one, the form answers visitors with a `422`. |
 | `auto_naming`                  | boolean | Turn on automatic process naming using `default_process_name_format`.                                      |
-| `dual_version_enabled`         | boolean | Enable dual-version (draft/published) mode.                                                                |
-| `users`                        | array   | Array of member IDs who get default access to this template.                                               |
-| `groups`                       | array   | Array of group IDs that get default access to this template.                                               |
-| `prerun`                       | array   | Array of objects defining kick-off form fields. Each needs `label`, `field_type`, and `required` at minimum.|
-| `folderize_process`            | boolean | Auto-create a folder for processes launched from this template.                                             |
-| `tag_process`                  | boolean | Auto-tag processes launched from this template.                                                            |
-| `allow_launcher_change_name`   | boolean | Let the launcher override the default process name. Only applies when `auto_naming` is off.                |
-| `can_add_oot`                  | boolean | Allow adding one-off tasks to processes from this template.                                                |
+| `dual_version_enabled`         | boolean | Enable dual-version (draft/published) mode. Nobody can launch the template until you publish it.           |
+| `users`                        | array   | Array of member IDs. Tallyfy checks them but doesn't save them on create. Add them with [Update template](/products/pro/integrations/open-api/code-samples/templates/update-template/). |
+| `groups`                       | array   | Array of group IDs. Tallyfy checks them but doesn't save them on create. Add them with [Update template](/products/pro/integrations/open-api/code-samples/templates/update-template/). |
+| `prerun`                       | array   | Array of objects defining kick-off form fields. Each needs `label`, `field_type`, and `required` at minimum. See the [form field structure](/products/pro/integrations/open-api/code-samples/processes/launch-process-without-template/#form-fields-structure). |
+| `folderize_process`            | boolean | Require a folder each time someone launches a process from this template.                                  |
+| `default_folder`               | string  | ID of an existing process folder to use when the launcher picks none. Cleared unless `folderize_process` is `true`. |
+| `folder_changeable_by_launcher` | boolean | Let the launcher pick a different folder. Defaults to `true`.                                              |
+| `tag_process`                  | boolean | Require a tag each time someone launches a process from this template.                                     |
+| `default_tag`                  | string  | ID of the tag to use when the launcher picks none. Cleared unless `tag_process` is `true`.                 |
+| `tag_changeable_by_launcher`   | boolean | Let the launcher pick different tags. Defaults to `true`.                                                  |
+| `allow_launcher_change_name`   | boolean | Let the launcher override the automatic process name. You can only send `false` when `auto_naming` is `true`. |
+| `can_add_oot`                  | boolean | Allow adding one-off tasks to processes from this template. Defaults to `true`.                            |
+
+If a field fails a check, you'll get a `422` and no template is created. Light members can't create templates, so they get a `403`.
+
+### Create a template with its steps
+
+To add steps in the same request, send the same body to `POST /organizations/{org}/checklists-with-steps` with a `steps` array. Each step needs a `title` (max 600 characters), and Tallyfy keeps the steps in the order you send them. The response includes the new steps. This call ignores `default_folder`, `folder_changeable_by_launcher` and `kickoff_sharing_user_id`, so set those with [Update template](/products/pro/integrations/open-api/code-samples/templates/update-template/).
+
+### Retry safely
+
+Send an `Idempotency-Key` header with a value of your own, such as a UUID, so that a retry can't create a second template. For 24 hours, the same key with the same body returns the first `201` response again. The same key with a different body gets a `422`. If the first request is still running, you'll get a `409` with a `Retry-After` header.
 
 ## Code samples
 
@@ -263,7 +278,7 @@ func main() {
         "summary": "Created via Go net/http",
         "type": "procedure",
         // "owner_id": 12345,
-        // "users": []int{1001},
+        // "folder_id": "YOUR_FOLDER_ID",
 	}
 
 	jsonData, err := json.Marshal(templateData)
@@ -396,20 +411,25 @@ public class TallyfyTemplateCreator
 
     public class TemplatePayload
     {
+        [JsonPropertyName("title")]
         public string Title { get; set; } // Required
 
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        [JsonPropertyName("summary")]
         public string Summary { get; set; }
 
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        [JsonPropertyName("owner_id")]
         public int? OwnerId { get; set; }
 
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        [JsonPropertyName("type")]
         public string Type { get; set; } // e.g., "procedure"
         
         // Add other properties from the Body Parameters table as needed
         // [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        // public List<int> Users { get; set; }
+        // [JsonPropertyName("folder_id")]
+        // public string FolderId { get; set; }
         // ... etc ...
     }
 
@@ -487,19 +507,20 @@ public class TallyfyTemplateCreator
 
 ## Example response (201 Created)
 
-A successful call returns the full template object wrapped in `data`:
+A successful call returns the full template object wrapped in `data`. Most settings you didn't send come back as `null` here, even where Tallyfy saved a default, and so do `increment_id` and `last_updated`. [Get the template](/products/pro/integrations/open-api/code-samples/templates/get-template/) to read the saved values. This example sent `title`, `type`, `summary` and `owner_id`:
 
 ```json
 {
   "data": {
     "id": "b3d9c1a8e7f6...",
-    "increment_id": 42,
+    "increment_id": null,
     "title": "New Client Onboarding Template",
     "summary": "Standard procedure for onboarding new clients.",
     "starred": false,
     "webhook": null,
+    "webhook_events": null,
     "guidance": null,
-    "alias": "new-client-onboarding-template-b3d9c1",
+    "alias": "new-client-onboarding-template-48213",
     "folder_id": null,
     "prerun": [],
     "created_by": 123,
@@ -507,10 +528,10 @@ A successful call returns the full template object wrapped in `data`:
     "kickoff_title": null,
     "kickoff_description": null,
     "started_processes": 0,
-    "created_at": "2025-10-27T10:00:00.000Z",
-    "last_updated": "2025-10-27T10:00:00.000Z",
+    "created_at": "2025-10-27T10:00:00Z",
+    "last_updated": null,
     "archived_at": null,
-    "is_public": false,
+    "is_public": null,
     "automated_actions": [],
     "topic_tags": [],
     "industry_tags": [],
@@ -518,26 +539,31 @@ A successful call returns the full template object wrapped in `data`:
     "icon": null,
     "type": "procedure",
     "steps_count": 0,
-    "is_public_kickoff": false,
+    "is_public_kickoff": null,
     "default_process_name_format": null,
-    "dual_version_enabled": false,
-    "is_published_state": false,
-    "is_featured": false,
-    "auto_naming": false,
+    "dual_version_enabled": null,
+    "is_published_state": null,
+    "is_featured": null,
+    "auto_naming": null,
     "last_updated_by": 123,
-    "status": null,
+    "replace_state_conditionally": null,
+    "status": "started",
     "explanation_video": null,
     "users": [],
     "groups": [],
-    "is_pinned": false,
-    "folderize_process": false,
-    "tag_process": false,
-    "allow_launcher_change_name": false,
+    "folders": null,
+    "is_pinned": null,
+    "folderize_process": null,
+    "tag_process": null,
+    "allow_launcher_change_name": null,
     "ko_form_blueprint_id": null,
     "default_folder": null,
-    "folder_changeable_by_launcher": false,
-    "can_add_oot": false,
-    "kickoff_sharing_user_id": null
+    "folder_changeable_by_launcher": true,
+    "default_tag": null,
+    "tag_changeable_by_launcher": true,
+    "can_add_oot": null,
+    "kickoff_sharing_user_id": null,
+    "custom_fields": null
   }
 }
 ```
