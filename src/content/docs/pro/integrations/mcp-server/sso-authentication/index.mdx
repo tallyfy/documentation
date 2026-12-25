@@ -12,273 +12,144 @@ title: Using SSO with MCP servers
 
 import { Steps, CardGrid, LinkTitleCard } from "~/components";
 
-## Sign in once, use every AI tool
+## Connecting an AI tool with your company login
 
-If your company already uses single sign-on[^1] (SSO), your team can use that same login for Tallyfy's AI tools. SSO is the "log in with your company account" button you see for email and other apps. That login covers every approved tool, so there's no separate password for each one and no secret key to copy around.
+An AI tool such as Claude or ChatGPT connects to Tallyfy through Tallyfy's MCP server[^1], and you approve the connection on Tallyfy's own pages. If your organization uses single sign-on (SSO) for Tallyfy, you sign in there with your company login. The AI tool doesn't see your password, and there's no key to copy.
 
-Say someone uses Tallyfy alongside their email, calendar, and a couple of other connected tools. Without SSO, each one is its own login. With SSO, it's one login your IT team controls. And they can switch it off in one place the day someone leaves.
+SSO has no separate setting for AI tools. Once it's on for your Tallyfy organization, it covers these connections too. An administrator sets it up as [Authentication and SSO](/products/pro/integrations/authentication/) describes.
 
-This is an advanced setup. Your IT team turns it on, usually with a developer's help. The technical details are further down this page.
+### Signing in the first time
 
-### What you get
+First add Tallyfy to your AI tool, as shown in [Connect your AI to Tallyfy](/products/pro/integrations/byo-ai/use-cases/connect-your-ai-to-tallyfy/). Tallyfy's sign-in page then opens in your browser. If you're already signed in to Tallyfy in that browser, you go straight to step 4.
 
-- One company login across all approved AI tools (the same one people already use).
-- Central control for IT: approve tools, see who's connected, and cut off access when someone leaves.
-- Your existing security rules, like requiring a second step to log in, apply automatically.
+<Steps>
 
-### Which logins Tallyfy works with
+1. Click **Use company sign-in (SSO)**.
 
-Tallyfy's AI connection works with the major company-login providers:
+2. Type your work email and click **Continue**. Tallyfy sends you to your company's sign-in page. If your email has SSO in more than one Tallyfy organization, you pick one first.
 
-- **Microsoft Entra ID** (formerly Azure AD)
-- **Okta**
-- **Google Workspace**
-- **OneLogin** and most other providers that follow the usual sign-in standards
+3. Sign in as you do for your other work apps. If your company asks for a second check, such as a code on your phone, it asks here.
 
-Setup differs a little for each one. Your IT team will find the specifics in the technical section below.
+4. Read the page that Tallyfy shows next. It names the AI tool, the account you're signed in as and what the tool will be able to do.
 
-### What still takes an extra step
+5. Untick anything you don't want to give the tool, and click **Allow**. You have 10 minutes to do this.
 
-- You'll sometimes still approve a tool the first time you connect it (one prompt per tool).
-- Logins from different providers don't always share a single sign-in behind the scenes, so some connections need their own setup.
+</Steps>
+
+You're then back in your AI tool, and it can use Tallyfy.
+
+**Continue with Google** and **Continue with Microsoft** also bring you to your company's sign-in page when your organization has SSO on.
+
+### What does one sign-in cover?
+
+Each AI tool needs its own approval. If you use both Claude and ChatGPT, you go through the steps in each of them.
+
+An approval is for one Tallyfy organization. If you belong to more than one, you choose it on the page with the **Allow** button.
+
+The tool then works as you. It can't open or change anything in Tallyfy that your own account can't. The boxes you left ticked decide whether it can read or change your tasks, processes, templates, form fields, automations and members.
+
+Your approval in Tallyfy doesn't cover other apps. If the same AI tool also reads your email or your calendar, each of those connections has an approval of its own, even with one company login.
+
+### Stopping access when someone leaves
+
+An administrator [deactivates the member in Tallyfy](/products/pro/documenting/members/how-can-i-remove-a-member-from-my-tallyfy-organization/). From then on Tallyfy refuses every request to your organization from an AI tool which that person connected, and the tool can't renew its access.
+
+Do this even if your IT team has already blocked the person's company login. The block stops new sign-ins to Tallyfy. An AI tool that is already connected doesn't go back to your company's sign-in page, so it can keep working until the member is deactivated.
+
+To stop AI tools for your whole organization, [contact Tallyfy support](/products/pro/miscellaneous/support/how-can-i-contact-tallyfys-support-team/). Support can turn AI connections off, and that also ends the ones people already made.
+
+### Messages you might see
+
+| Message | What it means |
+|---|---|
+| `AI connectors aren't on this organization's plan` | Your plan doesn't include AI connections. An [AI connector add-on](/products/pro/settings/billing/billing-add-ons-and-usage-credit/) costs $100 a year. Click **Email support to add it**, then connect again when it's active. |
+| `We couldn't find company sign-in for that email` | SSO isn't on for that address. Check the spelling, or ask your Tallyfy administrator. |
+| `We don't recognize this app` | The AI tool isn't on Tallyfy's list of known apps. Continue only if you started the connection yourself. |
+| `This screen is out of date` | You started another connection or signed in as someone else after the page opened. Go back to the AI tool and connect again. |
 
 ## For your IT team
 
 *(Skip this unless you're setting up the technical side.)*
 
-### What Tallyfy's MCP server already supports
+### How the sign-in runs
 
-Tallyfy's MCP server already implements OAuth 2.1 with PKCE S256, Dynamic Client Registration (RFC 7591), and authorization server metadata discovery (RFC 8414). Tokens are RS256-signed JWTs with the public key at `/.well-known/jwks.json`. The well-known endpoint at `/.well-known/oauth-authorization-server` lets AI clients like ChatGPT and Claude Desktop discover OAuth endpoints automatically. Scopes use dot notation, for example `mcp.tasks.read`, `mcp.processes.write`, and `mcp.templates.read`. The server is listed on the [Official MCP Registry](https://registry.modelcontextprotocol.io/?q=tallyfy) as `com.tallyfy/mcp-server`.
+Tallyfy issues the tokens that AI tools use. Your identity provider only takes part in the Tallyfy sign-in, through the app that was set up there for Tallyfy SSO. You don't register Claude, ChatGPT or Tallyfy's MCP server with it.
 
-**Token resource binding (`mcp_resource` claim)** - Access tokens carry an `mcp_resource` claim naming the MCP server they were issued for. The server checks this claim only when that check is turned on in its configuration, and it's off by default. It always checks a token's signature and expiry. The server also accepts the sign-in token of Tallyfy's own web app, which carries `aud: 1` and no `mcp_resource`.
-
-### The authentication challenge in MCP
-
-MCP servers don't know who you are by default. The requests they get from AI agents carry no user identity or context, even when an enterprise system needs a user's credentials.
-
-People work around this in three ways. API keys can go in environment variables, but then someone has to add them on each machine, and that doesn't scale. The OAuth Device Authorization Flow works for local servers, but it's clunky to use. You can also manage a token by hand for each tool, which brings shadow IT and compliance problems.
-
-### How SSO bridges the gap
-
-SSO integration with MCP uses OAuth 2.1 flows that delegate authentication to enterprise identity providers.
-
-#### The login flow, step by step
-
-1. The user connects an AI agent, and it asks for access to a tool.
-2. The MCP server redirects the user to the company's identity provider.
-3. They log in there with their SSO credentials, including MFA.
-4. The identity provider returns an authorization code. The MCP server exchanges it for an access token.
-5. With that token, the MCP server can call the service's API.
-
-This diagram shows that sign-in as numbered arrows between you in the AI tool, the MCP server, your identity provider, and the service API.
+The diagram follows one person who connects one AI tool.
 
 ```d2
-# SSO Authentication Flow with MCP
+# Company sign-in when an AI tool connects to Tallyfy
 shape: sequence_diagram
 
-User: "You, in\nthe AI tool" {
-  style.fill: "#e1f7e6"
+User: "You" {
+  style.fill: "#f2faf4"
   style.stroke: "#225930"
 }
-MCP: "MCP\nserver" {
+AI: "AI tool" {
   style.fill: "#f2faf4"
+  style.stroke: "#225930"
+}
+Tallyfy: "Tallyfy" {
+  style.fill: "#e1f7e6"
   style.stroke: "#225930"
 }
 IdP: "Identity\nprovider" {
   style.fill: "#f2faf4"
   style.stroke: "#225930"
 }
-API: "Service\nAPI" {
-  style.fill: "#f2faf4"
-  style.stroke: "#225930"
-}
 
-User -> MCP: "1. Connect\na tool" {
+AI -> Tallyfy: "1. Ask to connect" {
   style.stroke: "#225930"
 }
-MCP -> User: "2. Send to\nsign-in" {
-  style.stroke: "#225930"
-  style.stroke-dash: 3
-}
-User -> IdP: "3. Company login" {
-  style.stroke: "#225930"
-  style.stroke-width: 2
-}
-IdP -> IdP: "4. Check MFA\nand policies" {
+Tallyfy -> IdP: "2. Send you to\ncompany sign-in" {
   style.stroke: "#225930"
 }
-IdP -> User: "5. Sign-in code" {
-  style.stroke: "#225930"
-  style.stroke-dash: 3
-}
-User -> MCP: "6. Return\nwith code" {
+User -> IdP: "3. Sign in" {
   style.stroke: "#225930"
 }
-MCP -> IdP: "7. Swap code\nfor token" {
+IdP -> Tallyfy: "4. Confirm who\nyou are" {
   style.stroke: "#225930"
-  style.stroke-width: 2
 }
-IdP -> MCP: "8. Token" {
+User -> Tallyfy: "5. Click Allow" {
   style.stroke: "#225930"
-  style.stroke-width: 2
 }
-MCP -> API: "9. Call with\ntoken" {
+Tallyfy -> AI: "6. One-time code" {
   style.stroke: "#225930"
-  style.stroke-width: 2
 }
-API -> MCP: "10. Data" {
+AI -> Tallyfy: "7. Swap code\nfor tokens" {
   style.stroke: "#225930"
-  style.stroke-dash: 3
 }
-MCP -> User: "11. Results" {
+AI -> Tallyfy: "8. Use Tallyfy\nwith the token" {
   style.stroke: "#225930"
 }
 ```
 
-What to notice:
+Your identity provider has no part in anything after step 4. The AI tool renews its tokens with Tallyfy alone, which is why a leaver has to be deactivated in Tallyfy.
 
-- **Steps 3-4**: The identity provider validates corporate credentials including MFA and conditional access policies before issuing tokens
-- **Steps 7-8**: The MCP server handles token exchange automatically - users never see raw tokens
-- **Steps 9-11**: Once authenticated, the MCP server can make multiple API calls on behalf of the user without further prompts
+If SSO is the only sign-in your organization allows, people can't connect an AI tool with a Tallyfy password either. Someone who also belongs to another Tallyfy organization that allows passwords can still use one.
 
-#### Accepting existing SSO tokens
+### What Tallyfy's MCP server supports
 
-An MCP server can also take a token the user already has, so people who are signed in skip additional login prompts. The AI client presents a valid OIDC ID token or access token from the identity provider. The MCP server verifies the token and reads the user's permissions from it. It then exchanges the token for the API credentials of each service.
+| Part | What the server does |
+|---|---|
+| Sign-in | OAuth 2.1 with the authorization code flow. PKCE is required, with `S256`. |
+| Discovery | Publishes `/.well-known/oauth-protected-resource` (RFC 9728) and `/.well-known/oauth-authorization-server` (RFC 8414), so an AI tool finds the sign-in addresses itself. |
+| Client registration | Accepts Dynamic Client Registration (RFC 7591). A redirect address must use `https://`. Plain `http://` is accepted only for `localhost`, `127.0.0.1` and `[::1]`, on any port, and `https://` is refused on those three. |
+| Tokens | Signs access tokens as JWTs with RS256. The public key is at `/.well-known/jwks.json`. |
+| Renewal | Gives out a new refresh token each time one is used. If a used one comes back, Tallyfy revokes the refresh tokens that person has with that AI tool. |
+| Permissions | Has a read scope and a write scope for each of users, tasks, processes, templates, forms and automation, such as `mcp.tasks.read`. The person who signs in chooses which to grant. |
 
-### Which identity providers work, in detail
+The server is at `https://mcp.tallyfy.com`. It's listed on the [Official MCP Registry](https://registry.modelcontextprotocol.io/?q=tallyfy)<a href="https://registry.modelcontextprotocol.io/?q=tallyfy" rel="nofollow noopener noreferrer" target="_blank"><sup>[1]</sup></a> as `com.tallyfy/mcp-server`. The OAuth addresses and the token lifetimes are in [the table for Microsoft Copilot Studio](/products/pro/integrations/mcp-server/microsoft-copilot-studio/#how-sign-in-works), and they're the same for every AI tool.
 
-#### Microsoft Entra ID (Azure AD)
+### Can your identity provider approve AI tools for everyone?
 
-- Full OAuth 2.1 and OIDC support with PKCE
-- On-behalf-of (OBO) token exchange for Microsoft Graph APIs
-- Conditional Access Policies apply automatically to MCP connections
-- Microsoft 365 and Azure services already use it for sign-in
+Tallyfy doesn't support this at present, so each person approves each AI tool on Tallyfy's page.
 
-**Limitations:** Tokens are designed primarily for Microsoft APIs. No native cross-provider token exchange. Each MCP server must be registered as an app manually.
+The MCP project has an extension for it, called [Enterprise-Managed Authorization](https://modelcontextprotocol.io/extensions/auth/enterprise-managed-authorization)<a href="https://modelcontextprotocol.io/extensions/auth/enterprise-managed-authorization" rel="nofollow noopener noreferrer" target="_blank"><sup>[2]</sup></a>. With that extension, the identity provider decides which MCP servers an employee can use.
 
-#### Okta
+The extension relies on the [Identity Assertion JWT Authorization Grant](https://datatracker.ietf.org/doc/draft-ietf-oauth-identity-assertion-authz-grant/)<a href="https://datatracker.ietf.org/doc/draft-ietf-oauth-identity-assertion-authz-grant/" rel="nofollow noopener noreferrer" target="_blank"><sup>[3]</sup></a>, a draft of the OAuth working group at the Internet Engineering Task Force (IETF). It builds on [RFC 10092](https://datatracker.ietf.org/doc/rfc10092/)<a href="https://datatracker.ietf.org/doc/rfc10092/" rel="nofollow noopener noreferrer" target="_blank"><sup>[4]</sup></a>, a standard from the same group, published in December 2026. RFC 10092 describes how identity and authorization information is carried from one trust domain to another.
 
-- OAuth 2.0 with device flow support
-- Custom authorization servers for API-specific scopes
-- Dynamic client registration and refresh tokens
-- Okta Integration Network (OIN) listing for one-click deployment
-- SCIM provisioning for automated user management
-
-**Discovery:** Okta supports both `/.well-known/openid-configuration` and `/.well-known/oauth-authorization-server` (RFC 8414). The RFC 8414 endpoint is the standard for pure OAuth 2.0 flows.
-
-#### Google Workspace Identity
-
-- OAuth provider for Google services (Gmail, Drive, Calendar) and OIDC identity provider for third-party apps
-- Domain-wide delegation lets admins pre-authorize applications and service accounts
-- Admin-managed app whitelisting and Google Workspace Marketplace integration
-
-#### OneLogin and other providers
-
-Most enterprise identity providers support SAML 2.0 and OIDC/OAuth 2.0. As with the providers above, don't count on exchanging a token from one for a token from another. Their marketplaces are similar too.
-
-### Current gaps and challenges
-
-#### Repeated consent fatigue
-
-An employee who connects email, calendar, Slack, GitHub and Salesforce sees five separate OAuth consent prompts. That happens even with the same SSO credentials.
-
-#### Shadow OAuth visibility
-
-Token exchanges between AI applications and services often happen outside IT's oversight. There's no centralized view of which apps access which data for which users. That makes it hard to remove someone's access when they leave.
-
-#### Implementation complexity
-
-Each MCP server developer has to build the authorization endpoints, the token management and the client registration. A mistake in any one of them is a security hole.
-
-#### Token lifecycle management
-
-Each identity domain refreshes, expires and revokes its own tokens. There's no universal token exchange between providers, and revocation signals don't propagate consistently.
-
-### Ways to close these gaps
-
-#### Centralized profile system
-
-A cloud service acts as a universal integration broker, similar to [mcp.run's profile system](https://docs.mcp.run/blog/2025/05/14/mcp-sso/). Users connect tools once on a dashboard, group them into profiles, and AI applications request access to the whole profile through a single OAuth flow.
-
-The bridge service becomes the OAuth Authorization Server. It keeps encrypted API credentials in a token vault and sends each MCP request to the right service. It also keeps one audit log for all of them.
-
-#### Enterprise IdP extensions
-
-Your identity provider gets an add-on, a mediation service that hands out tokens. When an AI application needs a Slack token, it asks this service, which validates the user's identity with the corporate IdP, checks admin policies, and returns the token, all without user interaction.
-
-This gives admins a dashboard for approving or denying AI-to-app connections with centralized policy enforcement and audit trails.
-
-#### Developer SDK approach
-
-A pre-built SDK gives MCP server developers ready-made integrations for the major identity providers. Every server built with it refreshes and protects tokens with the same code.
-
-### What an MCP server needs for SSO
-
-#### OAuth 2.1 standard compliance
-
-Tallyfy's MCP server already follows these OAuth 2.1 patterns. Here's what any MCP implementation needs:
-
-<Steps>
-
-1. **Use PKCE for all flows**
-
-   PKCE protects against authorization code interception. Tallyfy requires S256 code challenge method - no plain text allowed.
-
-2. **Implement metadata discovery**
-
-   Expose `/.well-known/oauth-authorization-server` per RFC 8414. This lets AI clients discover authorization, token, and registration endpoints automatically.
-
-3. **Enable dynamic client registration**
-
-   RFC 7591 support lets AI applications register with MCP servers programmatically. Tallyfy's DCR endpoint accepts a plain `http://` redirect address only when it points at the user's own machine (`localhost`, `127.0.0.1` or `[::1]`, on any port), as RFC 8252 describes for native apps. Every other redirect address must use `https://`, and an `https://` address on localhost is refused.
-
-4. **Plan for token exchange**
-
-   OAuth 2.0 Token Exchange (RFC 8693) enables on-behalf-of scenarios. Tallyfy implements refresh token rotation with reuse detection to protect against stolen tokens.
-
-</Steps>
-
-#### Security considerations
-
-**Token storage:** Keep tokens in an encrypted key vault. Issue short-lived access tokens that can be refreshed. Watch for unusual API usage.
-
-**Network security:** Require HTTPS for all authentication endpoints. Tallyfy's MCP OAuth endpoints limit how many client registrations each caller can make per hour, and how many token requests per minute.
-
-**Access control:** Map SSO roles to MCP tool permissions using scopes like `mcp.tasks.read` and `mcp.processes.write`. Support conditional access policies from identity providers.
-
-### Best practices for enterprises
-
-#### Governance and compliance
-
-List the AI applications and integrations you approve. Write down what data each one needs. Log all token exchanges and API access, so you can look up who did what. Review permissions on a schedule too, because people change roles.
-
-#### Fewer sign-in prompts
-
-Use existing SSO sessions, so people don't sign in again for each tool. Group related tools into one profile, so a single OAuth flow covers them all. Support different client types - web apps use authorization code flow, desktop apps use device authorization flow, and CLI tools use client credentials or device flow.
-
-#### When a service is slow or down
-
-Cache tokens to reduce identity provider load. Add a circuit breaker that stops calls to an external API while it's failing. Decide what users can still do when the identity provider is down.
-
-### Integration with popular providers
-
-#### Microsoft identity providers
-
-Register as an Enterprise Application in Azure AD Gallery. Copilot Studio reaches Tallyfy's MCP server through Tallyfy's own sign-in, separate from the Copilot sign-in. The steps are on [using the Tallyfy MCP server with Microsoft Copilot Studio](/products/pro/integrations/mcp-server/microsoft-copilot-studio/).
-
-#### Okta Integration Network
-
-Submit through OIN: create an integration in Okta's developer org, implement OIDC flow, add SCIM provisioning if applicable, then submit for certification. Okta customers get one-click configuration.
-
-#### Google Workspace Marketplace
-
-Requires OAuth application verification, privacy policy documentation, and minimal scope usage. Domain-wide installation gives admins centralized permission management.
-
-### What's changing
-
-The OpenID Foundation is developing standards for chaining authorization across domains.
-
-[^1]: Single sign-on. One company login (Entra ID, Okta, Google Workspace) unlocks every approved app, so people don't manage a password per tool.
+[^1]: MCP (Model Context Protocol) is the standard that AI tools use to connect to other software.
 
 ## Related articles
 <CardGrid>
