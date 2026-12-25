@@ -16,7 +16,7 @@ import { Tabs, TabItem } from '@astrojs/starlight/components';
 
 `PUT /organizations/{org_id}/checklists/{checklist_id}`
 
-Updates the properties of an existing template (blueprint) by its ID.
+Updates the properties of an existing template (blueprint) by its ID. You need edit access to the template. Light members can't update templates.
 
 ## Request
 
@@ -31,26 +31,36 @@ Replace `{org_id}` with your Organization ID and `{checklist_id}` with the templ
 
 ### Body (JSON)
 
-Send a JSON object with the fields you want to change. The `title` field is **required** on every update request (max 250 characters). All other fields are optional.
+Send a JSON object with the fields you want to change. The `title` field is **required** on every update request (max 250 characters). All other fields are optional, and a field you leave out keeps its value.
 
 **Required field:**
 
--   `title` (string, required) - Template title, max 250 characters
+-   `title` (string, required) - Template title, max 250 characters. If it differs from the current title, Tallyfy sets `kickoff_title` to the new title too, even when you send your own `kickoff_title`
 
 **Common optional fields:**
 
--   `owner_id` (string) - Must be a valid user in your organization
--   `webhook` (string) - Must be a valid URL
+-   `summary` (string) - Description of the template. For a `document`, this is its body text
+-   `owner_id` (integer) - Must be the ID of a member of your organization
+-   `webhook` (string) - Must be a valid URL. Send `null` to remove it
 -   `guidance` (string) - Guidance text for the template
 -   `icon` (string) - Icon identifier
--   `folder_id` (string) - Folder ID to organize this template
+-   `folder_id` (string) - Folder ID to organize this template. Send `null` to take it out of its folder
 -   `is_public` (boolean) - Make the template publicly accessible
--   `is_public_kickoff` (boolean) - Enable public kick-off form
+-   `is_public_kickoff` (boolean) - Enable public kick-off form. When you send `true`, send `kickoff_title` in the same request. The form also needs a kick-off field and a `kickoff_sharing_user_id`
+-   `kickoff_title` (string) - Title of the kick-off form
+-   `kickoff_sharing_user_id` (integer) - ID of the member the public kick-off form runs as
 -   `explanation_video` (string) - Must be a valid URL
 -   `default_process_name_format` (string, max 550) - Auto-naming format for launched processes
 -   `auto_naming` (boolean) - Enable automatic process naming
--   `users` (array of strings) - Replaces the entire existing user list
--   `groups` (array of strings) - Replaces the entire existing group list
+-   `allow_launcher_change_name` (boolean) - Let the launcher override the automatic process name. To send `false`, send `auto_naming` as `true` in the same request
+-   `folderize_process` (boolean) - Require a folder on every launch. When it's `true` and `folder_changeable_by_launcher` is `false`, `default_folder` is required
+-   `tag_process` (boolean) - Require a tag on every launch. When it's `true` and `tag_changeable_by_launcher` is `false`, `default_tag` is required
+-   `can_add_oot` (boolean) - Allow one-off tasks in processes launched from this template
+-   `prerun` (array of objects) - Kick-off form fields to change or add. See [Change the kick-off form](#change-the-kick-off-form)
+-   `users` (array of integers) - Member IDs. Replaces the entire existing user list
+-   `groups` (array of strings) - Group IDs. Replaces the entire existing group list
+
+[Create a template](/products/pro/integrations/open-api/code-samples/templates/create-template/) describes these settings in more detail.
 
 **Example body:**
 
@@ -62,8 +72,19 @@ Send a JSON object with the fields you want to change. The `title` field is **re
 ```
 
 :::caution[Updating arrays (users/groups)]
-When you update `users` or `groups`, the provided array *replaces* the entire existing list. It won't append new entries, so make sure you include the complete intended list.
+When you update `users` or `groups`, the provided array *replaces* the entire existing list. It won't append new entries, so make sure you include the complete intended list. An empty array removes everyone from that list. If you leave the field out, the list stays as it is.
 :::
+
+### Change the kick-off form
+
+Each object in `prerun` is one kick-off form field, and each needs `label`, `field_type` and `required`:
+
+-   To change a field, include its `id`. [Get the template](/products/pro/integrations/open-api/code-samples/templates/get-template/) to find it.
+-   To add a field, leave `id` out. Send an `Idempotency-Key` header with a value of your own, so that a retry within 24 hours can't add the field twice.
+
+The fields you send go first on the form, in the order you send them. Fields you leave out aren't deleted. They move after the ones you sent. To delete a field, call `DELETE /organizations/{org_id}/checklists/{checklist_id}/preruns/{prerun_id}`.
+
+If you remove a dropdown, radio or multi-select option that an automation still checks, you'll get a `422` with the code `OPTION_USED_BY_AUTOMATION`, and nothing is saved. The `rules` list in that response names the automations. To save anyway, add `"confirm_option_removal": true` to the body.
 
 ### Code samples
 
@@ -79,7 +100,7 @@ const updateData = {
   title: "Updated via JS Fetch",
   guidance: "New guidance added via API.",
   // Note: Updating 'users' or 'groups' replaces the entire list.
-  // users: ["user_id_1", "user_id_2"]
+  // users: [1001, 1002]
 };
 
 const headers = new Headers();
@@ -356,7 +377,7 @@ using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Serialization; // For JsonIgnoreCondition
+using System.Text.Json.Serialization; // For JsonIgnore and JsonPropertyName
 using System.Threading.Tasks;
 
 public class TallyfyTemplateUpdater
@@ -366,19 +387,26 @@ public class TallyfyTemplateUpdater
     public class TemplateUpdatePayload
     {
         // title is required on every update. Other fields are optional.
+        [JsonPropertyName("title")]
         public string Title { get; set; } // Required, max 250 chars
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public string OwnerId { get; set; }
+        [JsonPropertyName("owner_id")]
+        public int? OwnerId { get; set; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        [JsonPropertyName("webhook")]
         public string Webhook { get; set; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        [JsonPropertyName("guidance")]
         public string Guidance { get; set; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        [JsonPropertyName("icon")]
         public string Icon { get; set; }
         // Note: Updating Users/Groups REPLACES the entire existing list.
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public List<string> Users { get; set; }
+        [JsonPropertyName("users")]
+        public List<int> Users { get; set; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        [JsonPropertyName("groups")]
         public List<string> Groups { get; set; }
     }
 
@@ -449,7 +477,7 @@ public class TallyfyTemplateUpdater
 
 ## Response
 
-A successful request returns a `200 OK` status code and a JSON object with the full template details after the update.
+A successful request returns a `200 OK` status code and a JSON object with the full template details after the update. This example leaves out most of the fields.
 
 ```json
 {
@@ -457,18 +485,25 @@ A successful request returns a `200 OK` status code and a JSON object with the f
     "id": "TEMPLATE_ID_TO_UPDATE",
     "title": "Updated via JS Fetch",
     "guidance": "New guidance added via API.",
-    "owner_id": "user_id_here",
+    "owner_id": 1001,
     "webhook": null,
     "is_public": false,
     "type": "procedure",
     "users": [],
     "groups": [],
-    "last_updated": "2026-01-15T12:30:00.000Z"
+    "last_updated": "2026-01-15T12:30:00Z"
   }
 }
 ```
 
-If the template isn't found, you'll get a `404`. Permission issues return `403`. Validation errors - like a missing `title` - return `422`.
+| Status | Meaning |
+|--------|---------|
+| `200`  | Template updated |
+| `403`  | You're a light member, you don't have edit access, or this is the published version of a template that also has a draft |
+| `404`  | Template not found (wrong ID), or it's archived |
+| `422`  | A value isn't valid, such as a missing `title`. Nothing is saved |
+
+You can edit a template if you're an admin, its owner or its creator. Other members need edit permission, given to them, to one of their groups or to everyone. In draft and published mode (`dual_version_enabled`), everyone needs that permission, admins and the owner included.
 
 ---
 
