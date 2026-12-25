@@ -166,7 +166,7 @@ X-Tallyfy-Client: APIClient
 - `standard` - can create and manage processes
 - `light` - can complete assigned tasks, and launch processes from templates that allow it
 
-Both `first_name` and `last_name` are required (max 32 characters each). The `role` and `timezone` fields are optional.
+`first_name`, `last_name` and `email` are required. Names can be up to 32 characters each, and the email can't already belong to a Tallyfy account. The `role` and `timezone` fields are optional. Leave out `role` and the user gets the default role for new members that you set for single sign-on, or `standard` if there isn't one. Leave out `timezone` and they get your organization's timezone.
 
 **Response:**
 ```json
@@ -197,7 +197,7 @@ Content-Type: application/json
 X-Tallyfy-Client: APIClient
 ```
 
-No request body needed. The email goes in the URL path. The user must already exist in your organization.
+No request body needed. The email goes in the URL path. The user must already exist in your organization. Someone you invited who hasn't accepted yet doesn't count, so you'll get a 422 for them.
 
 **Response:**
 ```json
@@ -209,7 +209,7 @@ No request body needed. The email goes in the URL path. The user must already ex
 ```
 
 :::note[User token validity]
-User tokens last 3 months (7,776,000 seconds). Build your refresh logic around this timeline.
+User tokens last 3 calendar months, so `expires_in` is about 7,776,000 seconds and shifts a little with the month lengths. Build your refresh logic around this timeline.
 :::
 
 ### Step 5 - Make API calls as that user
@@ -243,9 +243,9 @@ Always include `X-Tallyfy-Client: APIClient` in every API call. Requests without
 | Error | Cause | Fix |
 |-------|-------|-----|
 | 401 Unauthorized | Bad client credentials | Double-check your client ID and secret |
-| 403 Forbidden | Token doesn't match the organization | Verify the client is linked to the correct org |
-| 404 Not Found | User doesn't exist | Check the email and organization ID |
-| 422 Unprocessable | User not in your org | The email exists but isn't part of your organization |
+| 403 Forbidden | Token doesn't match the organization, or it's a user token | Verify the client is linked to the correct org, and use the app token for these two endpoints |
+| 404 Not Found | Organization doesn't exist | Check the organization ID in the URL |
+| 422 Unprocessable | No member of your org has that email | Check the email, create the user first, or wait until they accept their invitation |
 | 429 Too Many Requests | Rate limit hit | Wait the seconds given in the `Retry-After` header, then retry |
 
 Contact Tallyfy Support if you're stuck - include your error messages and the endpoint you're calling.

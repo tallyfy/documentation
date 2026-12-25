@@ -40,21 +40,22 @@ This endpoint returns activities across the entire organization. To scope it to 
 |-----------|------|----------|-------------|
 | `entity_type` | string | No* | Entity type to filter: `checklist`, `run`, `step`, `task`, `thread` |
 | `entity_id` | string | No* | ID of the specific entity |
-| `type` | string | No | Activity category: `Comment`, `Task`, `Step`, `Process`, `Blueprint`, `User`, `Organization`, `Tag`, `Group` |
+| `type` | string | No | Activity category: `Comment`, `Task`, `Step`, `Process`, `Blueprint`, `User`, `Organization`, `Tag`, `Group`, or `execution` for the automation checks Tallyfy ran on a process |
 | `verb` | string | No | Action filter (see verb values below) |
 | `actor_type` | string | No | `user` or `guest` |
 | `actor_id` | integer | No | Specific user or guest ID |
 | `actor_email` | string | No | Actor's email (resolves to `actor_id` and `actor_type` automatically) |
-| `source` | string | No | `Member`, `Guest`, or `Webhook` |
+| `source` | string | No | `Member`, `Guest`, `Webhook`, or `Bot` (activity Tallyfy recorded itself, such as automation checks) |
+| `via` | string | No | `MCP` returns only changes an AI agent made through the MCP server. Any other value gets a `422` |
 | `created_after` | string | No | Start date filter (YYYY-MM-DD format, inclusive) |
 | `created_before` | string | No | End date filter (YYYY-MM-DD format, inclusive) |
-| `search` | string | No | Search activity descriptions (2-100 characters) |
+| `search` | string | No | Search activity descriptions, ignoring case (2-100 characters) |
 | `field` | string | No | Filter by changed field name (e.g. `title`, `status`) |
 | `origin_type` | string | No | Filter auto-launched activities by origin: `checklist`, `run`, `step`, `task` |
 | `origin_id` | string | No | Specific origin entity ID (requires `origin_type`) |
 | `page` | integer | No | Page number (default: 1) |
 | `per_page` | integer | No | Results per page (default: 20) |
-| `sort` | string | No | Sort order, e.g. `-created_at` for newest first |
+| `sort` | string | No | Sort order (default: `-created_at`, newest first). Use `created_at` for oldest first |
 
 *Use `entity_type=run` with `entity_id` to scope results to a single process.
 
@@ -62,7 +63,9 @@ This endpoint returns activities across the entire organization. To scope it to 
 
 The full set of supported verbs:
 
-`created` · `updated` · `owners-updated` · `uploaded` · `completed` · `uncompleted` · `deleted` · `re-ordered` · `commented` · `issue-reported` · `issue-resolved` · `archived` · `unarchived` · `re-opened` · `emitted` · `enabled` · `disabled` · `comment-deleted` · `invited` · `invite-accepted` · `linked` · `unlinked`
+`created` · `updated` · `owners-updated` · `uploaded` · `completed` · `uncompleted` · `deleted` · `re-ordered` · `commented` · `issue-reported` · `issue-resolved` · `archived` · `unarchived` · `re-opened` · `emitted` · `enabled` · `disabled` · `comment-deleted` · `invited` · `invite-accepted` · `linked` · `unlinked` · `executed` · `execution_fail`
+
+`executed` and `execution_fail` mark automation checks whose conditions were met or not met.
 
 ## Code samples
 
@@ -281,6 +284,7 @@ The response uses Fractal pagination wrapping. Activities sit in `data` and pagi
       "organization_id": "org_xyz",
       "verb": ["completed"],
       "source": ["Member"],
+      "via": null,
       "actor_type": ["App\\Models\\User"],
       "actor_id": [67890],
       "auditable_type": "App\\Models\\Task",
@@ -337,10 +341,11 @@ The response uses Fractal pagination wrapping. Activities sit in `data` and pagi
 | `id` | Activity feed ID |
 | `organization_id` | Organization the activity belongs to |
 | `verb` | Array of actions performed (e.g. `["completed"]`) |
-| `source` | Array indicating who triggered it: `Member`, `Guest`, or `Webhook` |
+| `source` | Array indicating who triggered it: `Member`, `Guest`, `Webhook`, or `Bot` |
+| `via` | `MCP` when an AI agent made the change through the MCP server, otherwise `null` |
 | `actor_type` | Array of actor model types |
 | `actor_id` | Array of actor IDs |
-| `actor` | Array of actor detail objects with `email`, `first_name`, `last_name`, `full_name`, `profile_pic` |
+| `actor` | Array of actor detail objects with `email`, `first_name`, `last_name`, `full_name`, `profile_pic`. An actor Tallyfy can't find shows as `Member Disabled` |
 | `auditable_type` | Model class of the entity acted upon |
 | `auditable_id` | ID of the entity acted upon |
 | `parentable_type` | Model class of the parent entity |
@@ -352,7 +357,8 @@ The response uses Fractal pagination wrapping. Activities sit in `data` and pagi
 | `created_at` | When the activity occurred |
 | `text` | Extra content such as comment text (array or null) |
 | `references` | Related references (array or null) |
-| `undoable` | Whether this activity can be undone |
+| `undoable` | Whether this activity can be undone with `PUT /organizations/{org}/activity-feed/{id}/undo` |
+| `process_launched_type` | On a process launch, how it was launched, such as `api`, `magicLink` or `KickOffForm` |
 | `audit` | Fractal include: current state of the audited object |
 | `parent` | Fractal include: parent object details |
 | `origin` | Fractal include: origin entity for auto-launched activities |
@@ -365,9 +371,12 @@ The `activity_feed_access` middleware controls access. You can view the activity
 
 - An **organization admin**
 - A **support user** with appropriate access
-- The **creator** of the process (when filtering by `entity_type=run`)
-- A user with **PROCESS_READ** permission on that process
-- **Assigned** to at least one task in that process
+- The **owner** or **creator** of the process (when filtering by `entity_type=run`)
+- A user with **PROCESS_READ** permission on that process, directly or through one of their groups
+- **Assigned** to at least one task in that process that wasn't auto-skipped
+- Any member, when the process has no permissions set
+
+If you can't open the process, you'll get `403` with `Access denied for this process.` An unknown process ID returns `404`.
 
 Without a specific `entity_type=run` filter, admins and support users see all org-level activities. Non-admin users see activities scoped to entities they have permission to access.
 

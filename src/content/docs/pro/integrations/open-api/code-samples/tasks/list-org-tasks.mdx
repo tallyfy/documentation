@@ -31,24 +31,32 @@ Replace `{org_id}` with your [Organization ID](/products/pro/miscellaneous/how-t
 ### Query parameters (optional)
 
 -   `q` (string): Search by process name or step name.
--   `status` (string): Filter by task status - `active`, `complete`, `incomplete`, `inprogress`, `overdue`, `due_soon`, `hasproblem`.
--   `owners` (string): Comma-separated [User IDs](/products/pro/documenting/members/) to filter tasks assigned to *any* of these users.
--   `guests` (string): Comma-separated [Guest emails](/products/pro/documenting/guests/).
+-   `status` (string): Filter by task status - `active`, `active_visible`, `not-started`, `inprogress`, `complete`, `incomplete`, `overdue`, `stalled`, `due_soon`, `hasproblem`. Separate several with commas to match any of them. `active` and `incomplete` both return every task that isn't completed, including hidden tasks, and `active_visible` leaves the hidden ones out. `overdue` skips tasks in a process with no activity for six months, and `stalled` returns those. `due_soon` means due within 24 hours. An unknown value is ignored, so use `complete`, because `completed` filters nothing.
+-   `owners` (string): Comma-separated [User IDs](/products/pro/documenting/members/) to filter tasks assigned to *all* of these users, directly or through a group.
+-   `guests` (string): Comma-separated [Guest emails](/products/pro/documenting/guests/). Returns tasks assigned to any of them. Use `all` for tasks assigned to any guest.
 -   `roles` (string): Comma-separated [Role IDs](/products/pro/documenting/members/).
 -   `groups` (string): Comma-separated [Group IDs](/products/pro/documenting/groups/).
--   `tag` (string): Filter by [Tag](/products/pro/documenting/templates/how-to-manage-templates-and-processes-with-tags/) name.
+-   `tag` (string): Filter by [Tag](/products/pro/documenting/templates/how-to-manage-templates-and-processes-with-tags/) name. It matches any part of the name, and only looks at tags on the task's process.
+-   `tag_ids` (string): Comma-separated Tag IDs. Returns tasks where the task itself or its process has any of these tags.
+-   `processes` (string): Comma-separated process IDs.
+-   `launched_from_checklist` (string): Comma-separated template IDs. Returns tasks in processes launched from any of them.
+-   `task_type` (string): One of `task`, `approval`, `expiring`, `email` or `expiring_email`.
+-   `step_alias` (string): Comma-separated step aliases. An alias stays the same in every process launched from the template.
+-   `field_value` (object): Filter by a form field answer on the task, keyed by the field's alias, such as `field_value[inspection-result]=Pass`. Comma-separate several accepted values. It works for short text, long text, email, radio, dropdown and multi-select fields.
+-   `filter_type` (string): With several aliases in `field_value`, `all` (default) means every one must match and `any` means one is enough. It doesn't change how the other filters combine.
 -   `folder` (string): Filter by [folder ID](/products/pro/tracking-and-tasks/tasks-view/how-can-i-add-tasks-to-folders-in-tallyfy/).
 -   `created` (string): Filter by creation date (`YYYY-MM-DD` or `YYYY-MM-DD:YYYY-MM-DD` range).
--   `deadline_start_range` / `deadline_end_range` (string): Filter by deadline date range (`YYYY-MM-DD`).
+-   `deadline_start_range` / `deadline_end_range` (string): Filter by deadline date range (`YYYY-MM-DD`), both days included. Send both, because one alone is ignored.
 -   `deadline_on` (string): Filter tasks with deadline on an exact date (`YYYY-MM-DD`). Takes precedence over other deadline filters.
 -   `deadline_before` / `deadline_after` (string): Filter tasks with deadline before or after a given date (`YYYY-MM-DD`).
 -   `is_oneoff` (string): Set to `true` for one-off tasks only, `false` for process tasks only.
--   `unassigned` (boolean): Set to `true` to return only tasks with no assignees.
--   `archived` (string): Set to `true` to include archived (soft-deleted) tasks, or `only` to return just archived tasks.
--   `with` (string): Include related data. Options: `run`, `run.checklist`, `step`, `threads`, `assets`, `form_fields`, `tags`, `summary`, `selected_text_comment`. Separate multiple values with commas.
--   `page`, `per_page` (integer): Pagination controls. Default `per_page` is 10.
--   `sort` (string): Sort results - `deadline`, `newest`, `problems`, `completed_newest`, or prefix with `-` for descending (e.g. `-deadline`).
--   `without_pagination` (string): Set to `true` to return all results at once. Use carefully on large datasets.
+-   `unassigned` (boolean): Set to `true` to return only tasks with no assignees. Leave it out otherwise, because any value turns this filter on, `false` included.
+-   `archived` (string): Set to `true` to include archived (soft-deleted) tasks, or `only` to return just archived tasks. Leave it out to hide them, because `false` includes them too.
+-   `with` (string): Include related data. Options: `run`, `run.checklist`, `step`, `threads`, `threads_count`, `issues`, `assets`, `form_fields`, `ko-form-fields`, `tags`, `folders`, `roles`, `activities`, `member_watchers`, `guest_watchers`, `summary`, `selected_text_comment`. Separate multiple values with commas.
+-   `fields` (string): Comma-separated list of top-level fields to return for each task, such as `id,title,status`. Anything you ask for in `with` is still there.
+-   `page`, `per_page` (integer): Pagination controls. Default `per_page` is 10, and the most is 100.
+-   `sort` (string): Sort results - `deadline`, `newest`, `problems`, `completed_newest`, `position`, `title`, `started_at` or `status`. Prefix with `-` for descending (e.g. `-deadline`). The prefix changes nothing on `newest` and `completed_newest`, which always put the latest first. Without `sort`, tasks come back in ID order.
+-   `without_pagination` (string): Set to `true` to return all results at once, with no `meta.pagination`. Use carefully on large datasets.
 
 ## Code samples
 
@@ -62,7 +70,7 @@ const orgId = 'YOUR_ORGANIZATION_ID';
 const params = new URLSearchParams({
     status: 'active', // Example: Get active tasks
     // unassigned: 'true', // Example: Get only unassigned tasks
-    // owners: '1001,1002', // Example: Tasks owned by user 1001 OR 1002
+    // owners: '1001,1002', // Example: Tasks assigned to both user 1001 and user 1002
     per_page: '20',
     with: 'run' // Example: Include run information
 });
@@ -449,15 +457,13 @@ A `200 OK` response returns a JSON object with a `data` array of task objects. T
       "checklist_id": "checklist_id_456",
       "step_id": "step_id_123",
       "alias": "step_alias",
-      "status": "active",
-      "status_label": "Active",
+      "status": "not-started",
+      "status_label": "not-started",
       "task_type": "task",
       "position": 2,
       "is_oneoff_task": false,
       "owners": {
-        "users": [
-          { "id": 1001, "full_name": "Alice" }
-        ],
+        "users": [1001],
         "guests": [],
         "groups": []
       },
@@ -471,6 +477,7 @@ A `200 OK` response returns a JSON object with a `data` array of task objects. T
     }
   ],
   "meta": {
+    "visible_tasks_total": 48,
     "pagination": {
       "total": 50,
       "count": 10,
@@ -482,7 +489,11 @@ A `200 OK` response returns a JSON object with a `data` array of task objects. T
 }
 ```
 
-Fields like `run_id`, `checklist_id`, and `step_id` are `null` for one-off tasks. The `summary` field won't appear unless you pass `with=summary`.
+`status` is `not-started`, `in-progress`, `completed` or `auto-skipped`, which means the task is hidden. `meta.visible_tasks_total` counts the tasks your filters leave, without the auto-skipped ones. It ignores `q`.
+
+[Top secret tasks](/products/pro/tracking-and-tasks/tasks/top-secret-tasks/) you can't see are left out of the list.
+
+`run_id`, `checklist_id` and `step_id` are `null` for a one-off task that isn't linked to a process or a template. The `summary` field won't appear unless you pass `with=summary`.
 
 ---
 

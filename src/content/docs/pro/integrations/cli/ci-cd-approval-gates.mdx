@@ -22,11 +22,11 @@ A deployment shouldn't go out just because the tests passed. Sometimes a person 
 tallyfy task wait --process PROCESS_ID --task "Release sign-off"
 ```
 
-The command needs both options. `--process` takes the ID of the [process](/products/pro/tracking-and-tasks/processes/) the task is in. `--task` takes the task's ID or its exact title.
+The command needs both options. `--process` takes the ID of the [process](/products/pro/tracking-and-tasks/processes/) the task is in. `--task` takes the task's ID or its exact title. Capital letters don't matter in the title.
 
 The command blocks until that [task](/products/pro/tracking-and-tasks/tasks/) is marked complete, then exits successfully so the next pipeline step runs.
 
-It waits for one hour unless you set another limit, such as `--timeout 4h`. If the task is still open at the limit, the command ends with exit code 1, so the pipeline stops before it deploys. Any other failure also ends with an error, and the [exit code](/products/pro/integrations/cli/troubleshooting/#read-the-exit-code) tells you what kind.
+It waits for one hour unless you set another limit, such as `--timeout 4h`. It checks the task every 15 seconds, and `--interval` changes that. If the task is still open at the limit, the command ends with exit code 1, so the pipeline stops before it deploys. Any other failure also ends with an error, and the [exit code](/products/pro/integrations/cli/troubleshooting/#read-the-exit-code) tells you what kind.
 
 ### Which kind of task to use
 
@@ -47,7 +47,7 @@ Nothing new. The sign-off task lives in a normal Tallyfy process, so the approve
 Two common patterns:
 
 - **Launch, then wait.** An earlier pipeline step launches your release process with `tallyfy process launch --blueprint BLUEPRINT_ID --yes` and captures the process ID from its output. The wait then names the sign-off task by its title.
-- **A standing gate.** For recurring jobs, look up the right open task at runtime with `tallyfy task list --json` and wait on it. The output gives each task's ID, and its process ID as `run_id`.
+- **A standing gate.** For recurring jobs, look up the right open task at runtime with `tallyfy task list --json` and wait on it. The output gives each task's ID, and its process ID as `run_id`. To look in one process only, find its ID with `tallyfy process list` and add `--process PROCESS_ID`.
 
 ## For developers
 
@@ -79,7 +79,7 @@ Store the token as a CI secret, and prefer an application token over a personal 
 Pipelines have no terminal, and the CLI is built for that:
 
 - With no terminal attached, the CLI turns on `--no-input` automatically. It never sits waiting on a prompt; it fails with a clear exit code instead.
-- Read verbs like `list`, `get`, and status checks are allowed by default, so a valid token is all a monitoring job needs.
+- Read verbs (`list`, `get`, `export`, `steps` and `wait`) are allowed by default, so a valid token is all a monitoring job needs. A `deny` rule, or a `defaultMode` of `deny`, still blocks them.
 - Actions your permission rules mark as "ask" are denied in headless runs unless the command carries `--yes`. That's deliberate: a script must state its intent to do anything destructive.
 
 ### A read-only profile for CI

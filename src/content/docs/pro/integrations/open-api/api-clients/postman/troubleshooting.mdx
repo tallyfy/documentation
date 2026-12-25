@@ -122,7 +122,8 @@ This means validation failed. The API returns errors in this format:
 ```
 
 **Common causes**:
-- Missing required fields (e.g., `name` when launching a process)
+- Missing required fields (e.g., `checklist_id` when launching a process)
+- Missing `tags` or `folders` when the template makes launchers pick them and has no default set
 - Wrong data types (sending `"100"` as a string instead of `100` as a number)
 - Invalid date format (use `YYYY-MM-DD`)
 - Invalid enum values for select/radio fields
@@ -139,15 +140,15 @@ Tallyfy's API rate limit is **600 requests per minute** per authenticated user (
 
 Trial accounts have additional rate limits on specific operations (like password updates: 3 per day).
 
-When rate limited, the API returns:
+When you go over the 600-per-minute limit, the response's `message` is `Too Many Attempts.` and it carries `Retry-After`, `X-RateLimit-Limit`, `X-RateLimit-Remaining` and `X-RateLimit-Reset` headers.
+
+A limit on one operation, like the trial limits above, returns this body with `Retry-After` and `X-RateLimit-Remaining` headers:
 ```json
 {
     "message": "You've reached the limit for [operation]. Please try again later.",
     "code": "RATE_LIMIT_EXCEEDED"
 }
 ```
-
-The response includes `Retry-After` and `X-RateLimit-Remaining` headers.
 
 **Simple backoff approach**:
 ```javascript

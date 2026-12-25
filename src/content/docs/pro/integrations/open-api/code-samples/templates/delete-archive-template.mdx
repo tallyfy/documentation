@@ -1,6 +1,6 @@
 ---
 about_tallyfy: true
-description: Tallyfy''s API lets you remove templates in two steps. First archive
+description: Tallyfy's API lets you remove templates in two steps. First archive
   (soft delete) with a DELETE request, then permanently delete with a second DELETE
   request using the /delete path segment.
 id: 940bde9dc1ae6230ffe1db7b74e789b5
@@ -15,7 +15,7 @@ import { Tabs, TabItem } from '@astrojs/starlight/components';
 
 There are two ways to remove a template via the API:
 
-1.  **Archive (soft delete):** Hides the template but keeps its data. Processes already launched from it keep running. Archived templates can be restored, and restoring brings back the template's steps, form fields, automations and folder.
+1.  **Archive (soft delete):** Hides the template but keeps its data. Processes already launched from it keep running, but you can't launch a new one while it's archived. Archived templates can be restored, and restoring brings back the template's steps, form fields, automations and folder. If that folder has been archived too, the template comes back with no folder.
     If other templates or steps embedded this one in their text, archiving takes those embedded blocks out, and restoring puts them back. Templates archived before mid-September 2026 are the exception: Tallyfy didn't save a copy of the removed text then, so those embeds need adding again by hand.
 2.  **Delete (permanent):** Permanently removes the template and its associated data. This can't be undone. The template must be archived first before it can be permanently deleted.
 
@@ -25,7 +25,7 @@ There are two ways to remove a template via the API:
 
 `DELETE /organizations/{org_id}/checklists/{checklist_id}`
 
-This archives the specified template (soft delete).
+This archives the specified template (soft delete). You need edit access to the template. Light members can't archive or restore templates.
 
 ### Request
 
@@ -98,6 +98,7 @@ headers = {
     'X-Tallyfy-Client': 'APIClient'
 }
 
+response = None
 try:
     response = requests.delete(api_url, headers=headers)
     response.raise_for_status()
@@ -235,12 +236,18 @@ A successful archive returns `200 OK` with a confirmation message and `deleted_r
 
 ```json
 {
-  "message": "The Template was deleted, and references were also deleted from:",
+  "message": "The Template was archived, and references to it were removed from:",
   "deleted_references": []
 }
 ```
 
-The message says "deleted", but this call only archives the template.
+Archiving a template that's already archived also returns `200`. If you ask for [error codes](/products/pro/integrations/open-api/api-error-codes/), you get a `409` with the code `ALREADY_ARCHIVED` instead.
+
+| Status | Meaning |
+|--------|---------|
+| `200`  | Template archived |
+| `403`  | You're a light member, or you don't have edit access to this template |
+| `404`  | Template not found (wrong ID) |
 
 ### Restoring an archived template
 
@@ -249,7 +256,20 @@ The message says "deleted", but this call only archives the template.
 This brings the template back and puts its embeds back into the templates and steps they were taken from. The response returns the template in `data`, plus two lists in `meta`:
 
 - `restored_references` - the embeds that went back.
-- `unrestored_references` - the embeds that couldn't, each with a `resolution` and a `reason`. Most often that's because the template or step that held the embed was edited or deleted after the archive.
+- `unrestored_references` - the embeds that couldn't, each with a `resolution` and a `reason`.
+
+Each entry in both lists has the `type`, `title` and `id` of the template or step that held the embed. In `unrestored_references`, the `resolution` is one of these:
+
+| Resolution | Meaning |
+|------------|---------|
+| `host_modified` | The template or step was edited after the archive, so Tallyfy left it alone |
+| `host_missing` | The template or step no longer exists, or is archived itself |
+| `blocked_by_later_removal` | Another template embedded in the same text was archived later. To avoid this, restore the template you archived last first |
+| `write_failed` | Tallyfy couldn't save the text |
+
+Tallyfy tries each embed once, so add any that didn't go back by hand.
+
+Restoring a template that isn't archived also returns `200`, or a `409` with the code `TEMPLATE_ALREADY_ACTIVE` if you ask for error codes. A permanently deleted template gives a `404`.
 
 ## 2. Permanently delete a template
 
@@ -602,9 +622,9 @@ public class TallyfyTemplateDeleter
 
 ### Response
 
-A successful permanent deletion returns `200 OK`. The response body contains a confirmation message and a list of deleted references, in the same shape as the archive response. If the template isn't archived yet, you'll get an error - you must archive it first.
+A successful permanent deletion returns `200 OK`. The response body contains a confirmation message and a list of deleted references, in the same shape as the archive response. If the template isn't archived yet, you'll get a `422` error - you must archive it first.
 
-Permanent deletion also throws away the saved copies of any embeds that archiving took out, so those embeds can't be restored after this.
+Any embeds that archiving took out can't be restored after this. Processes already launched from the template aren't deleted.
 
 ```json
 {
@@ -612,6 +632,13 @@ Permanent deletion also throws away the saved copies of any embeds that archivin
   "deleted_references": []
 }
 ```
+
+| Status | Meaning |
+|--------|---------|
+| `200`  | Template permanently deleted |
+| `403`  | You don't have admin role permissions |
+| `404`  | Template not found (wrong ID), or already permanently deleted |
+| `422`  | Template isn't archived yet. The message says `Please archive the template before deletion.` |
 
 import { CardGrid, LinkTitleCard } from "~/components";
 

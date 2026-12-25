@@ -91,7 +91,9 @@ POST https://go.tallyfy.com/api/organizations/{org_id}/tasks
 | `owners` | object | Yes | Contains arrays of `users`, `guests`, and/or `groups` |
 | `deadline` | string | Yes | Deadline in `YYYY-MM-DD HH:MM:SS` format |
 | `separate_task_for_each_assignee` | boolean | No | Set to `true` to create an empty process container. When omitted or `false`, a standalone one-off task is created instead. |
-| `summary` | string | No | Description or instructions for the tasks |
+| `run_id` | string | No | ID of an active process to add the task to. When `separate_task_for_each_assignee` is `true`, the tasks go into the new process instead. A process that doesn't allow ad-hoc tasks returns `422` with `Ad-hoc tasks not allowed for this process.`, and a process you can't open returns `403`. |
+| `position` | integer | No | The task's place in the process. With `separate_task_for_each_assignee`, the tasks are numbered from 1. |
+| `summary` | string | No | Description or instructions for the tasks. It's also used as the new process's summary. |
 | `everyone_must_complete` | boolean | No | Whether all assignees must complete the task (default: `false`) |
 | `is_soft_start_date` | boolean | No | Whether the start date is flexible (default: `false`) |
 | `started_at` | string | No | Start date in `YYYY-MM-DD HH:MM:SS` format (defaults to current time) |
@@ -110,16 +112,18 @@ Each object in `form_fields` supports:
 | Field Property | Type | Required | Description |
 |----------------|------|----------|-------------|
 | `label` | string | Yes | Display label for the field |
-| `field_type` | string | Yes | One of: `text`, `textarea`, `radio`, `dropdown`, `multiselect`, `number`, `email`, `url`, `date`, `time`, `datetime`, `checkbox`, `file` |
+| `field_type` | string | Yes | One of: `text`, `textarea`, `radio`, `dropdown`, `multiselect`, `date`, `email`, `file`, `table`, `assignees_form` |
 | `required` | boolean | Yes | Whether the field is mandatory |
-| `options` | array | Conditional | Required for `radio`, `dropdown`, and `multiselect` types |
+| `options` | array | Conditional | Required for `radio`, `dropdown`, and `multiselect` types. Each option is an object with an integer `id` and a string `text`. A radio field needs at least 2. |
+| `columns` | array | Conditional | Required for `table` fields. Each column is an object with an integer `id` and a string `label`. |
 | `guidance` | string | No | Help text for the field |
 | `position` | integer | No | Display order |
 
 **Things to know:**
 - Guest assignees must be email addresses, not IDs
 - The API returns only the first created task, but creates tasks for all assignees
-- When groups are specified, tasks are created for each group member
+- When groups are specified, tasks are created for each member and guest in the group
+- A request that ends up with nobody to assign, such as an empty group, returns `422` with `Task requires at least one assignee.` and no process is left behind
 - The process uses a system "MISC" template that exists in every organization
 
 ## Code samples
@@ -480,7 +484,7 @@ def create_multi_stage_process(self, tasks: List[Dict]) -> str:
 
 ## API response
 
-The API returns the first created task. When `separate_task_for_each_assignee` is `true`, the response includes the linked process (`run`) data:
+The API answers `201 Created` and returns the first created task. When `separate_task_for_each_assignee` is `true`, the response includes the linked process (`run`) data:
 
 ```json
 {

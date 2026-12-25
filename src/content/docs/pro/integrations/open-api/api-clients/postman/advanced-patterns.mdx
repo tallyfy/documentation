@@ -52,7 +52,7 @@ pm.variables.set("ORG_INDEX", nextIndex);
 
 ### Cross-org data comparison
 
-Compare processes across organizations after fetching from each:
+Compare processes across organizations after fetching from each. A list call returns 10 processes per page unless you add `per_page` or `without_pagination=true`, so without one of those the counts below cover only the first page.
 
 ```javascript
 const orgProcesses = pm.environment.get("ORG_PROCESSES") || {};
@@ -403,6 +403,7 @@ process_name,template_id,assignee,expected_status
 **Using data variables in tests**:
 
 ```javascript
+// The process must be fetched with ?with=tasks, or data.tasks is missing
 const expectedTasks = parseInt(pm.variables.get("expected_tasks"));
 const validationRules = JSON.parse(pm.variables.get("validation_rules") || '{}');
 
@@ -463,7 +464,7 @@ Structure your collection to mirror a full workflow, passing data between reques
 // Collection order:
 // 1. Authenticate
 // 2. Create process (POST /organizations/{org}/runs)
-// 3. Complete tasks (PUT /organizations/{org}/runs/{run}/tasks/{task})
+// 3. Complete tasks (POST /organizations/{org}/runs/{run}/completed-tasks with a task_id)
 // 4. Add comment
 // 5. Verify process complete
 
@@ -524,7 +525,7 @@ Postman monitors run collections on a schedule. Two things worth monitoring:
 pm.test("No stuck processes", function() {
     const processes = pm.response.json().data;
     const stuckCount = processes.filter(p => {
-        const hoursSinceUpdate = (Date.now() - new Date(p.updated_at)) / 3600000;
+        const hoursSinceUpdate = (Date.now() - new Date(p.last_updated)) / 3600000;
         return hoursSinceUpdate > 24 && p.status === 'active';
     }).length;
 

@@ -19,6 +19,8 @@ import { Tabs, TabItem } from '@astrojs/starlight/components';
 
 This endpoint soft-deletes (archives) a standalone one-off task. The task won't appear in default views, but its data is preserved. You can restore it later with `PUT /organizations/{org_id}/tasks/{task_id}/restore`.
 
+You don't have to be an administrator or the task's creator to archive it. [Permanent deletion](/products/pro/integrations/open-api/code-samples/tasks/delete-task/) is stricter.
+
 :::note
 This only works for **one-off tasks** (tasks without a `run_id`). To archive tasks within a process, archive the entire process run using `DELETE /organizations/{org_id}/runs/{run_id}`.
 :::
@@ -299,7 +301,11 @@ public class TallyfyTaskArchiver
 
 ## Response
 
-A successful request returns a `204 No Content` status with an empty response body. The task is soft-deleted: its `deleted_at` timestamp gets set, hiding it from default views while keeping all data intact.
+A successful request returns a `204 No Content` status with an empty response body. The task is soft-deleted: its `archived_at` timestamp gets set, hiding it from default views while keeping all data intact. `GET /organizations/{org_id}/tasks/{task_id}` still returns the task after that, with `archived_at` filled in.
+
+You'll get a `404` if the task doesn't exist, if it came from a process's template, or if it's already archived. A [top secret task](/products/pro/tracking-and-tasks/tasks/top-secret-tasks/) you can't see gives a `404` too. When you ask for [error codes](/products/pro/integrations/open-api/api-error-codes/), a task that's already archived gives a `409` with the code `ALREADY_ARCHIVED` instead.
+
+A one-off task that's linked to a process can't be archived on its own. The answer is a `400` with the message `Cannot delete linked tasks.`, or a `422` with the code `ARCHIVE_FAILED` if you ask for error codes. Unlink the task first with `DELETE /organizations/{org_id}/tasks/{task_id}/link-process`, or archive the whole process. If the task is in a process you can't open, you'll get a `403`.
 
 ## Related articles
 <CardGrid>

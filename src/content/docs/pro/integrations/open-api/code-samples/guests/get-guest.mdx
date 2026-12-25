@@ -1,8 +1,8 @@
 ---
 about_tallyfy: true
 description: Retrieve a specific guest's details by making a GET request to `/organizations/{org_id}/guests/{guest_email}`
-  with a URL-encoded email. You can also include completion statistics with the `with=stats`
-  query parameter.
+  with a URL-encoded email. The response holds the guest's profile, their details in your organization
+  and, when you're allowed to see it, their guest link.
 id: f3a4a62a9f803a7f5fba68ca7b3e6580
 lastUpdated: 2026-03-22
 sidebar:
@@ -24,6 +24,8 @@ This endpoint retrieves details for a specific guest, identified by their email 
 
 Replace `{org_id}` with your Organization ID and `{guest_email}` with the URL-encoded email address of the guest (e.g., `user%40example.com`).
 
+Tallyfy matches the email exactly, upper and lower case included, against the address it stored for the guest. Any member of your organization can call this endpoint.
+
 ### Headers
 
 | Header | Value | Required |
@@ -36,7 +38,7 @@ Replace `{org_id}` with your Organization ID and `{guest_email}` with the URL-en
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `with` | string | Include extra data. Use `stats` for guest completion statistics. |
+| `with` | string | Accepts `stats`, but this endpoint always returns `stats` empty. For each guest's completion numbers, call [List guests](/products/pro/integrations/open-api/code-samples/guests/list-guests/) with `with=stats`. |
 
 ### Code samples
 
@@ -389,12 +391,14 @@ A successful request returns a `201 Created` status code. You'll get a JSON obje
     "created_at": "2025-01-10T08:30:00Z",
     "deleted_at": null,
     "link": "https://go.tallyfy.com/...",
-    "stats": {}
+    "stats": []
   }
 }
 ```
 
-If the guest email isn't found or you lack permission, you'll get a `404 Not Found` or `403 Forbidden` error.
+The `link` field signs in as the guest, so it only appears for an administrator or for a member who shares work with the guest. That means a task assigned to the guest in a process you can open, or a one-off task of theirs you can see.
+
+If the email isn't a guest of your organization, you'll get a `404 Not Found` error with the message `Guest not found with email: {email}`. If you lack permission, you'll get a `403 Forbidden` error.
 
 ---
 
