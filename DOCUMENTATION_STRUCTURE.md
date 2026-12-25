@@ -1,4 +1,4 @@
-<!-- Last updated: 2026-12-03 14:16:35 -->
+<!-- Last updated: 2026-12-23 15:51:57 -->
 # Documentation Structure Guide
 
 This file provides a comprehensive overview of the documentation organization to help with navigation, updates, and content creation.
@@ -11,10 +11,10 @@ This file provides a comprehensive overview of the documentation organization to
 ├── answers/         (13 files)  - Tallyfy Answers AI search documentation
 ├── changelog/       (6 files)   - product changelog
 ├── denizen/         (2 files)   - Tallyfy Denizen localization documentation
-└── pro/             (706 files) - Tallyfy Pro main product documentation (90% of all content)
+└── pro/             (716 files) - Tallyfy Pro main product documentation (90% of all content)
 ```
 
-**Total**: 728 .mdx files across 148 directories
+**Total**: 738 .mdx files across 148 directories
 
 > Measured **2026-08-06**. These figures read 585 and 99 until then, having drifted 27% low, and
 > `changelog/` and `404.mdx` were missing from the tree entirely. Re-derive rather than trust:
@@ -27,9 +27,9 @@ This file provides a comprehensive overview of the documentation organization to
 Ordered by size, largest first, so the biggest areas are the ones you see.
 
 ```
-pro/                                   (706 files)
-├── integrations/          (296 files) - Third-party connections
-│   ├── open-api/          (81 files)  - REST API documentation
+pro/                                   (716 files)
+├── integrations/          (299 files) - Third-party connections
+│   ├── open-api/          (84 files)  - REST API documentation
 │   ├── vendors/           (46 files)  - Per-vendor integration guides
 │   ├── middleware/        (43 files)  - Zapier, Make, Power Automate, Workato, Celigo
 │   ├── analytics/         (20 files)  - Analytics and reporting tools
@@ -47,7 +47,7 @@ pro/                                   (706 files)
 │   ├── interactive-email-actions/ (1 file)
 │   └── (3 files sit directly in integrations/)
 │
-├── changelog/             (129 files) - Release notes (date-organized)
+├── changelog/             (130 files) - Release notes (date-organized)
 │
 ├── documenting/           (87 files)  - Creating and managing content
 │   ├── templates/         (62 files)  - Process templates and blueprints
@@ -57,19 +57,19 @@ pro/                                   (706 files)
 │   ├── groups/            (2 files)   - User groups
 │   └── (1 file sits directly in documenting/)
 │
-├── tracking-and-tasks/    (54 files)  - Process execution and monitoring
-│   ├── tasks/             (23 files)  - Individual task management
+├── tracking-and-tasks/    (55 files)  - Process execution and monitoring
+│   ├── tasks/             (24 files)  - Individual task management
 │   ├── processes/         (13 files)  - Launched process management
 │   ├── tracker-view/      (9 files)   - Process tracking dashboard
 │   ├── tasks-view/        (3 files)   - Task dashboard and filtering
 │   └── (6 files sit directly in tracking-and-tasks/)
 │
-├── tutorials/             (50 files)  - Guided walkthroughs
-├── miscellaneous/         (32 files)  - Support, troubleshooting, general topics
+├── tutorials/             (51 files)  - Guided walkthroughs
+├── miscellaneous/         (34 files)  - Support, troubleshooting, general topics
 │
-├── settings/              (32 files)  - Configuration and preferences
-│   ├── billing/           (11 files)  - Plans, invoices, payment
-│   ├── org-settings/      (10 files)  - Organization-wide settings
+├── settings/              (34 files)  - Configuration and preferences
+│   ├── billing/           (12 files)  - Plans, invoices, payment
+│   ├── org-settings/      (11 files)  - Organization-wide settings
 │   ├── personal-settings/ (10 files)   - Individual user settings
 │   └── (1 file sits directly in settings/)
 │
@@ -147,9 +147,9 @@ grep -r "form\|field\|data\|variable" /src/content/docs/pro --include="*.mdx"
 
 ### Most Commonly Updated Areas
 1. **Templates & Workflows**: `pro/documenting/templates/` (62 files)
-2. **Task Management**: `pro/tracking-and-tasks/tasks/` (23 files)
+2. **Task Management**: `pro/tracking-and-tasks/tasks/` (24 files)
 3. **Process Management**: `pro/tracking-and-tasks/processes/` (13 files)
-4. **Integrations**: `pro/integrations/` (296 total files; per-vendor guides live under
+4. **Integrations**: `pro/integrations/` (299 total files; per-vendor guides live under
    `pro/integrations/vendors/` and `pro/integrations/middleware/[vendor]/`, not `pro/integrations/[vendor]/`)
 5. **User Management**: `pro/documenting/members/` + `pro/documenting/guests/` (16 files)
 
