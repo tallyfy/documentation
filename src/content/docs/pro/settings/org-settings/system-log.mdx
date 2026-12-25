@@ -61,12 +61,12 @@ Captures events that happen inside Tallyfy's backend on behalf of your organizat
 | Category | What it captures |
 |----------|------------------|
 | Webhook | Outgoing webhook calls Tallyfy makes to your endpoints (success and failure, with HTTP status). |
-| Email | Attempts to send an email that failed. Sent and delivered emails are in the Email log. |
+| Email | Attempts to send an email that failed, including one that worked on a retry. It also has summaries of digest runs, and task emails held back from guests who turned them off. Sent and delivered emails are in the Email log. |
 | Billing | Recurly payment outcomes and subscription state changes. |
 | Security | Failed login attempts, password resets, role changes, email-address changes, and "made public" actions on blueprints and kickoff forms. |
 | Process | Auto-archive and auto-complete actions performed by Tallyfy's bot user against your processes and tasks. |
-| Auth | Successful sign-ins, and the approval and access token an outside AI app gets when someone connects it to your organization. Security records the attempts that failed; Auth records the ones that worked. |
-| Audit access | Who opened or exported one of the three logs. |
+| Auth | Successful sign-ins with a password, Google or Microsoft, and the approval and access token an outside AI app gets when someone connects it to your organization. A sign-in through SSO isn't recorded. Security records the attempts that failed; Auth records the ones that worked. |
+| Audit access | Who opened or exported one of the three logs, or opened [Vault's usage view](/products/pro/integrations/vault/admin-key-management/#what-you-can-see-as-an-admin). |
 
 #### Events in the System log
 
@@ -79,7 +79,7 @@ The log can also show events that this list doesn't name.
 | `webhook_failed` | Webhook | A webhook failed and Tallyfy gave up after 3 attempts. The row shows the destination host and the HTTP status (0 when Tallyfy couldn't connect), not the full URL. |
 | `webhook_blocked` | Webhook | Tallyfy refused a webhook URL as unsafe or unresolvable, so nothing was sent. |
 | `email_send_failed` | Email | Server-side send attempt failed before reaching the email provider. |
-| `smtp_send_failed` | Email | The configured SMTP transport rejected the message. |
+| `smtp_send_failed` | Email | Your organization's own SMTP server refused Tallyfy's login. |
 | `billing_payment_succeeded` | Billing | Recurly confirmed a successful charge. |
 | `billing_payment_failed` | Billing | Recurly rejected a charge. The reason from Recurly is visible in the row. |
 | `billing_subscription_created` | Billing | A new subscription was created for the org. |
@@ -94,10 +94,10 @@ The log can also show events that this list doesn't name.
 | `kickoff_form_made_public` | Security | A kickoff form was published publicly. |
 | `process_auto_archived` | Process | Tallyfy's bot user auto-archived a completed process per your archive policy. |
 | `task_auto_completed` | Process | Tallyfy's bot user auto-completed a task per your auto-complete rules. |
-| `login_succeeded` | Auth | A user signed in successfully. |
+| `login_succeeded` | Auth | A user signed in with a password, Google or Microsoft. A sign-in through SSO isn't recorded. |
 | `consent_approved` | Auth | A user approved an outside AI app's request for access to your organization. |
 | `token_issued` | Auth | An access token was issued to an outside AI app after consent. |
-| `system_log_viewed` | Audit access | Someone opened or exported one of the three logs. The row names the person. It doesn't say which log it was or which filters they used. |
+| `system_log_viewed` | Audit access | Someone opened or exported one of the three logs, or opened Vault's usage view. The row names the person. It doesn't say which of these they opened or which filters they used. |
 
 #### What a webhook row tells you
 
@@ -119,8 +119,8 @@ Per-recipient delivery and engagement events from Mailgun, the email provider Ta
 | **Failed** (`email_failed`) | The receiving server refused the message for good, such as when the address doesn't exist, and Mailgun stopped trying. After some of these failures, later emails to the same address fail straight away too. | Check the address for a typo. If it's right, ask the person's IT team to [allowlist Tallyfy's emails](/products/pro/miscellaneous/support/not-receiving-emails-from-tallyfy-how-to-troubleshoot/#allowlisting-guides-for-it-teams). Then [contact Tallyfy support](/products/pro/miscellaneous/support/how-can-i-contact-tallyfys-support-team/) to have the address cleared. |
 | **Unsubscribed** (`email_unsubscribed`) | The recipient clicked the unsubscribe link. | If they still need Tallyfy's emails, [contact Tallyfy support](/products/pro/miscellaneous/support/how-can-i-contact-tallyfys-support-team/). |
 | **Marked as spam** (`email_complained`) | The recipient marked the message as spam in their mail app. | Their mail app may now put Tallyfy's emails in spam. Ask them to find one and mark it as not spam. |
-| **Send failed** (`email_send_failed`) | Tallyfy couldn't hand the message to Mailgun, so it wasn't sent. This is rare. | [Contact Tallyfy support](/products/pro/miscellaneous/support/how-can-i-contact-tallyfys-support-team/). |
-| **SMTP send failed** (`smtp_send_failed`) | Your organization's own [SMTP server](/products/pro/integrations/email/how-to-set-up-custom-smtp-in-tallyfy/), if you set one up, refused the message. | Ask your IT team to check that server and its settings in Tallyfy. |
+| **Send failed** (`email_send_failed`) | Tallyfy couldn't hand the message to Mailgun, or to your own SMTP server if you set one up, so it wasn't sent. This is rare. | If you set up your own SMTP server, check it first. Otherwise, [contact Tallyfy support](/products/pro/miscellaneous/support/how-can-i-contact-tallyfys-support-team/). |
+| **SMTP send failed** (`smtp_send_failed`) | Your organization's own [SMTP server](/products/pro/integrations/email/how-to-set-up-custom-smtp-in-tallyfy/), if you set one up, refused Tallyfy's login. This event is in the System log. Here, the same email shows as **Send failed**. | Ask your IT team to check that server and its settings in Tallyfy. |
 
 Before 22 August 2026, the log recorded every failed delivery as **Failed**, even when Mailgun went on to try again.
 
@@ -195,7 +195,7 @@ If you want to hide pre-auth events from a search, turn off **Include pre-authen
 
 ### Who viewed the log
 
-Every time someone opens or exports one of the three logs, Tallyfy records a `system_log_viewed` event. It shows up in the System log under the **Audit access** category, with the user and the time. It doesn't say which log it was or which filters they used. Pick **Audit access** under **Category** to see log reads on their own.
+Every time someone opens or exports one of the three logs, or opens Vault's usage view, Tallyfy records a `system_log_viewed` event. It shows up in the System log under the **Audit access** category, with the user and the time. It doesn't say which of these they opened or which filters they used. Pick **Audit access** under **Category** to see these events on their own.
 
 This record of log views is visible to all Administrators and exports normally with CSV.
 
