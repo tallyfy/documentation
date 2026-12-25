@@ -2,9 +2,9 @@
 about_tallyfy: true
 description: Tallyfy integrates with Microsoft Entra ID (formerly Azure Active Directory)
   for SAML single sign-on. An admin creates an enterprise app in Entra ID, and Tallyfy
-  support turns SSO on with its metadata, so users sign in automatically.
+  support turns SSO on with the app's details, so users sign in automatically.
 id: 48968155ce4f1add2efe9138508b969d
-lastUpdated: 2026-12-14
+lastUpdated: 2026-12-25
 sidebar:
   order: 1
 title: Integrate Microsoft Entra ID SSO
@@ -17,10 +17,10 @@ import { Audience } from "~/components";
 
 ## Connect Microsoft Entra ID for single sign-on
 
-Connect Microsoft Entra ID (formerly Azure Active Directory) to Tallyfy. Your users get automatic login and account creation - no separate passwords needed.
+Your users get automatic login and account creation with Microsoft Entra ID (formerly Azure Active Directory) - no separate passwords needed.
 
 :::note[How SSO is set up today]
-Tallyfy support sets up SSO for you today. [Contact support](/products/pro/miscellaneous/support/how-can-i-contact-tallyfys-support-team/) and they'll send you the Tallyfy values to enter in Entra ID. You create the enterprise app in Entra ID, then send back its issuer, SSO URL and X.509 certificate, or its metadata, and support turns SSO on. The **Settings > Organization > Security** screens, domain verification and SCIM described on this page are part of the new Tallyfy app, which customers can't use yet.
+Tallyfy support sets up SSO for you today. [Contact support](/products/pro/miscellaneous/support/how-can-i-contact-tallyfys-support-team/) and they'll send you the Tallyfy values to enter in Entra ID. You create the enterprise app in Entra ID, then send back its issuer, SSO URL and X.509 certificate, and support turns SSO on. The **Settings > Organization > Security** screens, domain verification and SCIM described on this page are part of the new Tallyfy app, which customers can't use yet.
 :::
 
 ### Requirements
@@ -37,7 +37,7 @@ Tallyfy support sets up SSO for you today. [Contact support](/products/pro/misce
 
 ## How SSO setup works
 
-Today you set up Microsoft Entra ID, and Tallyfy support does the Tallyfy side. In the new Tallyfy app you'll configure both yourself, and the Tallyfy SSO wizard is where you copy the SP values out and paste the Entra metadata back in.
+Today you set up Microsoft Entra ID, and Tallyfy support does the Tallyfy side. In the new Tallyfy app you'll configure both yourself, and the Tallyfy SSO wizard is where you copy the SP values out and enter the Entra details back in.
 
 ```d2
 # One-time SSO setup across Entra ID and Tallyfy
@@ -46,8 +46,8 @@ App: "Entra ID:\ncreate enterprise app"
 SP: "Tallyfy SSO wizard:\ncopy SP values"
 SAML: "Entra ID: paste them\ninto SAML settings"
 Attr: "Entra ID:\nset user attributes"
-Meta: "Entra ID:\ncopy metadata URL"
-Paste: "Tallyfy SSO wizard:\npaste metadata"
+Meta: "Entra ID: copy the\nsign-in details"
+Paste: "Tallyfy SSO wizard:\nenter the Entra details"
 Test: "Tallyfy SSO wizard:\ntest, then enable"
 App -> SP -> SAML -> Attr -> Meta -> Paste -> Test
 ```
@@ -67,8 +67,7 @@ Open -> Redirect -> Creds -> Check -> Assert -> In
 ```
 
 **Key points:**
-- The first diagram is the one-time setup across Tallyfy and Entra ID, and Tallyfy support does the Tallyfy steps for you today
-- The second diagram shows what happens every time someone logs in
+- In the first diagram, Tallyfy support does the Tallyfy steps for you today
 - Today you contact Tallyfy support to turn SSO on
 
 ### Phase 1: Create enterprise application
@@ -161,23 +160,23 @@ Your final attribute config should look like this:
 
 #### Get Microsoft Entra ID SAML information
 
-You need your Entra metadata. The simplest path is the metadata URL:
+You need three values from Entra ID:
 
 <Steps>
 1. Go to the **Set up** section (it's the SAML signing certificate area).
-2. Copy the **App Federation Metadata Url**. Tallyfy can fetch this directly.
-3. If you'd rather provide the values by hand, also copy the **Login URL** and **Microsoft Entra ID Identifier**, and download the **Certificate (Base64)**.
+2. Copy the **Login URL** and the **Microsoft Entra ID Identifier**, and download the **Certificate (Base64)**.
 
     ![Microsoft Entra ID SAML setup section with Login URL and certificate download](https://screenshots.tallyfy.com/azuresso-12.png)
 </Steps>
 
-#### Paste the metadata into Tallyfy
+#### Enter the Entra details in Tallyfy
 
-Back in the Tallyfy SSO wizard (**Settings > Organization > Security > SSO**), move to the **Enter IdP details** step:
+Back in the Tallyfy SSO wizard (**Settings > Organization > Security > SSO**), fill in the boxes under **Enter details**:
 
 <Steps>
-1. **Metadata URL** - paste the **App Federation Metadata Url**. Tallyfy fetches and parses it. Easiest option.
-2. **Manual entry** - enter the **Login URL**, the **Microsoft Entra ID Identifier**, and the **Certificate** instead.
+1. **IdP entity ID (issuer)** - the **Microsoft Entra ID Identifier**
+2. **IdP SSO URL** - the **Login URL**
+3. **IdP signing certificate (X.509)** - open the **Certificate (Base64)** file in a text editor and paste all of its text, including the BEGIN and END lines
 
     ![Tallyfy SAML configuration screen](https://screenshots.tallyfy.com/azuresso-13.png)
 </Steps>
@@ -185,8 +184,8 @@ Back in the Tallyfy SSO wizard (**Settings > Organization > Security > SSO**), m
 #### Test and enable
 
 <Steps>
-1. Run the wizard's **Test connection** step and fix anything it flags.
-2. Once the test passes and you have a verified domain, click **Enable** to turn SSO on.
+1. Click **Test and save**, and fix anything it flags. When the test passes, Tallyfy saves the details too.
+2. Once the test passes and you have a verified domain, click **Enable SSO**.
 
     ![SAML activation toggle in Tallyfy settings](https://screenshots.tallyfy.com/azuresso-14.png)
 </Steps>
@@ -230,7 +229,7 @@ SAML signs people in. SCIM keeps your directory in sync. With Entra provisioning
 To map Entra groups to Tallyfy roles, provision groups whose names match Tallyfy's reserved group names (for example `tallyfy-admins`). Full details are in [SCIM provisioning](/products/pro/integrations/authentication/scim-provisioning/).
 
 :::note[Advanced integration]
-Microsoft Entra ID's OAuth 2.0 and On-Behalf-Of token exchange work with AI systems. Microsoft unified its identity products under the Entra brand, improving multicloud support. Learn about [enterprise SSO patterns with MCP servers](/products/pro/integrations/mcp-server/sso-authentication/) to extend your Entra ID identity management to AI-powered workflow automation.
+Learn about [enterprise SSO patterns with MCP servers](/products/pro/integrations/mcp-server/sso-authentication/) to extend your Entra ID identity management to AI-powered workflow automation.
 :::
 
 import { CardGrid, LinkTitleCard } from "~/components";

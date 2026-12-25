@@ -4,7 +4,7 @@ description: Tallyfy includes free SSO on any paid plan with support for Microso
   Entra ID, Google Workspace, Okta, OneLogin, JumpCloud, and any SAML 2.0 provider.
   Today Tallyfy support sets it up for you and can turn on SSO-only login.
 id: 7faeab864f7856efac783cc546282977
-lastUpdated: 2026-12-12
+lastUpdated: 2026-12-25
 sidebar:
   order: 1
 title: Authentication and SSO
@@ -19,12 +19,12 @@ import { Audience } from "~/components";
 Tallyfy includes free Single Sign-On (SSO) on any paid plan. Today, Tallyfy support sets it up for you. Your team then logs in with existing corporate credentials from Microsoft Entra ID, Google Workspace, Okta, OneLogin, JumpCloud, or any SAML 2.0 provider.
 
 :::note[How SSO is set up today]
-[Contact support](/products/pro/miscellaneous/support/how-can-i-contact-tallyfys-support-team/) to set up SSO. Support sends you the Tallyfy values to enter in your identity provider. You send back its issuer, SSO URL and X.509 certificate, or its metadata, and support turns SSO on. Support can also turn on SSO-only login, which blocks email and password logins. Once SSO is on, an administrator picks the role new members get, under **Set the default role for new members** in your organization settings.
+[Contact support](/products/pro/miscellaneous/support/how-can-i-contact-tallyfys-support-team/) to set up SSO. Support sends you the Tallyfy values to enter in your identity provider. You send back its issuer, SSO URL and X.509 certificate, and support turns SSO on. Support can also turn on SSO-only login. The members it covers then can't sign in with an email and a password on the sign-in page. Once SSO is on, an administrator picks the role new members get, under **Set the default role for new members** in your organization settings.
 
 The self-serve setup the rest of this page describes, under **Settings > Organization > Security** with domain verification and SCIM directory sync, is part of the new Tallyfy app, which customers can't use yet.
 :::
 
-In the new Tallyfy app there's more than just login. You verify your email domain by DNS so a connection you set up yourself signs in only people on your domains, sync your whole directory with SCIM so people are added and removed automatically, and enforce SSO-only access that blocks email and password logins. Enforcement has no password fallback, even for owners and admins, so plan how you'd get back in if your identity provider goes down.
+In the new Tallyfy app, you verify your email domain by DNS so a connection you set up yourself signs in only people on your domains, sync your whole directory with SCIM so people are added and removed automatically, and enforce SSO-only access. The members it covers then can't sign in with an email and a password on the sign-in page. That includes owners and admins, so plan how you'd get back in if your identity provider goes down.
 
 ### Where to set it up
 
@@ -39,31 +39,31 @@ In the new Tallyfy app, everything lives in one place. Sign in as an administrat
 | **Access control** | Manage Tallyfy permissions from your identity provider |
 | **Auto-provisioning** | New users on a verified domain get Tallyfy accounts on first SSO login, unless SCIM is on |
 | **Directory sync** | SCIM adds, updates, and deactivates users automatically from your IdP |
-| **Consistent policies** | Same password complexity and session rules across all systems |
 | **Less IT overhead** | No more Tallyfy-specific password resets |
 
 ### Set up SSO yourself
 
 The SSO wizard walks you through it in four steps. You don't need to write any XML by hand.
 
-1. **Pick your identity provider.** Choose Okta, Microsoft Entra ID, Google Workspace, OneLogin, JumpCloud, generic SAML, or generic OIDC. Tallyfy shows you the exact SP values to copy into your IdP (the ACS URL and entity ID).
-2. **Enter your IdP details.** Use one of the three methods below.
-3. **Test the connection.** Tallyfy validates your metadata and certificate before it lets you go live, so you catch problems early instead of during a real login.
+1. **Pick your identity provider.** Choose Okta, Microsoft Entra ID, Google Workspace, OneLogin, JumpCloud, or generic SAML. Tallyfy shows you the exact SP values to copy into your IdP (the ACS URL and entity ID).
+2. **Enter your IdP details.** Fill in the values listed below.
+3. **Test the connection.** Click **Test and save**. Tallyfy checks the details you entered, the certificate included, and saves them only when every check passes. It doesn't contact your identity provider, so the proof is a real sign-in once SSO is on.
 4. **Turn it on.** Once the test passes and you have a verified domain, enable the connection. People on your verified domains can sign in through SSO right away.
 
 Pick the per-IdP guide further down for screenshots and the exact field names in your provider.
 
-### Three ways to connect your identity provider
+### What you copy from your identity provider
 
-When you reach the "enter IdP details" step, Tallyfy gives you three ways to hand over your provider's SAML metadata. They all end up in the same place, so use whichever your IdP makes easiest.
+When you reach **Enter details**, copy each of these values from your identity provider into its box.
 
-| Method | When to use it | What you paste |
-|--------|----------------|----------------|
-| **Metadata URL** | Your IdP publishes a metadata link (most do). The easiest option. | The URL. Tallyfy fetches and parses it for you. |
-| **XML paste** | Your IdP gives you a metadata file to download. | The full metadata XML, pasted into the box. |
-| **Manual entry** | You'd rather type the values, or your IdP doesn't export metadata. | The sign-in URL, issuer/entity ID, and signing certificate. |
+| Box in Tallyfy | What goes in it |
+|----------------|-----------------|
+| **IdP entity ID (issuer)** | The name your provider gives itself, often a web address. |
+| **IdP SSO URL** | The address where people sign in to your provider. |
+| **IdP signing certificate (X.509)** | Your provider's signing certificate. Paste all of its text, including the BEGIN and END lines. |
+| **IdP single logout URL (optional)** | Leave it empty unless your provider uses single logout. |
 
-With the metadata URL method, Tallyfy can re-read your IdP's metadata later, which helps when your provider rotates its signing certificate.
+Tallyfy holds one signing certificate at a time, and a test that passes saves the new one at once. So when your provider switches to its new certificate, click **Replace certificate**, paste in the new one and click **Test and save**. If Tallyfy support set up your connection, as it does for everyone today, send support the new certificate instead.
 
 ### Verify your domain first
 
@@ -75,23 +75,16 @@ Domain verification is its own short setup. See [Domain verification](/products/
 
 SCIM connects Tallyfy to your identity provider's directory so user accounts stay in sync without anyone clicking around. When someone joins a group in your IdP, they get a Tallyfy account. When they leave, their Tallyfy access is removed and the seat frees up. SCIM comes with Tallyfy's new seat-based billing, which is rolling out.
 
-Turn it on under **Settings > Organization > Security > SCIM**. See [SCIM provisioning](/products/pro/integrations/authentication/scim-provisioning/) for how to generate the token and map IdP groups to Tallyfy roles.
+You can't turn it on yet, because SCIM is part of the new Tallyfy app. See [SCIM provisioning](/products/pro/integrations/authentication/scim-provisioning/) for how to generate the token and map IdP groups to Tallyfy roles.
 
 ### SSO as replacement for e-signatures
 
-SSO authentication creates audit trails that can replace e-signature tools for internal approvals.
+For internal approvals, you can use SSO instead of an e-signature tool. Tallyfy logs each approval with a timestamp, under the member who was signed in.
 
 **Why skip traditional e-signatures for internal use?**
-- Extra cost per signature/user
-- Separate system to manage
-- Workflow interruption - users leave Tallyfy, sign elsewhere, then return
-
-**SSO-based approvals give you:**
-- **No extra cost** - included with paid Tallyfy plans
-- **Identity verification** - corporate SSO confirms the approver's identity
-- **Audit trail** - every approval logged with timestamp and user identity
-- **No context switching** - approvers complete tasks without leaving Tallyfy
-- **Legal compliance** - meets requirements for internal corporate approvals in most jurisdictions
+- They cost extra per signature or per user. SSO-based approvals are included with paid Tallyfy plans.
+- They're a separate system to manage.
+- Your users leave Tallyfy, sign elsewhere, then return. With SSO, approvers complete the task without leaving Tallyfy.
 
 **Common use cases:** purchase orders, policy acknowledgments, budget authorizations, project sign-offs, compliance confirmations, HR approvals.
 
@@ -101,8 +94,6 @@ Create a dedicated "Approval" task type in your templates with:
 2. Required Yes/No form field for the approval decision
 3. Required text field for approval comments/conditions
 4. Automatic email notification upon completion
-
-This creates a timestamped, authenticated approval record without external e-signature tools.
 :::
 
 :::note[When you still need traditional e-signatures]
@@ -189,12 +180,10 @@ Identity platform for businesses using Gmail, Drive, and other Google tools.
 [**Google Workspace Setup Guide →**](/products/pro/integrations/authentication/how-to-integrate-google-suite-samlsso-with-tallyfy/)
 
 #### Okta
-Cloud-based identity service for enterprise SSO.
 
 [**Okta Setup Guide →**](/products/pro/integrations/authentication/how-to-integrate-okta-samlsso-with-tallyfy/)
 
 #### OneLogin
-Identity and access management with SSO capabilities.
 
 [**OneLogin Setup Guide →**](/products/pro/integrations/authentication/how-to-integrate-onelogin-samlsso-with-tallyfy/)
 
@@ -204,11 +193,11 @@ Cloud directory platform with SAML-based SSO.
 [**JumpCloud Setup Guide →**](/products/pro/integrations/authentication/how-to-integrate-jumpcloud-samlsso-with-tallyfy/)
 
 #### Other SAML 2.0 providers
-Any SAML 2.0-compatible identity provider works. Pick the **Generic SAML** option in the wizard and use the metadata URL or XML paste method. OIDC providers work too via the **Generic OIDC** option. If your provider does something unusual, [Tallyfy support](/products/pro/miscellaneous/support/how-can-i-contact-tallyfys-support-team/) can help you check compatibility.
+Any SAML 2.0-compatible identity provider works. Pick the **Generic SAML 2.0** option in the wizard, then enter your provider's entity ID, SSO URL and signing certificate. If your provider does something unusual, [Tallyfy support](/products/pro/miscellaneous/support/how-can-i-contact-tallyfys-support-team/) can help you check compatibility.
 
 ### Requirements for SSO setup
 
-- **A paid plan** - SSO and SCIM are available on any active paid plan
+- **A paid plan** - SSO is available on any active paid plan
 - **Admin access** in both Tallyfy and your identity provider
 - **A verified domain** before you turn SSO on or enforce it, because your connection signs in only people on your verified domains
 - **Attribute mapping** - email, first name, and last name fields from your identity provider to Tallyfy
@@ -222,10 +211,9 @@ If you're using [MCP servers](/products/pro/integrations/mcp-server/) for AI wor
 
 1. Sign in as an administrator and open **Settings > Organization > Security > SSO**
 2. Pick the setup guide for your identity provider above and follow it alongside the wizard
-3. Configure the identity provider side, then paste your metadata into Tallyfy
-4. Verify your domain, run the connection test, then enable SSO
-5. (Optional) Turn on SCIM and switch on enforcement
-6. Test with users from different departments and roles, then tell your team about the new login
+3. Verify your domain, run the connection test, then enable SSO
+4. (Optional) Turn on SCIM and switch on enforcement
+5. Test with users from different departments and roles, then tell your team about the new login
 
 ### Troubleshooting authentication issues
 
