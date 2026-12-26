@@ -26,7 +26,7 @@ Settings merge across six scopes. Later scopes win for single values, so the lis
 3. **Project**: settings in a workspace's `.tallyfy` folder, committed and shared with teammates.
 4. **Local**: your personal overrides for one workspace, kept out of version control.
 5. **Flags**: whatever you pass on the command line, including `--settings` with a JSON file or inline JSON.
-6. **Managed**: policy your company sets centrally. It outranks everything.
+6. **Managed**: policy your company sets centrally. For single values and deny rules, it outranks every other scope.
 
 Two merge behaviors matter. Single values (like the default output format) simply get overridden by the stronger scope. List values (permissions, hooks, and MCP servers) merge across scopes instead, so a project can add rules without erasing yours.
 
@@ -48,15 +48,15 @@ Every rule names a resource and a verb, like Task(complete) or Blueprint(delete)
 
 The answer to an approve or reject task has its own verbs, Task(approve) and Task(reject). A deny or ask rule for Task(complete) covers both of them too. An allow rule for Task(complete) doesn't.
 
-This is how you give a shared automation account a narrow job: allow the two verbs it needs, deny the rest, and sleep fine. A ready-made read-only example lives in the [CI/CD approval gates](/products/pro/integrations/cli/ci-cd-approval-gates/) guide.
+This is how you give a shared automation account a narrow job: allow the two verbs it needs, set `defaultMode` to `deny`, and sleep fine. A ready-made read-only example lives in the [CI/CD approval gates](/products/pro/integrations/cli/ci-cd-approval-gates/) guide.
 
 ### Managed policy for IT teams
 
-The managed scope is for company-wide policy: it can force which organization the CLI targets and lock permission rules so individual users can't loosen them. Because managed sits above every other scope, a laptop's local settings can never override it.
+The managed scope is for company-wide policy: it can force which organization the CLI targets and set permission rules for everyone. A laptop's local settings can never override a managed deny rule. To lock a machine down, an administrator sets `permissions.allowManagedRulesOnly` to `true` in the managed settings. Then only a managed rule can allow an action, even a read.
 
 ### Hooks and workspace trust
 
-Hooks are your own scripts that run around CLI commands, and they can block a command from running at all. A blocked command exits with code 8, so automation notices.
+Hooks are your own scripts that run around the commands that launch, complete, archive, delete, and import, and they can block a command from running at all. A blocked command exits with code 8, so automation notices.
 
 On Windows, a hook that names a program without a path gets it from your `PATH`, not from the current folder. Write `.\name` or its full path.
 
