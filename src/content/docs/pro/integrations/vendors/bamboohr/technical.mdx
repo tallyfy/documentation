@@ -16,7 +16,7 @@ import { CardGrid, LinkTitleCard } from "~/components";
 
 Connect BambooHR to Tallyfy and your HR events can start the right process on their own. Hire someone, and Tallyfy kicks off an onboarding run. Change their job, and it starts a role-change run. When they leave, it handles offboarding. Tallyfy pulls the person's details straight from BambooHR, so names, emails, and start dates aren't typed again. (For the plain overview, see the [BambooHR integration](/products/pro/integrations/vendors/bamboohr/) page.)
 
-You can set this up three ways: have your system call BambooHR's API directly, listen for BambooHR's webhooks[^1], or check for changes on a schedule. Rather not write code? No-code tools like Zapier, Make, Merge, and Finch can connect the two for you.
+You can set this up three ways: have your system call BambooHR's API directly, listen for BambooHR's webhooks[^1], or check for changes on a schedule. Rather not write code? No-code tools like Zapier and Make can connect the two for you.
 
 ## For developers
 
@@ -28,9 +28,12 @@ Fetch employee data from BambooHR, then launch a Tallyfy process with that data:
 
 ```javascript
 const handleBambooHREmployee = async (employeeId) => {
+  // Name every field you need: without `fields`, BambooHR returns only the ID
+  const fields = 'firstName,lastName,workEmail,department,location,jobTitle,supervisor,hireDate';
+
   // Fetch employee from BambooHR
   const employee = await fetch(
-    `https://api.bamboohr.com/api/gateway.php/${subdomain}/v1/employees/${employeeId}`,
+    `https://${subdomain}.bamboohr.com/api/v1/employees/${employeeId}?fields=${fields}`,
     {
       headers: {
         'Authorization': `Basic ${Buffer.from(apiKey + ':x').toString('base64')}`,
@@ -71,60 +74,73 @@ const handleBambooHREmployee = async (employeeId) => {
 };
 ```
 
+BambooHR returns only the job values already in effect. For someone who hasn't started yet, add `&onlyCurrent=false` to the request to include future-dated ones.
+
 The `prerun` object is keyed by each kick-off field's timeline ID, a 32-character hex string. You'll find it as the `id` on each entry of the `prerun` array returned by `GET /organizations/{org_id}/checklists/{checklist_id}`. Don't use the `alias` sitting next to it - alias keys never match, and Tallyfy drops unmatched keys silently, so the process launches successfully with that field left blank.
 
 Each `prerun` value's shape depends on the field type. The per-type list lives on [Launch process](/products/pro/integrations/open-api/code-samples/processes/launch-process/).
 
 ### Webhook integration
 
-BambooHR webhooks use SHA-256 HMAC signatures. You'll need to verify every incoming request before processing it:
+To create the webhook, go to **Account Settings > Webhooks** in BambooHR and pick the **Event-Based** payload in JSON, which this code expects. Generate a private key there too, because BambooHR only signs requests for a webhook that has one.
+
+BambooHR webhooks use SHA-256 HMAC signatures, calculated over the raw request body followed by the timestamp header. You'll need to verify every incoming request before processing it:
 
 ```javascript
 const express = require('express');
 const crypto = require('crypto');
 const app = express();
 
-app.post('/bamboohr-webhook', express.raw({ type: '*/*' }), async (req, res) => {
-  const signature = req.headers['x-bamboohr-signature'];
-  const expected = crypto
-    .createHmac('sha256', process.env.BAMBOOHR_WEBHOOK_SECRET)
-    .update(req.body)
-    .digest('hex');
+// Use the aliases that GET /api/v1/webhooks/monitor_fields returns for your account
+const JOB_FIELDS = ['jobTitle', 'department', 'location'];
+const STATUS_FIELDS = ['employmentStatus'];
 
-  if (signature !== expected) {
+app.post('/bamboohr-webhook', express.raw({ type: '*/*' }), async (req, res) => {
+  const signature = Buffer.from(req.headers['x-bamboohr-signature'] || '');
+  const timestamp = req.headers['x-bamboohr-timestamp'] || '';
+  const expected = Buffer.from(
+    crypto
+      .createHmac('sha256', process.env.BAMBOOHR_WEBHOOK_SECRET)
+      .update(req.body)
+      .update(timestamp)
+      .digest('hex')
+  );
+
+  if (signature.length !== expected.length || !crypto.timingSafeEqual(signature, expected)) {
     return res.status(401).send('Invalid signature');
   }
 
-  const { type, employees } = JSON.parse(req.body);
+  // Save the event here, then reply before the slow work so BambooHR does not send it again
+  res.status(200).send('OK');
 
-  for (const employeeId of employees) {
-    switch (type) {
-      case 'employee':
-        await launchOnboardingWorkflow(employeeId);
-        break;
-      case 'job_information':
-        await launchRoleChangeWorkflow(employeeId);
-        break;
-      case 'employment_status':
-        await handleStatusChange(employeeId);
-        break;
+  const { type, data } = JSON.parse(req.body);
+  const changed = data.changedFields || [];
+
+  if (type === 'employee.created') {
+    await launchOnboardingWorkflow(data.employeeId);
+  } else if (type === 'employee.updated') {
+    if (changed.some((field) => STATUS_FIELDS.includes(field))) {
+      await handleStatusChange(data.employeeId);
+    }
+    if (changed.some((field) => JOB_FIELDS.includes(field))) {
+      await launchRoleChangeWorkflow(data.employeeId);
     }
   }
-
-  res.status(200).send('OK');
 });
 ```
 
+BambooHR waits up to 30 seconds for a reply. If none comes, or your server returns a 500-level error, it tries again up to five times. A repeated event can start a second process, so store the events you've handled and skip repeats.
+
 ### Polling for changes
 
-If your system can't receive webhooks, BambooHR supports change reports you can poll on a schedule:
+If your system can't receive webhooks, BambooHR has an endpoint that lists changed employees, which you can poll on a schedule:
 
 ```javascript
 const pollBambooHRChanges = async () => {
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
 
   const changes = await fetch(
-    `https://api.bamboohr.com/api/gateway.php/${subdomain}/v1/employees/changed?since=${since}`,
+    `https://${subdomain}.bamboohr.com/api/v1/employees/changed?since=${encodeURIComponent(since)}`,
     {
       headers: {
         'Authorization': `Basic ${Buffer.from(apiKey + ':x').toString('base64')}`,
@@ -133,7 +149,9 @@ const pollBambooHRChanges = async () => {
     }
   ).then(res => res.json());
 
-  for (const employee of changes.employees) {
+  // `employees` is an object keyed by employee ID, not an array
+  for (const employee of Object.values(changes.employees)) {
+    // action is Inserted, Updated or Deleted
     await processEmployeeChange(employee.id, employee.action);
   }
 };
@@ -159,7 +177,7 @@ Common BambooHR fields mapped to Tallyfy kick-off form fields. The Tallyfy colum
 
 ### Authentication
 
-BambooHR uses HTTP Basic auth - the API key is the username and `x` is the password:
+BambooHR uses HTTP Basic auth - the API key is the username and `x` is the password. The key sees only the employees and fields that its owner can see, and BambooHR leaves out any other field without an error:
 
 ```javascript
 const getBambooHRHeaders = () => ({
@@ -170,13 +188,13 @@ const getBambooHRHeaders = () => ({
 
 ### Webhook events
 
-BambooHR webhooks can fire on these field changes:
+An event-based webhook sends `employee.created`, `employee.updated` or `employee.deleted`. For `employee.updated`, you choose at least one field to monitor, such as:
 
-- **Employee created** - new employee added
-- **Job information** - title, department, or location changed
-- **Employment status** - active, terminated, or on leave
-- **Compensation** - salary or pay rate changed
-- **Time off** - requests or balances changed
+- **Job information** - title, department, division, location or manager.
+- **Employment status** - full-time, part-time, terminated or a status your company added.
+- **Compensation** - pay rate, pay type or pay schedule.
+
+Time off requests and balances aren't on BambooHR's list of standard webhook fields.
 
 ### iPaaS alternatives
 
@@ -184,7 +202,7 @@ If you'd rather not build a direct API integration:
 
 - **Merge API** - unified HRIS API that includes BambooHR
 - **Finch** - employment system API
-- **Zapier** - pre-built BambooHR triggers and actions
+- **Zapier** - pre-built BambooHR triggers and actions, including new time off requests (needs a paid Zapier plan)
 - **Make** - visual workflow builder with a BambooHR connector
 
 [^1]: Webhooks are automatic messages BambooHR sends to your system the moment something changes, so you don't have to keep asking.

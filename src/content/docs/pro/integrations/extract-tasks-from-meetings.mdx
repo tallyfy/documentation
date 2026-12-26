@@ -67,7 +67,7 @@ You can build your own meeting-to-tasks pipeline using Tallyfy's API. This requi
 You're responsible for:
 - Capturing and storing meeting recordings
 - Transcribing audio to text (using OpenAI Whisper, Google Speech-to-Text, etc.)
-- Extracting action items from transcripts (using GPT-4 or Claude)
+- Extracting action items from transcripts (using GPT-5.6 Sol or Claude)
 - Mapping speakers to Tallyfy users
 - Creating tasks via Tallyfy's API
 - Handling errors and retries
@@ -78,10 +78,10 @@ You're responsible for:
 
 1. **Capture meeting recording**
    ```javascript
-   // Option A: Webhook from Zoom/Teams
+   // Option A: Zoom recording.completed webhook
    app.post('/webhook/meeting-ended', async (req, res) => {
-     const recordingUrl = req.body.download_url;
-     await processRecording(recordingUrl);
+     const recordingUrl = req.body.payload.object.recording_files[0].download_url;
+     await processRecording(recordingUrl, req.body.download_token);
    });
 
    // Option B: Poll cloud storage
@@ -90,17 +90,21 @@ You're responsible for:
 
 2. **Transcribe audio**
    ```python
-   import openai
+   from openai import OpenAI
+
+   client = OpenAI()
 
    def transcribe_meeting(audio_file):
        with open(audio_file, "rb") as f:
-           transcript = openai.Audio.transcribe(
+           transcript = client.audio.transcriptions.create(
                model="whisper-1",
                file=f,
                response_format="verbose_json"  # Includes timestamps
            )
        return transcript
    ```
+
+   OpenAI takes audio files up to 25 MB, so compress or split longer recordings first. It shuts down `whisper-1` on February 26, 2027, and names `gpt-transcribe` as the replacement.
 
 3. **Extract action items with AI**
    ```python
@@ -112,8 +116,8 @@ You're responsible for:
        Include quote from transcript as evidence.
        """
 
-       response = openai.ChatCompletion.create(
-           model="gpt-4",
+       response = client.chat.completions.create(
+           model="gpt-5.6-sol",
            messages=[
                {"role": "system", "content": prompt},
                {"role": "user", "content": transcript}
