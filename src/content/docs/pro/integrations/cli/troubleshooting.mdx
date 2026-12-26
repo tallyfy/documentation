@@ -31,7 +31,7 @@ Every command finishes with a number that says how things went. Zero means succe
 |---|---|---|
 | 0 | Success. | Nothing to fix. |
 | 1 | Generic error. | Rerun with `--verbose` to see what happened. |
-| 2 | Usage error. | Check the flags and arguments against `--help`. |
+| 2 | Usage error, or a project setting that waits for trust. | Read the message. Check the flags and arguments against `--help`, or run `tallyfy trust`. |
 | 3 | Authentication failed. | Sign in again with `tallyfy login`. |
 | 4 | Blocked by a permission rule. | Review your permission rules. |
 | 5 | Not found. | Confirm the ID and the active organization. |
@@ -39,6 +39,17 @@ Every command finishes with a number that says how things went. Zero means succe
 | 7 | Validation error. | Fix the field the error message names. |
 | 8 | Blocked by a hook. | Check your hooks and workspace trust. |
 | 9 | Partial bulk failure. | Review which rows failed before rerunning. |
+| 10 | `tallyfy task wait` ended on an approval task that wasn't approved. | Read the message. It says whether the task was rejected. |
+
+### A project setting waits for trust (exit code 2)
+
+A project can name its own organization, API address or token command in its `.tallyfy/` folder. If one of those differs from yours, a command that needs it stops until you trust the project, and the message names the setting. To use the project's values:
+
+```bash
+tallyfy trust
+```
+
+To use your own value instead, pass it with the command, such as `--org YOUR_ORG_ID`. The other settings that wait are described in [hooks and workspace trust](/products/pro/integrations/cli/configuration-and-permissions/#hooks-and-workspace-trust).
 
 ### Signed in yesterday, failing today (exit code 3)
 
@@ -58,7 +69,7 @@ This one isn't Tallyfy saying no - it's your own guardrails. Permission rules ma
 tallyfy config list --show-sources
 ```
 
-Loosen the rule in the right scope, or pass `--yes` for ask-level actions in scripts. One exception: rules set by your company's managed policy can't be overridden locally, so if the source says managed, talk to your IT team. The full rule syntax lives in [configuration and permissions](/products/pro/integrations/cli/configuration-and-permissions/).
+If a project's rule says `waits for trust` in the **STATUS** column, it doesn't apply until you run `tallyfy trust` in that project. Otherwise loosen the rule in the right scope, or pass `--yes` for ask-level actions in scripts. One exception: rules set by your company's managed policy can't be overridden locally, so if the source says managed, talk to your IT team. The full rule syntax lives in [configuration and permissions](/products/pro/integrations/cli/configuration-and-permissions/).
 
 ### It exists in the web app, but the CLI says not found (exit code 5)
 
@@ -111,7 +122,7 @@ Found a bug, or hit something this page doesn't cover? File an issue at [github.
 
 *(Skip this unless you're setting up the technical side.)*
 
-Exit codes 0 through 9 are a stable contract, so scripts can branch on them:
+Exit codes 0 through 10 are a stable contract, so scripts can branch on them:
 
 ```bash
 tallyfy process launch --blueprint BLUEPRINT_ID --from-csv launches.csv --yes
