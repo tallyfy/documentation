@@ -5,7 +5,7 @@ description: Tallyfy blueprints export to clean JSON files you can keep in git, 
   a sandbox to production and schedule nightly template snapshots with the Tallyfy
   CLI.
 id: e0db3c7054c47c6801c0fe382605dc7c
-lastUpdated: 2026-07-19
+lastUpdated: 2026-12-26
 sidebar:
   order: 3
 title: Workflows as code
@@ -15,31 +15,76 @@ import { CardGrid, LinkTitleCard } from "~/components";
 
 ## Treating Tallyfy templates like source code
 
-Export any blueprint to a JSON file, keep that file in version control, and review changes to your processes the same way your team reviews code. When a template is ready, import it into another organization. That's the whole promotion story: build in a sandbox organization, review the change in git, then ship the approved version to production.
+Export any blueprint to a JSON file, keep that file in version control, and review changes to your processes the same way your team reviews code. When a template is ready, import it into another organization. That's the whole promotion story: build in a sandbox organization, review the change in git, then ship the approved version to production and add its automations there.
 
 ### Why teams do this
 
-- **History and accountability.** Every change to a [template](/products/pro/documenting/templates/) gets an author, a date, and a reason, and you can roll back to any earlier version.
+- **History and accountability.** Every change to a [template](/products/pro/documenting/templates/) gets an author, a date, and a reason, and you can import any earlier version as a new blueprint.
 - **Review before it goes live.** A pull request on a template change catches mistakes before they reach the people running the process.
-- **Identical templates everywhere.** Franchises, regional subsidiaries, and client organizations can all run the exact same approved blueprint.
-- **Cheap insurance.** A folder of exported JSON files is a complete, restorable backup of your process designs.
+- **One source for every organization.** Franchises, regional subsidiaries, and client organizations can all start from the same approved blueprint.
+- **Cheap insurance.** A folder of exported JSON files is a record of your process designs. Import brings back the steps and form fields, but not the automations.
 
 ### The export, review, import loop
 
-Export writes a blueprint as git-committable JSON. Find the blueprint's ID with `tallyfy blueprint list`, then:
+Export writes a blueprint as git-committable JSON. Find the blueprint's ID with `tallyfy blueprint list --all`, then:
 
 ```bash
 tallyfy blueprint export BLUEPRINT_ID > client-onboarding.json
 ```
 
-Commit that file, open a pull request, and let a teammate review the change like any other code. Once it's approved, import it into the target organization. Do a dry run first:
+Commit that file to a private repository. It can hold guests' email addresses. It can also hold [webhooks](/products/pro/integrations/webhooks/), the web addresses that Tallyfy sends process data to, and such an address can carry a secret. Search the file for `guests` and `webhook` before you commit it.
+
+Then open a pull request and let a teammate review the change like any other code. Once it's approved, import it into the target organization. Do a dry run first:
 
 ```bash
 tallyfy blueprint import client-onboarding.json --org PRODUCTION_ORG_ID --dry-run
 tallyfy blueprint import client-onboarding.json --org PRODUCTION_ORG_ID
 ```
 
-`--dry-run` prints the API calls the CLI would make without executing any of them, so you can confirm exactly what's about to change. Nothing is written until you run the command again without the flag.
+`--dry-run` prints a summary of the import, with the number of milestones and steps, and sends nothing. It looks nothing up in the target organization, so it can't tell you what will be left out or refused there. Nothing is written until you run the command again without the flag.
+
+### What an import brings across
+
+Import always makes a new blueprint, and whoever runs it becomes the owner. Compare the new blueprint with the original in the app before anyone launches it. Add what's missing and switch off what shouldn't be on.
+
+**Copied:**
+- The kick-off form fields.
+- The milestones.
+- The steps with their form fields and deadlines.
+- The assignees, the guests and the default tag.
+
+**Copied, but check them:**
+- **Webhooks**: the webhook addresses of the blueprint and its steps still point at the old receiver, as they do after an [import in the app](/products/pro/documenting/templates/import-feature/#what-carries-over-to-the-other-organization).
+- **Public switches**: if the original is in the [public library](/products/pro/documenting/templates/how-to-make-my-tallyfy-template-public/) or has a [public kick-off form](/products/pro/launching/triggers/kick-off-forms/#public-kick-off-forms), the same switch is on in the new blueprint.
+- **Images, snippets, embedded templates and mentions**: the ones in the text still point at the source organization.
+- **Default folder**: the default folder for new processes is still the one in the source organization.
+- **Drafts**: if the original has draft and published versions turned on, the new blueprint starts as a draft that nobody can launch. Publish it with `tallyfy blueprint publish BLUEPRINT_ID --org PRODUCTION_ORG_ID`.
+- **Form fields in a document's text**: they still point at the original's fields.
+- **Variables**: a [variable](/products/pro/documenting/templates/variables/) that shows a form field's answer still names the old field, so insert it again. It shows up blank in step titles, step descriptions and the automatic process name. In the blueprint's description, its special instructions and a field's default value, people see [the raw text](/products/pro/integrations/open-api/rich-text-references/#a-dead-variable-blanks-in-some-places-and-stays-visible-in-others), such as `{{client-name}}`.
+
+The CLI doesn't warn you about any of these.
+
+**Left out:**
+- The automations, the folder and attached files.
+- The kick-off title and description.
+- The tags on the blueprint and its steps.
+- Job title assignees and default watchers.
+- [Custom field](/products/pro/integrations/open-api/custom-fields/) values and the choice of [webhook events](/products/pro/integrations/webhooks/#where-do-you-choose-the-events).
+- **Template permissions.** The new blueprint is open to everyone in the target organization, unless that organization lets [only the creator and administrators see new templates](/products/pro/settings/org-settings/organization-customization-settings/). [Set who can view, edit and launch it](/products/pro/documenting/templates/config/#set-template-permissions) before anyone uses it.
+- **A kick-off form that belongs to another blueprint.** In another organization, the new blueprint has no kick-off form fields, and nobody can launch it. Set `ko_form_blueprint_id` to `null` in the file before you import it. The new blueprint then gets its own copy of the fields.
+
+When you import into another organization, the CLI checks the file against it first. It leaves off any member, group or default tag that isn't there. It also leaves off a guest who is already a member there, or whose email is at its single sign-on domain. A warning names each one. If it leaves off the default tag and the launcher must tag each process, set a new default tag before anyone launches. A launch without a tag is refused.
+
+### What stops an import
+
+Before an import into another organization, the CLI checks the file's people and default tag, but not these two settings. Each one stops the import, and neither the dry run nor a warning tells you about it. Change them in the file first:
+
+- **A step that [launches another template](/products/pro/launching/launch-process-when-task-is-completed/) when its task is complete**: set `bp_to_launch` to `null` in that step. To keep it, change the `id` in `bp_to_launch` to the ID of a template in the target organization.
+- **A form field that takes its options from a [list](/products/pro/lists/)**: set `list` to `null` in that field and write the choices under `options`. Each choice needs a number as its `id` and a `text`.
+
+An import back into the same organization isn't checked. The people, lists and templates in the file are sent as exported, so the import stops when one of them is gone or no longer allowed. Examples are a deleted list and a guest who has since become a member. Tallyfy can also refuse a guest's email address for another reason, such as a domain that takes no mail. That stops an import into any organization.
+
+If an import stops after it made the blueprint, an incomplete one stays behind. The error gives its ID. Delete that blueprint, correct the file and import it again.
 
 :::note[Sandbox first]
 Keep a separate Tallyfy organization as your sandbox. Design and test there, export when it works, and only import reviewed files into the organization your team actually uses.
@@ -71,7 +116,7 @@ while read -r id; do
 done < blueprint-ids.txt
 ```
 
-Commit the results and your git history becomes a daily changelog of your process designs. Use `tallyfy blueprint list --json` to build the ID list programmatically.
+Commit the results to a private repository, and your git history becomes a daily changelog of your process designs. Use `tallyfy blueprint list --all --json` to build the ID list programmatically.
 
 ### Good habits
 

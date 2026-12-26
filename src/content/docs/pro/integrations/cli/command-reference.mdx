@@ -1,9 +1,8 @@
 ---
 about_tallyfy: true
-description: Tallyfy CLI commands follow one resource-plus-verb pattern with aliases
-  matching both UI and API vocabulary. Choose table, JSON, CSV, or NDJSON output,
-  save repeatable commands for your team, and call any API endpoint directly when
-  you need to.
+description: Tallyfy CLI commands follow one resource-plus-verb pattern, and some
+  have an alias. Choose table, JSON, CSV, or NDJSON output, save repeatable commands
+  for your team, and call any API endpoint directly when you need to.
 id: 0a8244f51a6b7fbc6efefe87df8b3185
 lastUpdated: 2026-12-26
 sidebar:
@@ -17,13 +16,14 @@ import { CardGrid, LinkTitleCard } from "~/components";
 
 Every command follows the same shape: the tool name, then a resource, then a verb. Typing the resource first and the action second gets you almost everywhere: blueprint list shows your templates, task complete marks a task done, process launch starts a new process. Once that pattern clicks, you can guess most commands without reading a manual, and built-in help fills the gaps whenever you're unsure.
 
-### Two vocabularies, both accepted
+### Command names and their aliases
 
-Tallyfy's web app and Tallyfy's API use different words for the same things. The app says "blueprint" and "process"; the API says "checklist" and "run". The CLI leads with the app words and quietly accepts the API words as aliases, so people coming from either side feel at home.
+Tallyfy's web app and Tallyfy's API use different words for the same things. The app says "template" and "process"; the API says "checklist" and "run". The CLI says "blueprint" and "process". Some commands also answer to an alias:
 
 | CLI command | Accepted aliases |
 |---|---|
 | `blueprint` | `checklist` |
+| `blueprint automation` | `blueprint automations`, `blueprint rule` |
 | `process` | `runs` |
 | `user` | `member`, `members`, `users` |
 | `guest` | `guests` |
@@ -31,18 +31,19 @@ Tallyfy's web app and Tallyfy's API use different words for the same things. The
 | `folder` | `folders` |
 | `tag` | `tags` |
 | `config` | `settings` |
+| `trust remove` | `trust revoke`, `trust untrust` |
 
 ### Getting help
 
-Add `--help` to anything. `tallyfy --help` lists every command, `tallyfy task --help` lists the task verbs, and `tallyfy task wait --help` explains one verb in full. When something misbehaves, run `tallyfy doctor` first; it checks your setup end to end.
+Add `--help` to any command except `tallyfy run`, which has `tallyfy help run` instead. `tallyfy --help` lists every command, `tallyfy task --help` lists the task verbs, and `tallyfy task wait --help` explains one verb in full. When something misbehaves, run `tallyfy doctor` first; it checks your setup end to end.
 
 ### Output for people and output for scripts
 
-Every command can print its results four ways with the `-o` flag: `table` for humans, `json` for programs, `csv` for spreadsheets, and `ndjson` (one JSON record per line) for streaming. The `--json` flag is a handy shorthand for `-o json`, and it pairs naturally with jq:
+Most commands can print their results four ways with the `-o` flag: `table` for humans, `json` for programs, `csv` for spreadsheets, and `ndjson` (one JSON record per line) for streaming. The `--json` flag is a handy shorthand for `-o json`, and it pairs naturally with jq:
 
 ```bash
 tallyfy blueprint list --json | jq '.'
-tallyfy task list -o csv > my-tasks.csv
+tallyfy task list --mine --all -o csv > my-tasks.csv
 ```
 
 ### Saved commands for your team
@@ -77,14 +78,14 @@ Standalone commands round out the surface: `login`, `logout`, `whoami`, `auth` (
 
 ### Global flags
 
-These work on every command:
+Every command accepts these, except `tallyfy run` without a name. To run a saved command, put them after its name:
 
 | Flag | What it does |
 |---|---|
 | `--org` | Target a specific organization ID, overriding the active org. |
 | `-o, --output` | Output format: `table`, `json`, `csv`, or `ndjson`. |
 | `--json` | Shorthand for `-o json`. |
-| `--dry-run` | Print the API calls a command would make without executing them. |
+| `--dry-run` | Print the calls that would change data in your organization, without sending them. Most commands still send their reads. `tallyfy api` prints any call, even a GET, and sends nothing. `blueprint import` prints a summary and looks nothing up. Commands that change only your own computer, such as `config set` and `update`, ignore it. |
 | `-y, --yes` | Assume yes for prompts; required for destructive or ask-level actions in scripts. |
 | `--no-input` | Never prompt; fail instead. Turned on automatically when there's no terminal. |
 | `-q, --quiet` | Suppress non-essential output. |
