@@ -24,17 +24,19 @@ tallyfy task wait --process PROCESS_ID --task "Release sign-off"
 
 The command needs both options. `--process` takes the ID of the [process](/products/pro/tracking-and-tasks/processes/) the task is in. `--task` takes the task's ID or its exact title.
 
-The command blocks until that [task](/products/pro/tracking-and-tasks/tasks/) is marked complete, then exits successfully so the next pipeline step runs.
+The command blocks until that [task](/products/pro/tracking-and-tasks/tasks/) is marked complete, then exits successfully so the next pipeline step runs. If the task is an approve or reject task and it's rejected, the command ends with exit code 10 instead.
 
 It waits for one hour unless you set another limit, such as `--timeout 4h`. If the task is still open at the limit, the command ends with exit code 1, so the pipeline stops before it deploys. Any other failure also ends with an error, and the [exit code](/products/pro/integrations/cli/troubleshooting/#read-the-exit-code) tells you what kind.
 
 ### Which kind of task to use
 
-Use an ordinary task for the gate, not an approve or reject task. The wait ends when the task is completed, and the command doesn't look at the answer. An approve or reject task counts as completed after **Approve** and also after **Reject**, so the pipeline would deploy after a rejection.
+Use an approve or reject task when you want an answer. **Approve** lets the pipeline go on. After **Reject**, the command ends with exit code 10, so the pipeline stops. You need version 0.1.6 or later for this, and `tallyfy version` shows yours.
 
-Don't use a task that completes itself at its deadline either. It counts as completed even if nobody looked at it. The kinds of task are listed in [step types](/products/pro/tracking-and-tasks/tasks/what-types-of-tasks-can-i-create-with-tallyfy/).
+If everyone assigned has to finish that task, Tallyfy counts their answers, and a tie counts as approved. Give the task one approver if a single rejection has to stop the pipeline.
 
-With an ordinary task, the person completes it to let the pipeline go on. To hold the pipeline, they leave it open.
+An ordinary task works too. The person completes it to let the pipeline go on. To hold the pipeline, they leave it open.
+
+Don't use a task that completes itself at its deadline. It counts as completed even if nobody looked at it. The kinds of task are listed in [step types](/products/pro/tracking-and-tasks/tasks/what-types-of-tasks-can-i-create-with-tallyfy/).
 
 Launch a new process for each release. If the task is already completed when the wait starts, the wait ends at once.
 
@@ -74,6 +76,17 @@ The `--org` option is there because a new CI machine has no organization selecte
 
 Store the token as a CI secret, and prefer an application token over a personal one so the gate doesn't break when someone logs out. Details are in [authentication](/products/pro/integrations/cli/authentication/).
 
+### Answer the task from a script
+
+An approve or reject task needs one of these two answers. Any other task refuses them:
+
+```bash
+tallyfy task complete TASK_ID --process PROCESS_ID --approve --yes
+tallyfy task complete TASK_ID --process PROCESS_ID --reject --yes
+```
+
+`--yes` is there because the CLI asks before it completes a task, unless one of your rules allows it.
+
 ### Headless behavior
 
 Pipelines have no terminal, and the CLI is built for that:
@@ -97,7 +110,21 @@ A pipeline that only needs to watch shouldn't hold the power to change things. P
 
 `Task(wait)` is there because `tallyfy task wait` needs its own rule when the default mode is deny.
 
+If this profile is in your project's `.tallyfy/settings.json`, trust the project first, as shown below. Until then the deny applies and the allow list waits, so these commands stop with exit code 4.
+
 The full rule syntax, the six settings scopes, and centrally managed policy are covered in [configuration and permissions](/products/pro/integrations/cli/configuration-and-permissions/).
+
+### Project settings in CI
+
+Most settings in a project's `.tallyfy/` folder wait until you trust the project. If your pipeline needs them, run this after the checkout and before the other commands:
+
+```bash
+tallyfy trust
+```
+
+It asks no question and needs no token. Do this only for branches that your repository's owners control. For a build of someone else's change, such as a pull request from a fork, name the values yourself with `--org`, `--base-url` and `TALLYFY_API_TOKEN`.
+
+On a runner that keeps its home folder, trust lasts from one job to the next. `tallyfy trust remove` takes it away. The settings that wait are described in [hooks and workspace trust](/products/pro/integrations/cli/configuration-and-permissions/#hooks-and-workspace-trust).
 
 ## Related articles
 <CardGrid>
