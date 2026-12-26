@@ -19,10 +19,10 @@ A deployment shouldn't go out just because the tests passed. Sometimes a person 
 ### The one-line gate
 
 ```bash
-tallyfy task wait --process PROCESS_ID --task "Release sign-off"
+tallyfy task wait --org YOUR_ORG_ID --process PROCESS_ID --task "Release sign-off"
 ```
 
-The command needs both options. `--process` takes the ID of the [process](/products/pro/tracking-and-tasks/processes/) the task is in. `--task` takes the task's ID or its exact title.
+The command needs `--process` and `--task`. `--process` takes the ID of the [process](/products/pro/tracking-and-tasks/processes/) the task is in. `--task` takes the task's ID or its exact title. `--org` takes your organization's ID.
 
 The command blocks until that [task](/products/pro/tracking-and-tasks/tasks/) is marked complete, then exits successfully so the next pipeline step runs. If the task is an approve or reject task and it's rejected, the command ends with exit code 10 instead.
 
@@ -48,8 +48,15 @@ Nothing new. The sign-off task lives in a normal Tallyfy process, so the approve
 
 Two common patterns:
 
-- **Launch, then wait.** An earlier pipeline step launches your release process with `tallyfy process launch --blueprint BLUEPRINT_ID --yes` and captures the process ID from its output. The wait then names the sign-off task by its title.
-- **A standing gate.** For recurring jobs, look up the right open task at runtime with `tallyfy task list --json` and wait on it. The output gives each task's ID, and its process ID as `run_id`.
+- **Launch, then wait.** An earlier pipeline step launches your release process with `tallyfy process launch --org YOUR_ORG_ID --blueprint BLUEPRINT_ID --yes` and captures the process ID from its output. The wait then names the sign-off task by its title.
+- **A standing gate.** For recurring jobs, look up the open task at runtime and wait on it. The task list also holds completed tasks and tasks that a rule has hidden. A wait on a completed task ends at once, and a hidden one isn't shown to the approver. So keep only the tasks that have an empty `completed_at` and the status `not-started` or `in-progress`:
+
+  ```bash
+  set -o pipefail
+  tallyfy task list --org YOUR_ORG_ID --all -o ndjson | jq -c 'select(.title == "Release sign-off" and .completed_at == null and (.status == "not-started" or .status == "in-progress")) | {id, run_id}'
+  ```
+
+  The output gives each task's ID, and its process ID as `run_id`. `set -o pipefail` makes the command fail when the list can't be read. If the command succeeds and prints nothing, no sign-off task is open.
 
 ## For developers
 
@@ -81,8 +88,8 @@ Store the token as a CI secret, and prefer an application token over a personal 
 An approve or reject task needs one of these two answers. Any other task refuses them:
 
 ```bash
-tallyfy task complete TASK_ID --process PROCESS_ID --approve --yes
-tallyfy task complete TASK_ID --process PROCESS_ID --reject --yes
+tallyfy task complete TASK_ID --org YOUR_ORG_ID --process PROCESS_ID --approve --yes
+tallyfy task complete TASK_ID --org YOUR_ORG_ID --process PROCESS_ID --reject --yes
 ```
 
 `--yes` is there because the CLI asks before it answers a task, unless you have an allow rule for `Task(approve)` or `Task(reject)`.
@@ -92,7 +99,7 @@ tallyfy task complete TASK_ID --process PROCESS_ID --reject --yes
 Pipelines have no terminal, and the CLI is built for that:
 
 - With no terminal attached, the CLI turns on `--no-input` automatically. It never sits waiting on a prompt; it fails with a clear exit code instead.
-- Read verbs like `list`, `get`, and status checks are allowed by default, so a valid token is all a monitoring job needs.
+- Read verbs like `list`, `get`, and status checks are allowed by default, so a monitoring job needs only a valid token and `--org`.
 - Actions your permission rules mark as "ask" are denied in headless runs unless the command carries `--yes`. That's deliberate: a script must state its intent to do anything destructive.
 
 ### A read-only profile for CI
@@ -109,6 +116,8 @@ A pipeline that only needs to watch shouldn't hold the power to change things. P
 ```
 
 `Task(wait)` is there because `tallyfy task wait` needs its own rule when the default mode is deny.
+
+The profile holds only while no other settings loosen it. See [permission rules](/products/pro/integrations/cli/configuration-and-permissions/#permission-rules-allow-ask-or-deny).
 
 If this profile is in your project's `.tallyfy/settings.json`, trust the project first, as shown below. Until then the deny applies and the allow list waits, so these commands stop with exit code 4.
 
