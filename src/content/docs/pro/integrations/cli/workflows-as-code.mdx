@@ -26,7 +26,7 @@ Export any blueprint to a JSON file, keep that file in version control, and revi
 
 ### The export, review, import loop
 
-Export writes a blueprint as git-committable JSON. Find the blueprint's ID with `tallyfy blueprint list`, then:
+Export writes a blueprint as git-committable JSON. Find the blueprint's ID with `tallyfy blueprint list --all`, then:
 
 ```bash
 tallyfy blueprint export BLUEPRINT_ID > client-onboarding.json
@@ -39,9 +39,20 @@ tallyfy blueprint import client-onboarding.json --org PRODUCTION_ORG_ID --dry-ru
 tallyfy blueprint import client-onboarding.json --org PRODUCTION_ORG_ID
 ```
 
-`--dry-run` prints the API calls the CLI would make without executing any of them, so you can see what's about to change. Nothing is written until you run the command again without the flag.
+`--dry-run` prints the calls the import would make and sends none of them. It looks nothing up in the target organization, so it can't tell you which assignees or default tag will be left out. Nothing is written until you run the command again without the flag.
 
-Import always makes a new blueprint. It leaves out the automations, the folder, and the kick-off title and description. It also leaves out any member, group, or default tag that the target organization doesn't have, and a warning names each one.
+Import always makes a new blueprint. It brings back the kick-off form fields, the milestones, and the steps with their form fields, deadlines, and assignees. It leaves out:
+
+- The automations and the folder.
+- The kick-off title and description.
+- The tags on the blueprint and its steps.
+- Job title assignees.
+- Per-person and per-group template permissions, and default watchers.
+- Attached files.
+
+Compare the new blueprint with the original in the app, and add what's missing there.
+
+When you import into another organization, the CLI checks the file against it first. It leaves off any member, group, or default tag that isn't there. It also leaves off a guest who is already a member there, or whose email is at its single sign-on domain. A warning names each one. An import back into the same organization isn't checked. The file goes in as exported, so the import stops if a member, group, or default tag in it is gone.
 
 :::note[Sandbox first]
 Keep a separate Tallyfy organization as your sandbox. Design and test there, export when it works, and only import reviewed files into the organization your team actually uses.
