@@ -49,7 +49,13 @@ Nothing new. The sign-off task lives in a normal Tallyfy process, so the approve
 Two common patterns:
 
 - **Launch, then wait.** An earlier pipeline step launches your release process with `tallyfy process launch --org YOUR_ORG_ID --blueprint BLUEPRINT_ID --yes` and captures the process ID from its output. The wait then names the sign-off task by its title.
-- **A standing gate.** For recurring jobs, look up the right open task at runtime with `tallyfy task list --org YOUR_ORG_ID --all --json` and wait on it. The output gives each task's ID, and its process ID as `run_id`.
+- **A standing gate.** For recurring jobs, look up the open task at runtime and wait on it. The task list holds completed tasks too, and a wait on one of those ends at once. So keep only the tasks whose `completed_at` is empty:
+
+  ```bash
+  tallyfy task list --org YOUR_ORG_ID --all -o ndjson | jq -c 'select(.completed_at == null and .title == "Release sign-off") | {id, run_id}'
+  ```
+
+  The output gives each task's ID, and its process ID as `run_id`. If it prints nothing, no sign-off task is open.
 
 ## For developers
 
@@ -109,6 +115,8 @@ A pipeline that only needs to watch shouldn't hold the power to change things. P
 ```
 
 `Task(wait)` is there because `tallyfy task wait` needs its own rule when the default mode is deny.
+
+The profile holds only while no other settings loosen it. See [permission rules](/products/pro/integrations/cli/configuration-and-permissions/#permission-rules-allow-ask-or-deny).
 
 If this profile is in your project's `.tallyfy/settings.json`, trust the project first, as shown below. Until then the deny applies and the allow list waits, so these commands stop with exit code 4.
 
