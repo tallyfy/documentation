@@ -56,8 +56,9 @@ Import always makes a new blueprint, and whoever runs it becomes the owner. Comp
 **Copied, but check them:**
 - **Webhooks**: the webhook addresses of the blueprint and its steps still point at the old receiver, as they do after an [import in the app](/products/pro/documenting/templates/import-feature/#what-carries-over-to-the-other-organization).
 - **Public switches**: if the original is in the [public library](/products/pro/documenting/templates/how-to-make-my-tallyfy-template-public/) or has a [public kick-off form](/products/pro/launching/triggers/kick-off-forms/#public-kick-off-forms), the same switch is on in the new blueprint.
-- **Images, snippets and embedded templates**: the ones in the text still point at the source organization.
+- **Images, snippets, embedded templates and mentions**: the ones in the text still point at the source organization.
 - **Default folder**: the default folder for new processes is still the one in the source organization.
+- **Drafts**: if the original has draft and published versions turned on, the new blueprint starts as a draft that nobody can launch. Publish it with `tallyfy blueprint publish BLUEPRINT_ID --org PRODUCTION_ORG_ID`.
 - **Form fields in a document's text**: they still point at the original's fields.
 - **Variables**: a [variable](/products/pro/documenting/templates/variables/) that shows a form field's answer still names the old field, so insert it again. It shows up blank in step titles, step descriptions and the automatic process name. In the blueprint's description, its special instructions and a field's default value, people see [the raw text](/products/pro/integrations/open-api/rich-text-references/#a-dead-variable-blanks-in-some-places-and-stays-visible-in-others), such as `{{client-name}}`.
 
@@ -72,7 +73,7 @@ The CLI doesn't warn you about any of these.
 - **Template permissions.** The new blueprint is open to everyone in the target organization, unless that organization lets [only the creator and administrators see new templates](/products/pro/settings/org-settings/organization-customization-settings/). [Set who can view, edit and launch it](/products/pro/documenting/templates/config/#set-template-permissions) before anyone uses it.
 - **A kick-off form that belongs to another blueprint.** In another organization, the new blueprint has no kick-off form fields, and nobody can launch it. Set `ko_form_blueprint_id` to `null` in the file before you import it. The new blueprint then gets its own copy of the fields.
 
-When you import into another organization, the CLI checks the file against it first. It leaves off any member, group or default tag that isn't there. It also leaves off a guest who is already a member there, or whose email is at its single sign-on domain. A warning names each one.
+When you import into another organization, the CLI checks the file against it first. It leaves off any member, group or default tag that isn't there. It also leaves off a guest who is already a member there, or whose email is at its single sign-on domain. A warning names each one. If it leaves off the default tag and the launcher must tag each process, set a new default tag before anyone launches. A launch without a tag is refused.
 
 ### What stops an import
 
@@ -81,7 +82,7 @@ Before an import into another organization, the CLI checks the file's people and
 - **A step that [launches another template](/products/pro/launching/launch-process-when-task-is-completed/) when its task is complete**: set `bp_to_launch` to `null` in that step. To keep it, change the `id` in `bp_to_launch` to the ID of a template in the target organization.
 - **A form field that takes its options from a [list](/products/pro/lists/)**: set `list` to `null` in that field and write the choices under `options`. Each choice needs a number as its `id` and a `text`.
 
-An import back into the same organization isn't checked. The people, lists and templates in the file are sent as exported, so the import stops when one of them is gone or no longer allowed. Examples are a deleted list and a guest who has since become a member.
+An import back into the same organization isn't checked. The people, lists and templates in the file are sent as exported, so the import stops when one of them is gone or no longer allowed. Examples are a deleted list and a guest who has since become a member. Tallyfy can also refuse a guest's email address for another reason, such as a domain that takes no mail. That stops an import into any organization.
 
 If an import stops after it made the blueprint, an incomplete one stays behind. The error gives its ID. Delete that blueprint, correct the file and import it again.
 
