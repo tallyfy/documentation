@@ -2,10 +2,10 @@
 about_tallyfy: true
 description: Tallyfy CLI settings merge across six scopes, from built-in defaults
   to company-managed policy. Permission rules decide which commands run, ask, or get
-  blocked, workspace trust holds back the hooks in a project's .tallyfy/settings.json
-  until you trust it, and one doctor command checks it all.
+  blocked, workspace trust holds back most of a project's settings until you trust
+  the project, and one doctor command checks it all.
 id: 462676bfd099839dc5c641fb1183b4c7
-lastUpdated: 2026-12-23
+lastUpdated: 2026-12-26
 sidebar:
   order: 6
 title: Configuration and permissions
@@ -36,7 +36,7 @@ When a setting isn't doing what you expect, ask the CLI to show its work:
 tallyfy config list --show-sources
 ```
 
-That lists every effective setting and which file set it. `tallyfy config get` prints one resolved value, and `tallyfy config set` writes a value into a chosen scope's settings file.
+That lists every effective setting and which file set it. If the **STATUS** column says `waits for trust`, that value isn't in use yet. `tallyfy config get` prints one resolved value, and `tallyfy config set` writes a value into a chosen scope's settings file.
 
 ### Permission rules: allow, ask, or deny
 
@@ -45,6 +45,8 @@ Every rule names a resource and a verb, like Task(complete) or Blueprint(delete)
 - **Allow**: the action runs without fuss. Read verbs like `list` and `get` are allowed by default.
 - **Ask**: the CLI asks you to confirm at the terminal. In a script with no terminal, ask becomes deny unless the command carries `--yes`.
 - **Deny**: the action is blocked. Deny always wins, no matter what another scope allows.
+
+The answer to an approve or reject task has its own verbs, Task(approve) and Task(reject). A deny or ask rule for Task(complete) covers both of them too. An allow rule for Task(complete) doesn't.
 
 This is how you give a shared automation account a narrow job: allow the two verbs it needs, deny the rest, and sleep fine. A ready-made read-only example lives in the [CI/CD approval gates](/products/pro/integrations/cli/ci-cd-approval-gates/) guide.
 
@@ -56,7 +58,9 @@ The managed scope is for company-wide policy: it can force which organization th
 
 Hooks are your own scripts that run around CLI commands, and they can block a command from running at all. A blocked command exits with code 8, so automation notices.
 
-Because project hooks execute code on your machine, they're gated behind trust. Hooks defined in a workspace's `.tallyfy/settings.json` run only after you've explicitly trusted that workspace:
+On Windows, a hook that names a program without a path gets it from your `PATH`, not from the current folder. Write `.\name` or its full path.
+
+The hooks in a project's `.tallyfy/` folder, and most other settings there, wait until you've trusted that project:
 
 ```bash
 tallyfy trust           # trust the current workspace
@@ -64,11 +68,23 @@ tallyfy trust status    # is it trusted?
 tallyfy trust remove    # revoke trust
 ```
 
-Hooks in a project's `.tallyfy/settings.json` do not run until you trust that project with `tallyfy trust`. Trusting a project also lets its `.tallyfy/settings.json` set `auth.apiKeyHelper`, a command that supplies the API key. Before you run the CLI inside a repository you did not write, read what is in its `.tallyfy/` folder.
+Until then, only settings that make the CLI stricter apply, such as deny rules. The CLI skips the others, prints a warning that names them, and carries on. A skipped hook doesn't stop a command. Saved commands in `.tallyfy/commands` wait too, and `tallyfy mcp snippet` refuses the servers in `.tallyfy/mcp.json`. `tallyfy trust --help` has the whole list.
+
+Three settings stop a command instead, unless they match the value you already use. The command ends with exit code 2 until you trust the project or name your own value:
+
+| Project setting | How to name your own |
+|---|---|
+| `org`, the organization to work in | `--org` |
+| `baseUrl`, the API address | `--base-url` or `TALLYFY_BASE_URL` |
+| `auth.apiKeyHelper`, a command that supplies the API token | `--api-key` or `TALLYFY_API_TOKEN` |
+
+Trust belongs to the folder's path. It stays when the files in it change, and also when another repository takes the same path. For a pipeline, see [project settings in CI](/products/pro/integrations/cli/ci-cd-approval-gates/#project-settings-in-ci).
+
+Before you run the CLI inside a repository you did not write, read what is in its `.tallyfy/` folder. `tallyfy config list --show-sources`, `tallyfy run` and `tallyfy mcp list` show the settings, saved commands and MCP servers in it.
 
 ### Check the whole setup in one go
 
-`tallyfy doctor` runs read-only checks across configuration, credential source, API reachability, the active organization, permission-rule validity, and the credential backend, then reports what's healthy and what isn't. It's the first command to run when anything misbehaves.
+`tallyfy doctor` runs read-only checks across configuration, credential source, API reachability, the active organization, permission-rule validity, the credential backend, and workspace trust, then reports what's healthy and what isn't. It's the first command to run when anything misbehaves.
 
 ## For developers
 
@@ -90,7 +106,19 @@ Useful details:
 
 - The active organization is stored in the CLI's state file (state.json). Resolution order for org targeting: the `--org` flag, then an org setting, then the org chosen with `tallyfy org use`. A managed forceOrg policy overrides them all.
 - `--settings` accepts either a path to a JSON file or an inline JSON object, which is handy for one-off runs and CI jobs.
-- `tallyfy doctor` validates your permission rules, so run it after editing settings files by hand.
+- `tallyfy doctor` validates your permission rules, so run it after editing settings files by hand. A deny or ask rule that the CLI can't read has no effect, and commands print a warning that names it.
+
+### What a hook gets when a task is completed
+
+A hook gets a JSON event on its standard input. For `tallyfy task complete`, `args` in that event can hold:
+
+| Name | Value | Hooks |
+|---|---|---|
+| `caller_answer` | `approved` or `rejected`, the answer given with `--approve` or `--reject` | `PreComplete`, `PostComplete` |
+| `task_complete` | `true` or `false`. It's `false` while other people still have to complete the task. | `PostComplete` |
+| `is_approved` | `true` or `false`, the answer of the whole task, once it has one | `PostComplete` |
+
+A hook whose matcher is `Task(complete)` also runs for an approval or a rejection.
 
 ## Related articles
 <CardGrid>
