@@ -38,7 +38,7 @@ Every command finishes with a number that says how things went. Zero means succe
 | 6 | Rate limited. | Wait, then retry. The CLI already paced itself. |
 | 7 | Validation error. | Fix the field the error message names. |
 | 8 | Blocked by a hook. | Check your hooks and workspace trust. |
-| 9 | Partial bulk failure. | Review which rows failed before rerunning. |
+| 9 | At least one row of a bulk launch failed. | Review which rows failed before rerunning. |
 | 10 | `tallyfy task wait` ended on an approval task that wasn't approved. | Read the message. It says whether the task was rejected. |
 
 ### A project setting waits for trust (exit code 2)
@@ -69,7 +69,7 @@ This one isn't Tallyfy saying no - it's your own guardrails. Permission rules ma
 tallyfy config list --show-sources
 ```
 
-If a project's rule says `waits for trust` in the **STATUS** column, it doesn't apply until you run `tallyfy trust` in that project. Otherwise loosen the rule in the right scope, or pass `--yes` for ask-level actions in scripts. One exception: rules set by your company's managed policy can't be overridden locally, so if the source says managed, talk to your IT team. The full rule syntax lives in [configuration and permissions](/products/pro/integrations/cli/configuration-and-permissions/).
+If a project's rule says `waits for trust` in the **STATUS** column, it doesn't apply until you run `tallyfy trust` in that project. Otherwise loosen the rule in the right scope, or pass `--yes` for ask-level actions in scripts. One exception: deny rules set by your company's managed policy can't be overridden locally, so if the source says managed, talk to your IT team. The full rule syntax lives in [configuration and permissions](/products/pro/integrations/cli/configuration-and-permissions/).
 
 ### It exists in the web app, but the CLI says not found (exit code 5)
 
@@ -89,7 +89,7 @@ Tallyfy's API throttles bursts, and the CLI already handles the normal case: it 
 
 ### A hook stopped the command (exit code 8)
 
-Hooks are scripts you or your company attach around CLI commands, and a hook can veto a command outright. Exit code 8 means one did. Check which hooks your settings files define, and remember that hooks in a project's `.tallyfy/settings.json` only run in workspaces you've explicitly trusted - `tallyfy trust status` tells you where you stand. A hook enforced by managed policy is deliberate; ask whoever set it.
+Hooks are scripts you or your company attach around CLI commands, and a hook can veto a command outright. Exit code 8 means one did. Check which hooks your settings files define, and remember that hooks in a project's `.tallyfy/` folder only run in workspaces you've explicitly trusted - `tallyfy trust status` tells you where you stand. A hook enforced by managed policy is deliberate; ask whoever set it.
 
 ### Keep the CLI updated
 
@@ -116,7 +116,7 @@ xattr -dr com.apple.quarantine ./tallyfy
 
 ### Where to report a problem
 
-Found a bug, or hit something this page doesn't cover? File an issue at [github.com/tallyfy/cli/issues](https://github.com/tallyfy/cli/issues)<a href="https://github.com/tallyfy/cli/issues" rel="nofollow noopener noreferrer" target="_blank"><sup>[1]</sup></a>. Include the output of `tallyfy version` and the failing command run with `--verbose` - verbose logs redact your tokens, so they're safe to share.
+Found a bug, or hit something this page doesn't cover? File an issue at [github.com/tallyfy/cli/issues](https://github.com/tallyfy/cli/issues)<a href="https://github.com/tallyfy/cli/issues" rel="nofollow noopener noreferrer" target="_blank"><sup>[1]</sup></a>. Include the output of `tallyfy version` and the failing command run with `--verbose` - verbose logs redact your tokens, but check them for organization IDs and email addresses before you share them.
 
 ## For developers
 
@@ -129,15 +129,15 @@ tallyfy process launch --blueprint BLUEPRINT_ID --from-csv launches.csv --yes
 case $? in
   0) echo "all launched" ;;
   6) echo "rate limited - retry later" ;;
-  9) echo "some rows failed - reconcile before rerunning" ;;
+  9) echo "at least one row failed - reconcile before rerunning" ;;
   *) echo "launch failed" ;;
 esac
 ```
 
 Debugging details worth knowing:
 
-- `--verbose` logs every request with tokens redacted.
-- `--dry-run` prints the API calls a command would make without executing them, which cleanly separates "wrong command" from "API problem".
+- `--verbose` logs requests with tokens redacted. `login`, `auth status`, and `doctor` don't show theirs.
+- `--dry-run` prints the calls that would change data, without sending them, which cleanly separates "wrong command" from "API problem".
 - With no terminal attached, the CLI turns on `--no-input` automatically and never sits waiting on a prompt. Ask-level actions are denied unless the command carries `--yes`.
 - Credentials resolve in a fixed order: the `--api-key` flag, then `TALLYFY_API_TOKEN`, then your `auth.apiKeyHelper` script, then the token saved by `tallyfy login`. `tallyfy auth status` names the source in use, which settles most wrong-identity mysteries.
 
