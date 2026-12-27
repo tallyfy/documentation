@@ -1,11 +1,11 @@
 ---
 about_tallyfy: true
 description: The AI model never receives your access to another app. Tallyfy Vault
-  hands a short-lived token to Tallyfy's own server, which makes the call as you,
-  and the long-lived half never leaves Vault. Covers what's recorded, what is encrypted
-  today, and what happens when something is wrong.
+  stores your key. While a chat is open, Tallyfy's own server holds it in memory and
+  makes each call as you. Covers what's recorded, what is encrypted today, and what
+  happens when something is wrong.
 id: 5160e210d1d56cfa9883f7ba8e059edb
-lastUpdated: 2026-12-23
+lastUpdated: 2026-12-27
 sidebar:
   order: 4
 title: How your access is protected
@@ -15,9 +15,9 @@ import { CardGrid, LinkTitleCard } from "~/components";
 
 ## Where your access to another app actually goes
 
-The AI model never gets your access to Slack. That's the promise this whole design exists to keep.
+The AI model never gets your access to Slack.
 
-When the AI decides something needs doing in Slack, it asks Tallyfy's own server to do it. The server asks Tallyfy Vault for a short-lived key, uses it to make the call to Slack as you, and hands back the result. The AI gets the answer. It never gets the key.
+When the AI decides something needs doing in Slack, it asks Tallyfy's own server to do it. The server asks Tallyfy Vault for your key and uses it to make the call to Slack as you. Then it hands the result back to the AI, without the key.
 
 ```d2
 # Where your access goes when the AI acts in Slack
@@ -30,63 +30,77 @@ Slack: "Slack"
 
 AI -> Server: "1. Do this\nfor Jane"
 Server -> Vault: "2. Ask for\naccess"
-Vault -> Server: "3. Short-lived\ntoken"
+Vault -> Server: "3. Key"
 Server -> Slack: "4. Act as\nJane"
 Slack -> Server: "5. Result"
-Server -> AI: "6. Result,\nno token"
+Server -> AI: "6. Result,\nno key"
 ```
 
 **What to notice**
 
-- The token exists on two legs of this trip, 3 and 4, and nowhere else.
-- The long-lived half of your sign-in, the part that can fetch a fresh key, stays inside Vault and never appears on this diagram at all.
-- The AI gets a result. It never gets a credential.
+- Steps 2 and 3 happen when a chat with Tallyfy AI connects to your apps. After that, the server asks Vault again only when a key is close to expiring or the app refuses it.
+- Slack's key doesn't expire by itself. It stops working when you or a Slack admin remove Tallyfy from Slack, or when Tallyfy asks Slack to withdraw it and Slack confirms.
 
 ### What never leaves
 
-The short-lived key goes to Tallyfy's own server and expires. The long-lived half stays in Vault.
+Tallyfy Vault stores your key, and Tallyfy's own server holds it in memory for any chat that's open. Vault's daily backups hold a copy too, in an encrypted archive.
 
-Neither reaches the AI, and neither turns up anywhere you'd later read: not in the AI's view of what a tool returned, not in a log, not in an error, not in a trace of a request. When something fails, Vault sends back its own plain error rather than passing along whatever Slack said, because raw replies from another app can carry a secret inside them.
+When you delete a connection and Slack confirms, Vault clears the key from its store. A backup made before then still holds its copy.
 
-### The connection is yours
+Some apps issue keys that expire. For those apps, Vault also keeps the part of your sign-in that fetches a fresh key. It doesn't hand that part out. Slack isn't one of these apps, so for Slack there is no such part.
 
-A connection belongs to the person who signed in, and it's granted to your organization so the AI can use it while acting as that person. It's never a shared robot account.
+Neither the key nor that part reaches the AI. Neither turns up in a log, an error, a trace of a request or what a tool hands back to the AI.
 
-Personal is the default. An admin can promote a connection to **Shared** so colleagues can use it, and that takes an explicit acknowledgment first, because a Shared connection means the AI acts through your sign-in for somebody else.
+### Who owns a connection?
+
+A connection belongs to one person in your organization. Tallyfy AI uses it only in a chat that person opened. Steps that Tallyfy AI runs by itself in a process don't use connected apps yet.
+
+When a person is removed from your organization, Tallyfy stops handing out the keys to their connections. The connections stay until an admin deletes them.
+
+An admin can hand a connection to another member with **Change owner**. The sign-in behind it stays the same, so the other app still shows the original person doing the work.
+
+Personal is the default. An admin can mark a connection as **Shared**, after an explicit acknowledgment. Today that changes only its label, and Tallyfy AI still uses it only for its owner. Letting colleagues use a Shared connection is planned.
 
 ### When something's wrong, it stops
 
-Every request into Vault is checked three ways. Tallyfy has to know which person and which organization is asking. Your organization has to be on a paid plan. And the request has to belong to a real signed-in session.
+Vault checks who is asking before it touches a connection. A request from the Tallyfy app has to carry a signed-in person's session, which names the person and the organization. That organization has to be on the Pro or Enterprise plan, or in a trial, and Tallyfy AI has to be switched on for it. A request for a key has to carry a secret that only Tallyfy's own servers hold.
 
-After that, any of these stops the work outright:
+Any of these stops Tallyfy from handing out the key:
 
-- The connection is missing.
+- The connection is missing, or was deleted in Tallyfy.
 - The access has expired.
-- Someone revoked it at the other app.
+- Someone revoked it at the other app, and Tallyfy's regular check has noticed.
+- Tallyfy has switched the app off.
+- Your organization is no longer on the Pro or Enterprise plan or in a trial, or Tallyfy AI is switched off for it.
+- The connection's owner has been removed from your organization or disabled.
 - Your organization's encryption key is locked, or has been destroyed.
 
-Stopping means stopping. Vault won't reach for a different connection, and it won't quietly use somebody else's. You get a task asking you to sign in again instead of silent work done under the wrong name.
+A chat that's already open keeps the key it has until Tallyfy's server ends that chat or the app refuses the key.
 
-### Your key, your control
+Vault won't reach for a different connection, and it won't use somebody else's. Tallyfy AI stops for that app instead. When the app itself has refused the key, the connection shows **Needs attention** after Tallyfy's next regular check.
 
-Your organization can hold its own encryption key. Admins can rotate it, and there's a kill switch that destroys it and makes your organization's stored sign-ins unreadable. See [bring your own encryption key](/products/pro/integrations/vault/admin-key-management/) for how that works and what it costs you.
+### Your organization's encryption key
+
+Vault encrypts your organization's stored sign-ins with a key of its own. Tallyfy holds that key in encrypted form, so Vault can open a sign-in when Tallyfy AI needs it. Admins can rotate the key or destroy it, as [bring your own encryption key](/products/pro/integrations/vault/admin-key-management/) explains.
 
 ### What gets written down
 
-Every touch of a credential and every admin action writes an audit record against your organization, with no secret material in it. Refusals and blocked attempts are recorded too, so an attempt to poke at something shows up for your security people even though the person doing the poking learns nothing.
+Vault writes an audit record against your organization when it hands out a key, and for actions on a connection or on your encryption key. No record holds a secret. Some refusals are recorded too, such as a member asking for a connection that isn't theirs. That member gets the same answer as for a connection that doesn't exist.
 
-Admins get a usage view under **Settings** then **Connections**, showing how much each app and each person is calling, how many calls worked, how many failed, and the state of every connection. It holds counts. It never holds a token.
+Tallyfy's own server also keeps a record of each call that Tallyfy AI makes in a connected app, including text and numbers it sent, such as the words of a message. The key isn't in that record.
+
+Admins get a usage view, **App usage**, under **Settings** then **Connected apps**. For the last 30 days it shows each app's events, calls, errors, members and last activity. Pick an app to see its use by member and a list of recent events, each with its time, member, tool and result. The view doesn't show any key.
 
 ### What is and isn't encrypted today
 
-Your organization's database inside Vault is encrypted as a whole, and your sign-in sits inside it as a value that means nothing on its own.
+Your organization's database inside Vault is encrypted as a whole.
 
-Vault doesn't encrypt each stored sign-in separately on top of that. The AI never receives your access, and nothing secret is written to a log.
+Vault doesn't encrypt each stored sign-in separately on top of that.
 
 ## Related articles
 <CardGrid>
 <LinkTitleCard header="<b>Integrations > Tallyfy Vault</b>" href="/products/pro/integrations/vault/" > Tallyfy Vault keeps the sign-ins that let Tallyfy AI do work for you inside apps like Slack... </LinkTitleCard>
+<LinkTitleCard header="<b>Vault > Connect an app</b>" href="/products/pro/integrations/vault/connect-an-app/" > Connect an app to Tallyfy from Settings then Connected apps, so Tallyfy AI can work in that app... </LinkTitleCard>
 <LinkTitleCard header="<b>Vault > Bring your own encryption key</b>" href="/products/pro/integrations/vault/admin-key-management/" > Tallyfy Vault encrypts your organization's stored sign-ins automatically, with nothing to set... </LinkTitleCard>
-<LinkTitleCard header="<b>Vault > Connect an app</b>" href="/products/pro/integrations/vault/connect-an-app/" > Connect an app to Tallyfy from Settings then Connections, so Tallyfy AI can work in that app as... </LinkTitleCard>
 <LinkTitleCard header="<b>Mcp Server > Using SSO with MCP servers</b>" href="/products/pro/integrations/mcp-server/sso-authentication/" > Connect an AI tool such as Claude or ChatGPT to Tallyfy with your company login. You approve... </LinkTitleCard>
 </CardGrid>
