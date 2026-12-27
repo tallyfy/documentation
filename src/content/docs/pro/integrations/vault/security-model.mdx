@@ -1,9 +1,9 @@
 ---
 about_tallyfy: true
 description: The AI model never receives your access to another app. Tallyfy Vault
-  hands a short-lived token to Tallyfy's own server, which makes the call as you,
-  and the long-lived half never leaves Vault. Covers what's recorded, what is encrypted
-  today, and what happens when something is wrong.
+  stores your key. While a chat is open, Tallyfy's own server holds it in memory and
+  makes each call as you. Covers what's recorded, what is encrypted today, and what
+  happens when something is wrong.
 id: 5160e210d1d56cfa9883f7ba8e059edb
 lastUpdated: 2026-12-23
 sidebar:
@@ -17,7 +17,7 @@ import { CardGrid, LinkTitleCard } from "~/components";
 
 The AI model never gets your access to Slack. That's the promise this whole design exists to keep.
 
-When the AI decides something needs doing in Slack, it asks Tallyfy's own server to do it. The server asks Tallyfy Vault for a short-lived key, uses it to make the call to Slack as you, and hands back the result. The AI gets the answer. It never gets the key.
+When the AI decides something needs doing in Slack, it asks Tallyfy's own server to do it. The server asks Tallyfy Vault for your key and uses it to make the call to Slack as you. Then it hands back the result. The AI gets the answer. It never gets the key.
 
 ```d2
 # Where your access goes when the AI acts in Slack
@@ -30,23 +30,25 @@ Slack: "Slack"
 
 AI -> Server: "1. Do this\nfor Jane"
 Server -> Vault: "2. Ask for\naccess"
-Vault -> Server: "3. Short-lived\ntoken"
+Vault -> Server: "3. Key"
 Server -> Slack: "4. Act as\nJane"
 Slack -> Server: "5. Result"
-Server -> AI: "6. Result,\nno token"
+Server -> AI: "6. Result,\nno key"
 ```
 
 **What to notice**
 
-- The token exists on two legs of this trip, 3 and 4, and nowhere else.
-- The long-lived half of your sign-in, the part that can fetch a fresh key, stays inside Vault and never appears on this diagram at all.
+- Steps 2 and 3 happen when a chat with Tallyfy AI connects to your apps. After that, the server asks Vault again only when a key is close to expiring or the app refuses it.
+- Slack's key doesn't expire by itself. It stops working when you or a Slack admin remove Tallyfy from Slack, or when Tallyfy asks Slack to withdraw it.
 - The AI gets a result. It never gets a credential.
 
 ### What never leaves
 
-The short-lived key goes to Tallyfy's own server and expires. The long-lived half stays in Vault.
+Tallyfy keeps your key in two places while a chat is open. Tallyfy Vault stores it, and Tallyfy's own server holds it in memory for that chat.
 
-Neither reaches the AI, and neither turns up anywhere you'd later read: not in the AI's view of what a tool returned, not in a log, not in an error, not in a trace of a request. When something fails, Vault sends back its own plain error rather than passing along whatever Slack said, because raw replies from another app can carry a secret inside them.
+Some apps issue keys that expire. For those apps, Vault also keeps the part of your sign-in that fetches a fresh key. It doesn't hand that part out. Slack isn't one of these apps, so for Slack there is no such part.
+
+Neither the key nor that part reaches the AI. Neither turns up anywhere you'd later read: not in the AI's view of what a tool returned, not in a log, not in an error, not in a trace of a request. When something fails, Vault sends back its own plain error rather than passing along whatever Slack said, because raw replies from another app can carry a secret inside them.
 
 ### The connection is yours
 
