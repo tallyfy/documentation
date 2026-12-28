@@ -1,11 +1,11 @@
 ---
 about_tallyfy: true
-description: Tallyfy's activity feed API endpoint lets you pull a full audit trail
-  of every event on a process, including task completions, comments, and status changes.
-  Call GET on the activity-feeds resource with filters for entity type, verb, date
-  range, and actor while supporting pagination and role-based access control.
+description: Tallyfy's activity feed API endpoint lets you pull the activity log of
+  a process, including task completions, comments and status changes. Call GET on
+  the activity-feeds resource with filters for entity type, verb, date range, and
+  actor while supporting pagination and role-based access control.
 id: dcc3071f0683d5161819eeabcad7b53b
-lastUpdated: 2026-10-01
+lastUpdated: 2026-12-26
 sidebar:
   order: 5
 title: Get activity feed for a process
@@ -16,7 +16,7 @@ import { Tabs, TabItem } from '@astrojs/starlight/components';
 
 ## Retrieving process activity feed
 
-The activity feed gives you a full audit trail of everything that's happened on a process - task completions, comments, status changes, assignments, and system events. It's useful for compliance, auditing, and building custom dashboards.
+The activity feed gives you the activity log of a process - task completions, comments, status changes, assignments and system events. It's useful for compliance, auditing and building custom dashboards. [Some changes aren't in the log](/products/pro/compliance/#whats-tracked).
 
 ## Endpoint
 
@@ -53,6 +53,7 @@ This endpoint returns activities across the entire organization. To scope it to 
 | `origin_type` | string | No | Filter auto-launched activities by origin: `checklist`, `run`, `step`, `task` |
 | `origin_id` | string | No | Specific origin entity ID (requires `origin_type`) |
 | `page` | integer | No | Page number (default: 1) |
+| `before` | integer | No | ID of the last activity you have. You get the ones that come after it in the feed, which are older. Works only with the default sort |
 | `per_page` | integer | No | Results per page (default: 20) |
 | `sort` | string | No | Sort order, e.g. `-created_at` for newest first |
 
@@ -73,28 +74,48 @@ const orgId = 'your_org_id';
 const processId = 'your_process_id';
 const token = 'your_access_token';
 
-const params = new URLSearchParams({
-  entity_type: 'run',
-  entity_id: processId,
-  per_page: '50',
-  sort: '-created_at'
-});
+const activities = new Map(); // by ID, so a repeated one counts once
+let last;
+let more = true;
 
-const response = await fetch(
-  `https://go.tallyfy.com/api/organizations/${orgId}/activity-feeds?${params}`,
-  {
-    method: 'GET',
-    headers: {
-      'Authorization': `Bearer ${token}`,
-      'Accept': 'application/json',
-      'X-Tallyfy-Client': 'APIClient'
+// Read the activities of the process once, from the newest to the oldest, 50 at a time
+while (more) {
+  const params = new URLSearchParams({
+    entity_type: 'run',
+    entity_id: processId,
+    per_page: '50'
+  });
+  if (last) params.set('before', last.id);
+
+  const response = await fetch(
+    `https://go.tallyfy.com/api/organizations/${orgId}/activity-feeds?${params}`,
+    {
+      headers: {
+        'Authorization': `Bearer ${token}`,
+        'Accept': 'application/json',
+        'X-Tallyfy-Client': 'APIClient'
+      }
     }
+  );
+  if (response.status === 429) { // too many requests: wait, then ask again
+    const seconds = Number(response.headers.get('Retry-After')) || 1;
+    await new Promise(resolve => setTimeout(resolve, seconds * 1000));
+    continue;
   }
-);
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
-const data = await response.json();
-console.log(`Total activities: ${data.meta.pagination.total}`);
-data.data.forEach(a => {
+  const { data, meta } = await response.json();
+  const loaded = data.filter(a => a.id); // one that failed to load has no ID
+  if (data.length && !loaded.length) {
+    console.warn('Stopped early: the next activities failed to load');
+    break;
+  }
+  loaded.forEach(a => activities.set(a.id, a));
+  last = loaded.at(-1);
+  more = meta.pagination.total_pages > meta.pagination.current_page;
+}
+
+activities.forEach(a => {
   console.log(`${a.created_at} - ${a.verb} - ${a.description}`);
 });
 ```
@@ -136,7 +157,7 @@ def get_process_activities(process_id, verb=None, activity_type=None,
     resp.raise_for_status()
     return resp.json()
 
-# Get all activities for a process
+# Get the 50 newest activities of a process
 result = get_process_activities("process_id_123")
 for activity in result["data"]:
     print(f"{activity['created_at']} - {activity['verb']} - {activity['description']}")
@@ -291,7 +312,7 @@ The response uses Fractal pagination wrapping. Activities sit in `data` and pagi
       "description": ["Completed task: Review document"],
       "field": null,
       "old_value": null,
-      "created_at": "2025-03-15T10:30:00Z",
+      "created_at": "2025-03-15 10:30:00",
       "text": null,
       "references": null,
       "actor": [
@@ -330,6 +351,18 @@ The response uses Fractal pagination wrapping. Activities sit in `data` and pagi
 }
 ```
 
+### How many activities are there?
+
+`total` and `total_pages` stop 10 pages after the page you ask for. With 10 results per page, page 1 says at most 110 activities on 11 pages. Within 10 pages of the end, both numbers are exact. A page holds at most 100 results, even if you ask for more.
+
+To read every activity you have access to, keep asking while `total_pages` is higher than `current_page`. You can ask for the next `page`, or send the ID of the last activity you have as `before`. With `before`, an activity added while you read doesn't move your next page, and both numbers count only the activities that are left. The last page you can ask for is 10,000. A higher number gets page 10,000 again, so read a longer feed with `before`.
+
+`before` works only with the default sort, `-created_at`. Another sort gets HTTP 422, and so does an ID that isn't an activity in your organization. Take the ID from the last activity that has one. An activity that failed to load comes without an ID.
+
+If the same person edits the same field again within 2 minutes, that activity changes and moves to the top of the feed. You don't get the new version further down, and if it's the one you sent as `before`, the answer repeats activities you have. So at the end, read from the top again, down to the time you started. Replace your copy of each ID that you get again. The JavaScript sample above leaves out this second read.
+
+If you aren't an admin, the activity of a process leaves out top secret tasks that you can't open, and neither number counts them.
+
 ### Activity object fields
 
 | Field | Description |
@@ -349,7 +382,7 @@ The response uses Fractal pagination wrapping. Activities sit in `data` and pagi
 | `description` | Array of human-readable descriptions |
 | `field` | For updates, which field changed (array or null) |
 | `old_value` | For updates, the previous value (array or null) |
-| `created_at` | When the activity occurred |
+| `created_at` | When the activity occurred, in UTC, such as `2025-03-15 10:30:00` |
 | `text` | Extra content such as comment text (array or null) |
 | `references` | Related references (array or null) |
 | `undoable` | Whether this activity can be undone |
@@ -379,6 +412,6 @@ Rapid polling gets throttled with HTTP 429 responses. Use pagination and caching
 <CardGrid>
 <LinkTitleCard header="<b>Processes > List processes</b>" href="/products/pro/integrations/open-api/code-samples/processes/list-processes/" > Use the GET runs endpoint to retrieve a paginated, filterable list of running processes in your... </LinkTitleCard>
 <LinkTitleCard header="<b>Tasks > List process tasks</b>" href="/products/pro/integrations/open-api/code-samples/tasks/list-process-tasks/" > Retrieve all tasks for a specific process run through Tallyfy's API. Filter by status, deadline... </LinkTitleCard>
-<LinkTitleCard header="<b>Processes > Get process</b>" href="/products/pro/integrations/open-api/code-samples/processes/get-process/" > Retrieve full details of a specific process run by ID, with optional related data like tasks... </LinkTitleCard>
 <LinkTitleCard header="<b>Tasks > List organization tasks</b>" href="/products/pro/integrations/open-api/code-samples/tasks/list-org-tasks/" > Retrieve and filter all tasks across your organization, including process-based and one-off... </LinkTitleCard>
+<LinkTitleCard header="<b>Processes > Get process</b>" href="/products/pro/integrations/open-api/code-samples/processes/get-process/" > Retrieve full details of a specific process run by ID, with optional related data like tasks... </LinkTitleCard>
 </CardGrid>
