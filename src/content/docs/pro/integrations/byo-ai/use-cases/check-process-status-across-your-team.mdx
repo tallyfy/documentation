@@ -4,7 +4,7 @@ description: Ask your AI one question to scan all running Tallyfy processes and 
   overdue tasks with assignee names and delay times. You don't have to click through
   dashboards to find workflow bottlenecks.
 id: ec4b92d0cb6ba52a0c7753d41db81aff
-lastUpdated: 2026-12-23
+lastUpdated: 2026-12-24
 sidebar:
   order: 4
 title: Check process status across your team
@@ -13,7 +13,7 @@ title: Check process status across your team
 import { Tabs, TabItem } from '@astrojs/starlight/components';
 import { CardGrid, LinkTitleCard } from "~/components";
 
-## Spot bottlenecks before they become problems
+## Ask your AI what's stuck
 
 Managers and team leads can ask their AI what's stuck. You don't have to click through a dozen open processes. The AI pulls every running Tallyfy process into one summary, checks which tasks are stalled or overdue and tells you who's responsible.
 
@@ -46,17 +46,15 @@ Managers and team leads can ask their AI what's stuck. You don't have to click t
 
     > "Give me a status report on all running Tallyfy processes. Highlight anything that's behind schedule and tell me who owns the overdue tasks."
 
-    Because this prompt asks for a "status report", Gemini usually answers with a structured document rather than a conversation.
+    Gemini usually turns a "status report" into a structured document. If you want a short answer, ask for two or three sentences.
   </TabItem>
 </Tabs>
-
-What happens when you send one of these prompts: the AI calls `get_organization_runs` to fetch all your active Tallyfy processes, then `get_tasks_for_process` for each one to check task status and due dates. It cross-references that against `get_organization_users` to match task assignments to real names. For larger organizations with many processes, it may also use `search_for_processes` to narrow results before pulling the full details.
 
 ### How it works behind the scenes
 
 **Step 1 - Get all active processes**
 
-The AI starts with `get_organization_runs`. This returns every process currently running in your Tallyfy organization - the name, which template it came from, when it was started, and its current state. The tasks inside each process come in the next step.
+`get_organization_runs` lists the processes in your Tallyfy organization, 20 to a page - the name, which template it came from, when it was started, and its current state. The AI can ask for active ones only, which leaves out a process with a reported issue that is still open. If you have many processes, the AI may use `search_for_processes` first to narrow the list. The tasks inside each process come in the next step.
 
 **Step 2 - Pull task details for each process**
 
@@ -74,33 +72,25 @@ The AI reads live Tallyfy data each time you ask, so the answer is current.
 
 ### Tips for better results
 
-**Filter by template**
+Say which processes you mean, or how late a task has to be before you want to see it:
 
-If you only care about one type of process, say so. "Show me the status of all Client Onboarding processes" or "Are any of the Employee Offboarding processes stalled?" keeps the response focused instead of giving you a wall of unrelated processes.
+```text
+Show me the status of all Client Onboarding processes.
+Are any of the Employee Offboarding processes stalled?
+Only flag tasks overdue by more than 3 days.
+```
 
-**Ask about specific people**
+Without a limit like the last one, a task that's 6 hours past due shows up beside one that's been stuck for a week. You can also stack these: "Show me all running HR onboarding processes where a task has been overdue for more than 5 days, and tell me who's assigned to the stuck task."
 
-"How are Marcus's processes looking?" or "Which tasks does Priya own that are overdue?" pulls individual workload data using `get_user_tasks` and is much faster than scanning everything. Good for 1-on-1 check-ins or when someone's out and you need to reassign their work.
+Before a 1-on-1, or when someone's out and you need to reassign their work, ask about that person: "Which tasks does Priya own that are overdue?"
 
-**Request a specific format**
+If the answer is going into a meeting or a Slack message, name the columns you want. You could ask for a table with the process name, template, percentage complete, overdue task count, and how long it's been stuck.
 
-If you need to share the results in a meeting or paste them into a Slack message, ask for a format upfront. "Give me a table with columns: process name, template, percentage complete, overdue task count, and how long it's been stuck" gets you something ready to share without editing.
-
-**Set a threshold**
-
-"Only flag tasks overdue by more than 3 days" leaves out a task that's 6 hours past due and keeps one that's been stuck for a week.
-
-**Combine filters**
-
-You can stack these: "Show me all running HR onboarding processes where a task has been overdue for more than 5 days, and tell me who's assigned to the stuck task." The AI combines the conditions for you.
-
-**Ask for a trend**
-
-"Have the number of overdue tasks gone up compared to last week?" or "Which processes have been running the longest without completing?" helps you find the templates that need to be redesigned.
+Some questions point to a template that needs to be redesigned. Ask which processes have been running the longest without completing, or whether the number of overdue tasks has gone up compared to last week.
 
 ### What good output looks like
 
-A well-formed answer to a process status question from your AI should tell you:
+Check that the answer tells you:
 
 - How many processes are currently active
 - Which ones have overdue tasks (with the process name and template it came from)
@@ -150,7 +140,7 @@ Once you know what's stuck, you can act on it without leaving your AI conversati
 - Ask it to update the due date on a specific task.
 - Request a written summary you can paste into a team update.
 
-Tallyfy's MCP integration lets your AI take these actions as well as read data.
+These guides have more prompts you can copy:
 
 - [Get a daily briefing of your tasks](/products/pro/integrations/byo-ai/use-cases/get-a-daily-briefing-of-your-tasks/)
 - [Generate reports from process data](/products/pro/integrations/byo-ai/use-cases/generate-reports-from-process-data/)

@@ -1,11 +1,10 @@
 ---
 about_tallyfy: true
-description: Tallyfy CLI commands follow one resource-plus-verb pattern with aliases
-  matching both UI and API vocabulary. Choose table, JSON, CSV, or NDJSON output,
-  save repeatable commands for your team, and call any API endpoint directly when
-  you need to.
+description: Tallyfy CLI commands follow one resource-plus-verb pattern, and some
+  have an alias. Choose table, JSON, CSV, or NDJSON output, save repeatable commands
+  for your team, and call any API endpoint directly when you need to.
 id: 0a8244f51a6b7fbc6efefe87df8b3185
-lastUpdated: 2026-07-19
+lastUpdated: 2026-12-26
 sidebar:
   order: 2
 title: Command reference
@@ -17,13 +16,14 @@ import { CardGrid, LinkTitleCard } from "~/components";
 
 Every command follows the same shape: the tool name, then a resource, then a verb. Typing the resource first and the action second gets you almost everywhere: blueprint list shows your templates, task complete marks a task done, process launch starts a new process. Once that pattern clicks, you can guess most commands without reading a manual, and built-in help fills the gaps whenever you're unsure.
 
-### Two vocabularies, both accepted
+### Command names and their aliases
 
-Tallyfy's web app and Tallyfy's API use different words for the same things. The app says "blueprint" and "process"; the API says "checklist" and "run". The CLI leads with the app words and quietly accepts the API words as aliases, so people coming from either side feel at home.
+Tallyfy's web app and Tallyfy's API use different words for the same things. The app says "template" and "process"; the API says "checklist" and "run". The CLI says "blueprint" and "process". Some commands also answer to an alias:
 
 | CLI command | Accepted aliases |
 |---|---|
 | `blueprint` | `checklist` |
+| `blueprint automation` | `blueprint automations`, `blueprint rule` |
 | `process` | `runs` |
 | `user` | `member`, `members`, `users` |
 | `guest` | `guests` |
@@ -31,29 +31,30 @@ Tallyfy's web app and Tallyfy's API use different words for the same things. The
 | `folder` | `folders` |
 | `tag` | `tags` |
 | `config` | `settings` |
+| `trust remove` | `trust revoke`, `trust untrust` |
 
 ### Getting help
 
-Add `--help` to anything. `tallyfy --help` lists every command, `tallyfy task --help` lists the task verbs, and `tallyfy task wait --help` explains one verb in full. When something misbehaves, run `tallyfy doctor` first; it checks your setup end to end.
+Add `--help` to any command except `tallyfy run`, which has `tallyfy help run` instead. `tallyfy --help` lists every command, `tallyfy task --help` lists the task verbs, and `tallyfy task wait --help` explains one verb in full. When something misbehaves, run `tallyfy doctor` first; it checks your setup end to end.
 
 ### Output for people and output for scripts
 
-Every command can print its results four ways with the `-o` flag: `table` for humans, `json` for programs, `csv` for spreadsheets, and `ndjson` (one JSON record per line) for streaming. The `--json` flag is a handy shorthand for `-o json`, and it pairs naturally with jq:
+Most commands can print their results four ways with the `-o` flag: `table` for humans, `json` for programs, `csv` for spreadsheets, and `ndjson` (one JSON record per line) for streaming. The `--json` flag is a handy shorthand for `-o json`, and it pairs naturally with jq:
 
 ```bash
 tallyfy blueprint list --json | jq '.'
-tallyfy task list -o csv > my-tasks.csv
+tallyfy task list --mine --all -o csv > my-tasks.csv
 ```
 
 ### Saved commands for your team
 
-Long commands you run often can be saved by name as YAML files in your project's `.tallyfy/commands` folder and shared through version control. Anyone on the team then runs them by name, passing values as parameters:
+Long commands you run often can be saved by name as YAML files in your project's `.tallyfy/commands` folder and shared through version control. Anyone on the team who has [trusted the project](/products/pro/integrations/cli/configuration-and-permissions/#hooks-and-workspace-trust) then runs them by name, passing values as parameters:
 
 ```bash
 tallyfy run weekly-report --param week=29
 ```
 
-That keeps the tricky flags written down once, instead of living in one person's shell history.
+That keeps the tricky flags written down once, instead of living in one person's shell history. To list the saved commands, run `tallyfy run` without a name. The **COMMAND** column shows what each one runs.
 
 Run `tallyfy run` on its own to list every saved command. Commands only you need can go in `~/.tallyfy/commands` instead, and when both folders hold the same name, the project's copy wins.
 
@@ -79,14 +80,14 @@ Standalone commands round out the surface: `login`, `logout`, `whoami`, `auth` (
 
 ### Global flags
 
-These work on every command:
+Every command accepts these, except `tallyfy run` without a name. To run a saved command, put them after its name:
 
 | Flag | What it does |
 |---|---|
 | `--org` | Target a specific organization ID, overriding the active org. |
 | `-o, --output` | Output format: `table`, `json`, `csv`, or `ndjson`. |
 | `--json` | Shorthand for `-o json`. |
-| `--dry-run` | Print the API calls a command would make without executing them. |
+| `--dry-run` | Print the calls that would change data in your organization, without sending them. Most commands still send their reads. `tallyfy api` prints any call, even a GET, and sends nothing. `blueprint import` prints a summary and looks nothing up. Commands that change only your own computer, such as `config set` and `update`, ignore it. |
 | `-y, --yes` | Assume yes for prompts; required for destructive or ask-level actions in scripts. |
 | `--no-input` | Never prompt; fail instead. Turned on automatically when there's no terminal. |
 | `-q, --quiet` | Suppress non-essential output. |
@@ -112,7 +113,8 @@ Details worth knowing:
 - The path is relative to the API base URL, and no leading slash is needed.
 - `--query` adds a query parameter as key=value and repeats as many times as you like.
 - `--input` takes a file path for the request body, or `-` to read from standard input.
-- The response body goes to standard output, pretty-printed when it's JSON and passed through unchanged when it isn't. Non-2xx responses still print the body and map to the usual exit codes, like 5 for not-found and 7 for validation.
+- The CLI asks before it sends the request, also for GET. In a script, add `--yes` or an allow rule for `Api(request)`.
+- The response body is written to standard output. JSON is indented, and any other text is unchanged. Non-2xx responses still print the body and map to the usual exit codes, like 5 for not-found and 7 for validation.
 
 ### Shell completion
 
@@ -125,12 +127,12 @@ tallyfy completion zsh > "${fpath[1]}/_tallyfy"
 
 ### Exit codes
 
-Every command finishes with a predictable exit code so scripts can branch on the outcome. The full table, from 0 for success through 9 for a partial bulk failure, lives in the [troubleshooting guide](/products/pro/integrations/cli/troubleshooting/).
+Every command finishes with a predictable exit code so scripts can branch on the outcome. The full table, from 0 for success through 10 for an approval task that wasn't approved, lives in the [troubleshooting guide](/products/pro/integrations/cli/troubleshooting/).
 
 ## Related articles
 <CardGrid>
 <LinkTitleCard header="<b>Integrations > Tallyfy CLI</b>" href="/products/pro/integrations/cli/" > The Tallyfy CLI brings scriptable workflow automation to any terminal or pipeline. Install it... </LinkTitleCard>
+<LinkTitleCard header="<b>Cli > Configuration and permissions</b>" href="/products/pro/integrations/cli/configuration-and-permissions/" > Tallyfy CLI settings merge across six scopes, from built-in defaults to company-managed policy... </LinkTitleCard>
 <LinkTitleCard header="<b>Cli > Bulk operations</b>" href="/products/pro/integrations/cli/bulk-operations/" > Tallyfy CLI launches hundreds of processes from one CSV file, previews every action with a dry... </LinkTitleCard>
 <LinkTitleCard header="<b>Cli > CLI vs API vs MCP</b>" href="/products/pro/integrations/cli/cli-vs-api-vs-mcp/" > Tallyfy gives you four ways to get work done. People click in the web app, your own software... </LinkTitleCard>
-<LinkTitleCard header="<b>Integrations > Open API</b>" href="/products/pro/integrations/open-api/" > Tallyfy's REST API gives developers full programmatic access to the same platform features that... </LinkTitleCard>
 </CardGrid>

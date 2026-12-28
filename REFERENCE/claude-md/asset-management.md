@@ -274,13 +274,30 @@ in the workflow, the same in both files, which an app without the workflows perm
 change.
 
 It reads the commits from the head of the last successful `generate-ids.yml` run on the branch
-through this run's head, at most 250. A commit stops the run when a bot other than
+through this run's head, at most 250 on `staging` and 1,000 on `main`.
+A commit stops the run when a bot other than
 github-actions[bot] and tallyfy-workhorse[bot] authored or committed it and no merged pull
 request has it as its merge commit. So a squash-merged LaunchBrightly pull request passes, and a
 LaunchBrightly pull request merged with a merge commit or a rebase does not, because its own
 commits then sit on the branch outside a merge commit: squash-merge them. A push or merge by such
 a bot also stops the run, read from the repository activity API, which records who pushed whatever
 the commit says about who wrote it. When the gate cannot read something, it fails.
+
+Dated 2026-12-23 (#730): the limit was 250 commits on both branches until then. The promotion in #729
+put 254 commits on `main`, so the gate could not decide and nothing was published. No later push to
+`main` could pass either, because each one made the range longer. `main` gets the longer range because
+a promotion brings many commits at once. `staging` stays at 250. The #560 check below runs only there
+and finds a merged LaunchBrightly pull request only among the 100 most recently closed, and a longer
+range is more likely to hold more than that. If a stop on `staging` ever outlasts 250 commits, the cure
+is a change to the workflow, as in #730. On both branches the gate reads the range 100 commits at a time
+and fails when it cannot read every commit in it.
+
+Dated 2026-12-23 (#730): two other limits did not change. The gate reads at most 500 pushes since that
+run, and the newest 1,000 commits on `staging` came with 470 (measured that day). GitHub refuses an issue
+text of more than 65,536 characters, and each LaunchBrightly commit that stops the run adds about 310. So
+a stop of more than about 200 such commits at once ends as could not decide. If no gate issue is open
+yet, there is then none to accept. If an earlier, smaller stop opened one, that issue stays open, and
+closing it as completed accepts the commits it lists, so the next run has fewer left.
 
 One exception (#548): LaunchBrightly's merge of its own pull request into `staging`. On
 `staging`, a commit LaunchBrightly (`launchbrightly[bot]`, user id 270903805) authored or
@@ -498,7 +515,7 @@ Claude Code session. It took no caption text, so it never produced any.
 - `markdown_alt` - the alt text written in the article, kept as a fallback
 - `source_description` - the description that came with the image from whoever made it
 - `source_ref` - that maker's own reference for the image, such as a LaunchBrightly recipe id
-- `shot_kind` - who makes the picture, for the screenshots index: `main` (a main shot of the app) and `smaller` (a smaller view of the app) are LaunchBrightly's; `email` (one of our emails) is ours; `not-app` is not a screen of Tallyfy's app; `retired` shows a screen that the app no longer has, so nobody takes it again; empty when nobody has said. A column of its own after the scripts' known ones, so every write keeps it. `main`, `smaller` and `not-app` come from the marked shot list of 3 December 2026 (142 main shots, 60 smaller views). Measured on 2026-12-10, the csv marks 142 rows `main` and 57 `smaller`, so three of the list's smaller views have no row marked for them; `email` is every `tallyfy/pro/email-...-rendered.png` row. Dated 2026-12-23 (#720): seven of those rows are now `retired`, which leaves 136 `main` and 56 `smaller`
+- `shot_kind` - who makes the picture, for the screenshots index: `main` (a main shot of the app) and `smaller` (a smaller view of the app) are LaunchBrightly's; `email` (one of our emails) is ours; `not-app` is not a screen of Tallyfy's app; `retired` shows a screen that the app no longer has, so nobody takes it again; empty when nobody has said. A column of its own after the scripts' known ones, so every write keeps it. `main`, `smaller` and `not-app` come from the marked shot list of 3 December 2026 (142 main shots, 60 smaller views). Measured on 2026-12-10, the csv marks 142 rows `main` and 57 `smaller`, so three of the list's smaller views have no row marked for them; `email` is every `tallyfy/pro/email-...-rendered.png` row. Dated 2026-12-23 (#720): seven of those rows are now `retired`, which leaves 136 `main` and 56 `smaller`. Dated 2026-12-26 (#537): twelve more rows are marked, so the csv has 136 `main`, 60 `smaller`, 125 `not-app`, 54 `email` and 7 `retired`.
 
 Dated 2026-11-05 (#462): the schema had the first 16 columns above until then. One migration
 commit added the next ten (all but `shot_kind`), set `source=legacy-unknown` on every row, and left the first 16

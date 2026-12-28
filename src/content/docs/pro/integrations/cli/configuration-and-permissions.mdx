@@ -2,10 +2,10 @@
 about_tallyfy: true
 description: Tallyfy CLI settings merge across six scopes, from built-in defaults
   to company-managed policy. Permission rules decide which commands run, ask, or get
-  blocked, workspace trust holds back the hooks in a project's .tallyfy/settings.json
-  until you trust it, and one doctor command checks it all.
+  blocked, workspace trust holds back most of a project's settings until you trust
+  the project, and one doctor command checks it all.
 id: 462676bfd099839dc5c641fb1183b4c7
-lastUpdated: 2026-12-23
+lastUpdated: 2026-12-26
 sidebar:
   order: 6
 title: Configuration and permissions
@@ -26,7 +26,7 @@ Settings merge across six scopes. Later scopes win for single values, so the lis
 3. **Project**: settings in a workspace's `.tallyfy` folder, committed and shared with teammates.
 4. **Local**: your personal overrides for one workspace, kept out of version control.
 5. **Flags**: whatever you pass on the command line, including `--settings` with a JSON file or inline JSON.
-6. **Managed**: policy your company sets centrally. It outranks everything.
+6. **Managed**: policy your company sets centrally. For single values and deny rules, it wins over the user, project, and local settings files.
 
 Two merge behaviors matter. Single values (like the default output format) simply get overridden by the stronger scope. List values (permissions, hooks, and MCP servers) merge across scopes instead, so a project can add rules without erasing yours.
 
@@ -36,7 +36,7 @@ When a setting isn't doing what you expect, ask the CLI to show its work:
 tallyfy config list --show-sources
 ```
 
-That lists every effective setting and which file set it. `tallyfy config get` prints one resolved value, and `tallyfy config set` writes a value into a chosen scope's settings file. Pick the file with `--scope user`, `--scope project` or `--scope local`. Without it, the value goes into your user settings.
+That lists every effective setting and which file set it. If the **STATUS** column says `waits for trust`, that value isn't in use yet. `tallyfy config get` prints one resolved value, and `tallyfy config set` writes a value into a chosen scope's settings file. Pick the file with `--scope user`, `--scope project` or `--scope local`. Without it, the value goes into your user settings.
 
 ### Permission rules: allow, ask, or deny
 
@@ -46,17 +46,23 @@ Every rule names a resource and a verb, like Task(complete) or Blueprint(delete)
 - **Ask**: the CLI asks you to confirm at the terminal. In a script with no terminal, ask becomes deny unless the command carries `--yes`.
 - **Deny**: the action is blocked. Deny always wins, no matter what another scope allows.
 
-This is how you give a shared automation account a narrow job: allow the two verbs it needs, deny the rest, and sleep fine. A ready-made read-only example lives in the [CI/CD approval gates](/products/pro/integrations/cli/ci-cd-approval-gates/) guide.
+The answer to an approve or reject task has its own verbs, Task(approve) and Task(reject). A deny or ask rule for Task(complete) covers both of them too. An allow rule for Task(complete) doesn't.
+
+This is how you give a shared automation account a narrow job: allow the two verbs it needs and set `defaultMode` to `deny`. Check the ask list first. An action on it still runs once someone confirms it or the command carries `--yes`, so take it off that list or deny it. A ready-made read-only example is in the [CI/CD approval gates](/products/pro/integrations/cli/ci-cd-approval-gates/) guide.
+
+This holds only while no other settings loosen it. A project you trust, or a `--settings` value, can set `defaultMode` again and add allow rules of its own. So write a deny rule for each command the account must never run, because a deny rule wins over an allow rule from any place. Deny `Api(request)` too if the account must not make raw calls with `tallyfy api`. A rule such as `Blueprint(delete)` doesn't cover those. An administrator can also turn on `permissions.allowManagedRulesOnly`, as described under [managed policy](#managed-policy-for-it-teams).
 
 ### Managed policy for IT teams
 
-The managed scope is for company-wide policy: it can force which organization the CLI targets and lock permission rules so individual users can't loosen them. Because managed sits above every other scope, a laptop's local settings can never override it.
+The managed scope is for company-wide policy: it can force which organization the CLI targets and set permission rules for everyone. A laptop's local settings can never override a managed deny rule. To lock a machine down, an administrator sets `permissions.allowManagedRulesOnly` to `true` in the managed settings. Then only a managed rule can allow an action, even a read.
 
 ### Hooks and workspace trust
 
-Hooks are your own scripts that run around CLI commands, and they can block a command from running at all. A blocked command exits with code 8, so automation notices.
+Hooks are your own scripts that run around `process launch`, `process archive`, `task complete`, `blueprint import`, and the `delete` command of a blueprint, folder, group, or tag. They can block these commands from running at all. A blocked command exits with code 8, so automation notices.
 
-Because project hooks execute code on your machine, they're gated behind trust. Hooks defined in a workspace's `.tallyfy/settings.json` run only after you've explicitly trusted that workspace:
+On Windows, a hook that names a program without a path gets it from your `PATH`, not from the current folder. Write `.\name` or its full path.
+
+The hooks in a project's `.tallyfy/` folder, and most other settings there, wait until you've trusted that project:
 
 ```bash
 tallyfy trust           # trust the current workspace
@@ -64,11 +70,23 @@ tallyfy trust status    # is it trusted?
 tallyfy trust remove    # revoke trust
 ```
 
-Hooks in a project's `.tallyfy/settings.json` do not run until you trust that project with `tallyfy trust`. Trusting a project also lets its `.tallyfy/settings.json` set `auth.apiKeyHelper`, a command that supplies the API key. Before you run the CLI inside a repository you did not write, read what is in its `.tallyfy/` folder.
+Until then, only settings that make the CLI stricter apply, such as deny rules. The CLI skips the others, prints a warning that names them, and carries on. A skipped hook doesn't stop a command. Saved commands in `.tallyfy/commands` wait too, and `tallyfy mcp snippet` refuses the servers in `.tallyfy/mcp.json`. `tallyfy trust --help` has the whole list.
+
+Three settings stop a command instead, unless they match the value you already use. The command ends with exit code 2 until you trust the project or name your own value:
+
+| Project setting | How to name your own |
+|---|---|
+| `org`, the organization to work in | `--org` |
+| `baseUrl`, the API address | `--base-url` or `TALLYFY_BASE_URL` |
+| `auth.apiKeyHelper`, a command that supplies the API token | `--api-key` or `TALLYFY_API_TOKEN` |
+
+Trust belongs to the folder's path. It stays when the files in it change, and also when another repository takes the same path. For a pipeline, see [project settings in CI](/products/pro/integrations/cli/ci-cd-approval-gates/#project-settings-in-ci).
+
+Before you run the CLI inside a repository you did not write, read what is in its `.tallyfy/` folder. `tallyfy config list --show-sources`, `tallyfy run` and `tallyfy mcp list` show the settings, saved commands and MCP servers in it.
 
 ### Check the whole setup in one go
 
-`tallyfy doctor` runs read-only checks across configuration, the API base URL, credential source, API reachability, the active organization, permission-rule validity, the credential backend, and whether a managed policy is active, then reports what's healthy and what isn't. It's the first command to run when anything misbehaves.
+`tallyfy doctor` runs read-only checks across configuration, the API base URL, credential source, API reachability, the active organization, permission-rule validity, the credential backend, workspace trust, and whether a managed policy is active, then reports what's healthy and what isn't. It's the first command to run when anything misbehaves.
 
 ## For developers
 
@@ -92,12 +110,24 @@ Useful details:
 - When no rule matches, `permissions.defaultMode` decides. It takes `allow`, `ask` or `deny`, and `ask` is the default. Under `ask`, the read verbs `list`, `get`, `export`, `steps` and `wait` still run without a prompt, but a `deny` default blocks them too.
 - Managed settings live in `/etc/tallyfy/managed-settings.json` on macOS and Linux, and in `%ProgramData%\Tallyfy\managed-settings.json` on Windows. Extra `.json` files in a `managed-settings.d` folder beside it are read in alphabetical order.
 - `--settings` accepts either a path to a JSON file or an inline JSON object, which is handy for one-off runs and CI jobs.
-- `tallyfy doctor` validates your permission rules, so run it after editing settings files by hand.
+- `tallyfy doctor` validates your permission rules, so run it after editing settings files by hand. A deny or ask rule that the CLI can't read has no effect, and commands print a warning that names it.
+
+### What a hook gets when a task is completed
+
+A hook gets a JSON event on its standard input. For `tallyfy task complete`, `args` in that event can hold:
+
+| Name | Value | Hooks |
+|---|---|---|
+| `caller_answer` | `approved` or `rejected`, the answer given with `--approve` or `--reject` | `PreComplete`, `PostComplete` |
+| `task_complete` | `true` or `false`. It's `false` while other people still have to complete the task. | `PostComplete` |
+| `is_approved` | `true` or `false`, the answer of the whole task, once it has one | `PostComplete` |
+
+A hook whose matcher is `Task(complete)` also runs for an approval or a rejection.
 
 ## Related articles
 <CardGrid>
-<LinkTitleCard header="<b>Cli > Troubleshoot the CLI</b>" href="/products/pro/integrations/cli/troubleshooting/" > Tallyfy CLI problems usually start with the doctor command, which checks your setup end to end... </LinkTitleCard>
-<LinkTitleCard header="<b>Cli > Command reference</b>" href="/products/pro/integrations/cli/command-reference/" > Tallyfy CLI commands follow one resource-plus-verb pattern with aliases matching both UI and API... </LinkTitleCard>
-<LinkTitleCard header="<b>Integrations > Tallyfy CLI</b>" href="/products/pro/integrations/cli/" > The Tallyfy CLI brings scriptable workflow automation to any terminal or pipeline. Install it... </LinkTitleCard>
 <LinkTitleCard header="<b>Cli > CI/CD approval gates</b>" href="/products/pro/integrations/cli/ci-cd-approval-gates/" > Tallyfy CLI turns human sign-off into a pipeline step. One command blocks your CI job until a... </LinkTitleCard>
+<LinkTitleCard header="<b>Cli > Command reference</b>" href="/products/pro/integrations/cli/command-reference/" > Tallyfy CLI commands follow one resource-plus-verb pattern, and some have an alias. Choose... </LinkTitleCard>
+<LinkTitleCard header="<b>Cli > Troubleshoot the CLI</b>" href="/products/pro/integrations/cli/troubleshooting/" > Tallyfy CLI problems usually start with the doctor command, which checks your setup end to end... </LinkTitleCard>
+<LinkTitleCard header="<b>Integrations > Tallyfy CLI</b>" href="/products/pro/integrations/cli/" > The Tallyfy CLI brings scriptable workflow automation to any terminal or pipeline. Install it... </LinkTitleCard>
 </CardGrid>
