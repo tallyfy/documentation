@@ -26,7 +26,7 @@ Tallyfy has built-in approval features, but this integration makes sense when Te
 ## Prerequisites
 
 *   **Power Automate approvals set up** - You should already know how to create approval workflows in Power Automate (see [building approval workflows with Power Automate](/products/pro/integrations/middleware/power-automate/building-approval-workflows-with-power-automate/)).
-*   **Microsoft Teams with Power Automate app** - Everyone involved in approvals needs Microsoft Teams and the Power Automate app (also called the "Flow bot" - see [understanding Power Automate basics](/products/pro/integrations/middleware/power-automate/understanding-power-automate-basics/)) installed.
+*   **Microsoft Teams with Workflows app** - Everyone involved in approvals needs Microsoft Teams and the Workflows app (its cards come from the "Flow bot" - see [understanding Power Automate basics](/products/pro/integrations/middleware/power-automate/understanding-power-automate-basics/)) installed. A Teams admin has to allow the app in the Teams admin center.
 
 ## Posting approval requests to Teams
 
@@ -34,7 +34,7 @@ Use Microsoft Teams connector actions in Power Automate to send approval request
 
 *   **Adaptive Cards** - Interactive widgets in Teams that show approval details with "Approve" and "Reject" buttons built in.
 *   **Teams connector actions** (details in [understanding Power Automate basics](/products/pro/integrations/middleware/power-automate/understanding-power-automate-basics/)):
-    *   `Post adaptive card in a chat or channel`
+    *   `Post card in a chat or channel`
     *   `Post a choice of options as the Flow bot to a user` (for simpler scenarios)
 
 **Example: adding Teams to a Tallyfy budget approval flow**
@@ -43,26 +43,29 @@ Say you already have a Power Automate flow using "Start and wait for an approval
 
 <Steps>
 
-1.  **Find your existing approval action.**
-    Locate the "Start and wait for an approval" action in your flow.
+1.  **Replace your existing approval action.**
+    Swap the "Start and wait for an approval" action for **Create an approval**, with the same approval type, title and approver. "Start and wait for an approval" doesn't give you a card for Teams, because it only finishes once the approver has answered.
 
 2.  **Add the Teams action after it.**
-    Right after the "Start and wait for an approval" action, add a new step. Search for `Microsoft Teams` and select **Post adaptive card in a chat or channel**.
+    Right after the "Create an approval" action, add a new step. Search for `Microsoft Teams` and select **Post card in a chat or channel**.
 
 3.  **Configure the action:**
     *   **Post as:** Select `Flow bot`.
     *   **Post in:**
         *   Choose `Chat with Flow bot` to send the approval card as a direct message.
         *   Choose `Channel` to post to a Teams channel (good for group visibility).
-    *   **Recipient (if Chat with Flow bot):** Use dynamic content to pick the approver's email (e.g., the `Mail` output from a "Get manager (V2)" step, or the `Assigned to` email from your approval setup).
-    *   **Team and Channel (if Channel):** Select the target Team and Channel.
-    *   **Adaptive Card:** In the dynamic content pane, search for `Teams Adaptive Card` from your "Start and wait for an approval" action. This auto-populates the JSON that renders the approval card in Teams.
+    *   **Recipient (if Chat with Flow bot):** Use dynamic content to pick the approver's email (e.g., the `Mail` output from a "Get manager (V2)" step, or the `Assigned to` email from your approval setup). With several approvers, put this action in an **Apply to each** loop so each one gets a card.
+    *   **Team and Channel (if Channel):** Select the target Team and Channel. Private channels aren't supported.
+    *   **Adaptive Card:** In the dynamic content pane, search for `Teams Adaptive Card` from your "Create an approval" action. This auto-populates the JSON that renders the approval card in Teams.
 
     :::tip[Custom Adaptive Cards]
-    If the default card isn't enough, build your own using the [Adaptive Cards Designer](https://adaptivecards.io/designer/). Include placeholders for dynamic Tallyfy content (title, details, requestor) and `Action.Submit` buttons.
+    If the default card isn't enough, build your own using the [Adaptive Cards Designer](https://adaptivecards.microsoft.com/designer). Include placeholders for dynamic Tallyfy content (title, details, requestor) and `Action.Submit` buttons, and post the card with **Post adaptive card and wait for a response**. On a custom card posted any other way, Submit buttons show an error.
     :::
 
-4.  **Save your flow.**
+4.  **Wait for the answer.**
+    Right after the Teams action, add **Wait for an approval** and give it the approval ID from "Create an approval". Don't put slow steps in between, because the flow can get stuck if the approver answers before it reaches this action. Then point your later steps at the outputs of "Wait for an approval".
+
+5.  **Save your flow.**
 
 </Steps>
 
@@ -82,7 +85,7 @@ Approver: Approver {
   style.stroke: "#225930"
 }
 Tallyfy -> PA: "1. Budget request\nstarts the flow"
-PA -> Teams: "2. Start and wait,\npost Adaptive Card"
+PA -> Teams: "2. Create approval,\npost Adaptive Card"
 Teams -> Approver: "3. Show the card"
 Approver -> Teams: "4. Approve or Reject" {
   style.stroke: "#225930"
@@ -99,10 +102,11 @@ PA -> Tallyfy: "6. Update task from\nOutcome and Comments"
 
 ## Handling responses from Teams approvals
 
-*   **Using "Start and wait for an approval"** - The simplest path. The flow pauses until the approver clicks a button in Teams. The response comes back automatically, and you use the `Outcome` and `Comments` outputs to update the Tallyfy [task](/products/pro/tracking-and-tasks/tasks/) or [process](/products/pro/tracking-and-tasks/processes/) via the Tallyfy connector actions.
-*   **Custom Adaptive Cards with `Action.Submit`** - If you built a custom card, you'll need a separate flow or additional logic to match the response back to the original Tallyfy item.
+*   **Using "Create an approval" and "Wait for an approval"** - The simplest path. The flow pauses until the approver clicks a button in Teams, and it fails if nobody answers within 28 days. The response comes back automatically, and you use the `Outcome` and `Comments` outputs to update the Tallyfy [task](/products/pro/tracking-and-tasks/tasks/) or [process](/products/pro/tracking-and-tasks/processes/) via the Tallyfy connector actions.
+*   **Custom Adaptive Cards with `Action.Submit`** - If you built a custom card, "Post adaptive card and wait for a response" returns the answer to the same flow. Each card takes one response. You'll still need additional logic to match the response back to the original Tallyfy item.
+*   **Answers given outside Teams** - By default, approvers also get an email. If they answer there, the card in Teams doesn't update. Turn off the email notification in "Create an approval" to avoid the mismatch.
 
-For most Tallyfy scenarios, stick with the standard "Start and wait for an approval" action and its `Teams Adaptive Card` output.
+For most Tallyfy scenarios, stick with "Create an approval", its `Teams Adaptive Card` output and "Wait for an approval".
 
 ## Notifying users in Teams about Tallyfy events
 
@@ -115,7 +119,7 @@ Approvals are just one use case. The Microsoft Teams connector in Power Automate
 ## Best practices
 
 *   **Keep cards clear** - Show only essential details in Adaptive Cards. Always include a link back to the Tallyfy [task](/products/pro/tracking-and-tasks/tasks/) or [process](/products/pro/tracking-and-tasks/processes/).
-*   **Verify Flow bot access** - Confirm everyone involved has the Power Automate app installed in Teams before going live.
+*   **Verify Flow bot access** - Confirm everyone involved has the Workflows app installed in Teams before going live.
 *   **Test end-to-end** - Run through the full Tallyfy-to-Teams flow before rolling it out.
 *   **Target notifications** - Send individual approvals as DMs. Post team-wide Tallyfy updates to channels.
 *   **Avoid duplication** - Tallyfy already has built-in notifications. Only add Teams notifications where they genuinely speed up response times for your [processes](/products/pro/tracking-and-tasks/processes/).
