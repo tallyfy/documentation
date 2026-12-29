@@ -132,6 +132,11 @@ screenshots.tallyfy.com. An image uploaded before the change reads no `cache-con
 made-up key's 404 reads `max-age=259200` without `public`, which is the Cloudflare rule's own
 header. So `public` comes from the object.
 
+Dated 2026-12-29 (#824): a new picture owes one step in tallyfy/support-docs, also when it comes from
+LaunchBrightly. Once the sync has brought the article there, run `node scripts/picture-sizes.mjs` in
+that repository and commit the list it writes. The page then keeps the picture's place free while it
+loads. Until the list has the picture, `scripts/picture-sizes.test.ts` fails there on every branch.
+
 #### Replace Existing Screenshot
 
 ```bash
