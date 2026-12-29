@@ -4,7 +4,7 @@ description: Route all Tallyfy notification emails through your own SMTP server 
   messages come from your organization's domain. You get full control over deliverability
   and sender reputation, and setup only requires a host, port, and credentials.
 id: a57bef19df234de97d670bda484338e6
-lastUpdated: 2026-12-25
+lastUpdated: 2026-12-29
 sidebar:
   order: 2
 title: Set up custom SMTP sending
@@ -69,6 +69,22 @@ Tallyfy uses TLS encryption automatically - there's no encryption dropdown to co
 
 If the connection test fails, a message says what to check. Fix the issue and try again - nothing gets saved until the test passes.
 
+### Does custom SMTP work with Microsoft 365?
+
+It works for as long as Microsoft accepts a password from your mailbox. Tallyfy signs in to your mail server with a username and a password, which Microsoft calls Basic authentication. Microsoft starts to turn that off for sending mail [toward the end of January 2027](https://techcommunity.microsoft.com/blog/exchange/reminder-smtp-auth-basic-authentication-will-be-disabled-by-default-soon/4583078)<a href="https://techcommunity.microsoft.com/blog/exchange/reminder-smtp-auth-basic-authentication-will-be-disabled-by-default-soon/4583078" rel="nofollow noopener noreferrer" target="_blank"><sup>[1]</sup></a>, in a slow and gradual rollout. After it reaches your organization, Microsoft refuses Tallyfy's sign-in.
+
+When that happens, the email that Tallyfy was sending is lost, and Tallyfy turns off **Send all emails via your SMTP server**. The emails after it come from Tallyfy's own address.
+
+Your Microsoft 365 administrator can get more time:
+
+<Steps>
+1. Open [Microsoft's diagnostic for SMTP AUTH](https://aka.ms/SMTPBasicAuthDiag)<a href="https://aka.ms/SMTPBasicAuthDiag" rel="nofollow noopener noreferrer" target="_blank"><sup>[2]</sup></a> as a Global Admin or an Exchange Admin.
+2. Ask for an exemption for the mailbox that Tallyfy signs in with. You can ask for up to 50 mailboxes.
+3. Before March 31, 2027, when the exemption ends, change Tallyfy to a mail server that still accepts a username and a password. You can also turn off **Send all emails via your SMTP server**, and Tallyfy sends from its own address again.
+</Steps>
+
+Turning on SMTP AUTH for the mailbox isn't enough. Microsoft says that `SmtpClientAuthenticationDisabled = $false` doesn't exempt a mailbox from this change.
+
 ### Testing with external tools
 
 Before going live, you can verify your SMTP server independently using these third-party tools:
@@ -107,7 +123,7 @@ These are third-party services. Consider using temporary test credentials if you
 | Issue | Likely cause | Fix |
 |-------|-------------|-----|
 | Connection timeout | Firewall blocking port 587 | Open outbound SMTP port |
-| Authentication failure | Wrong credentials | Double-check username (must be email format) and password |
+| Authentication failure | Wrong credentials. From late January 2027, Microsoft 365 also starts to refuse password sign-in | Double-check username (must be email format) and password. For Microsoft 365, see [Does custom SMTP work with Microsoft 365?](#does-custom-smtp-work-with-microsoft-365) |
 | TLS errors | Server doesn't support TLS | Confirm your server supports TLS on the specified port |
 | Rate limiting | Too many connections | Raise server limits or reduce email volume |
 | DNS resolution failure | Bad hostname | Verify the SMTP host address resolves correctly |
