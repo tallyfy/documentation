@@ -1,8 +1,8 @@
 ---
 about_tallyfy: true
 description: Retrieve all tasks for a specific process run through Tallyfy's API.
-  Filter by status, deadline, or owner, sort and paginate results, and include related
-  data like form fields or step details.
+  Filter by status, deadline, or owner, paginate results, and include related data
+  like form fields or step details.
 id: 491142d5e87c54410e9fabecc15e6f42
 lastUpdated: 2026-09-03
 sidebar:
@@ -16,7 +16,7 @@ import { Tabs, TabItem } from '@astrojs/starlight/components';
 
 `GET /organizations/{org_id}/runs/{run_id}/tasks`
 
-Returns all tasks for a specific process run.
+Returns all tasks for a specific process run, in `position` order. Hidden tasks, archived tasks and one-off tasks linked to the process are in the list too.
 
 ## Request
 
@@ -30,18 +30,25 @@ Replace `{org_id}` with your Organization ID and `{run_id}` with the run ID whos
 
 ### Query parameters (optional)
 
--   `status` (string): Filter by task status - `complete`, `active`, `active_visible`, `incomplete`, `inprogress`, `not-started`, `hasproblem`, `overdue`, `due_soon`. Tasks hidden by an automation appear with `auto-skipped` status in responses but can't be used as a filter value.
--   `owners` (string): Comma-separated User IDs.
--   `guests` (string): Comma-separated Guest emails.
+-   `q` (string): Search by task title. If the process's own name matches, every task comes back.
+-   `status` (string): Filter by task status - `complete`, `active`, `active_visible`, `incomplete`, `inprogress`, `not-started`, `hasproblem`, `overdue`, `stalled`, `due_soon`. Separate several with commas to match any of them. `active` and `incomplete` both return every task that isn't completed, including hidden tasks, and `active_visible` leaves the hidden ones out. `overdue` returns nothing when the process has had no activity for six months, and `stalled` returns those tasks instead. `due_soon` means due within 24 hours. An unknown value is ignored, so use `complete`, because `completed` filters nothing. Tasks hidden by an automation have the `auto-skipped` status in responses. Don't filter by `auto-skipped`, because it returns every task except the hidden ones.
+-   `owners` (string): Comma-separated User IDs. Returns tasks assigned to *all* of these users, directly or through a group.
+-   `guests` (string): Comma-separated Guest emails. Returns tasks assigned to any of them. Use `all` for tasks assigned to any guest.
 -   `groups` (string): Comma-separated Group IDs.
--   `unassigned` (boolean): Filter for unassigned tasks.
--   `deadline_start_range` / `deadline_end_range` (string): Filter by deadline range.
--   `deadline_on` (string): Filter tasks with deadline on an exact date (YYYY-MM-DD). Takes precedence over range filters.
+-   `unassigned` (boolean): Set to `true` to return only tasks with no assignees. Leave it out otherwise, because any value turns this filter on, `false` included.
+-   `step_alias` (string): Comma-separated step aliases. An alias stays the same in every process launched from the template.
+-   `field_value` (object): Filter by a form field answer on the task, keyed by the field's alias, such as `field_value[inspection-result]=Pass`. Comma-separate several accepted values.
+-   `task_type` (string): One of `task`, `approval`, `expiring`, `email` or `expiring_email`.
+-   `is_oneoff` (string): Set to `false` to leave out one-off tasks linked to the process, or `true` to return only those.
+-   `archived` (string): Set to `only` to return just archived tasks. No value leaves them out, so check `archived_at` on each task if you don't want them.
+-   `deadline_start_range` / `deadline_end_range` (string): Filter by deadline range (YYYY-MM-DD), both days included. Send both, because one alone is ignored.
+-   `deadline_on` (string): Filter tasks with deadline on an exact date (YYYY-MM-DD). Takes precedence over the other deadline filters.
 -   `deadline_before` / `deadline_after` (string): Filter tasks with deadline before or after a date (YYYY-MM-DD), exclusive.
--   `with` (string): Include related data - `step`, `threads`, `comments`, `assets`, `form_fields`, `activities`, `run`, `run.checklist`, `summary`. Comma-separate multiple values.
--   `page`, `per_page` (integer): Pagination controls. Default `per_page` is 10.
--   `sort` (string): Sort by `position`, `deadline` (or `-position`, `-deadline` for descending).
--   `without_pagination` (boolean): Set to `true` if you don't want paginated results.
+-   `with` (string): Include related data - `step`, `threads` (the task's comments), `threads_count`, `issues`, `assets`, `form_fields`, `ko-form-fields`, `activities`, `tags`, `folders`, `roles`, `member_watchers`, `guest_watchers`, `run`, `run.checklist`, `summary`, `selected_text_comment`. Comma-separate multiple values.
+-   `fields` (string): Comma-separated list of top-level fields to return for each task, such as `id,title,status`. Anything you ask for in `with` is still there.
+-   `page`, `per_page` (integer): Pagination controls. Default `per_page` is 10, and the most is 100.
+-   `sort` (string): Accepts `position` and `deadline`, but only orders tasks that share the same `position`. The list always runs from the lowest `position` to the highest, so `-position` and `-deadline` don't reverse it. To sort one process's tasks by deadline, call [List organization tasks](/products/pro/integrations/open-api/code-samples/tasks/list-org-tasks/) with `processes={run_id}&sort=deadline`. That list leaves archived tasks out unless you add `archived=true`.
+-   `without_pagination` (boolean): Set to `true` if you don't want paginated results. The response then has no `meta.pagination`.
 
 ### Code samples
 
@@ -154,7 +161,7 @@ public class ListProcessTasks {
 
         Map<String, String> queryParamsMap = new HashMap<>();
         queryParamsMap.put("with", "step");
-        queryParamsMap.put("sort", "-deadline");
+        queryParamsMap.put("status", "active_visible");
 
         String queryParamsString = queryParamsMap.entrySet().stream()
             .map(entry -> URLEncoder.encode(entry.getKey(), StandardCharsets.UTF_8) + "=" + URLEncoder.encode(entry.getValue(), StandardCharsets.UTF_8))
@@ -400,7 +407,7 @@ You'll get a JSON object with a `data` array of tasks and a `meta` object for pa
       "checklist_id": "template_id",
       "step_id": "step_id_welcome",
       "alias": "welcome_call",
-      "status": "active",
+      "status": "not-started",
       "position": 1,
       "owners": {
         "users": [...],
@@ -415,8 +422,10 @@ You'll get a JSON object with a `data` array of tasks and a `meta` object for pa
       "is_oneoff_task": false,
       // Included when requesting with=step:
       "step": {
-          "id": "step_id_welcome",
-          "title": "Schedule Welcome Call"
+          "data": {
+              "id": "step_id_welcome",
+              "title": "Schedule Welcome Call"
+          }
       }
     },
     {
@@ -434,6 +443,12 @@ You'll get a JSON object with a `data` array of tasks and a `meta` object for pa
   }
 }
 ```
+
+`status` is `not-started`, `in-progress`, `completed` or `auto-skipped`, which means the task is hidden.
+
+An archived process still returns its tasks. An unknown run ID returns `404`. You can list the tasks if you're an admin, the process's owner or creator, assigned to one of its tasks, or given read access to the process directly or through a group. When the process has no permissions set, any member can list them. Anyone else gets `403` with `Access denied for this process.`
+
+[Top secret tasks](/products/pro/tracking-and-tasks/tasks/top-secret-tasks/) you can't see are left out of the list.
 
 ---
 

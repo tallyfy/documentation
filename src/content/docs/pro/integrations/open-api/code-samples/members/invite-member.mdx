@@ -33,13 +33,13 @@ Replace `{org_id}` with your organization ID.
 
 | Field | Type | Required? | Description |
 |-------|------|-----------|-------------|
-| `email` | string | Yes | Email address of the person to invite. |
-| `first_name` | string | Yes | First name of the invitee (max 32 characters). |
-| `last_name` | string | Yes | Last name of the invitee (max 32 characters). |
+| `email` | string | Yes | Email address of the person to invite (max 255 characters). Its domain must resolve in DNS. |
+| `first_name` | string | Yes | First name of the invitee (max 32 characters, can't be a web address). |
+| `last_name` | string | Yes | Last name of the invitee (max 32 characters, can't be a web address). |
 | `role` | string | Yes | Role to assign: `admin`, `standard`, or `light`. |
 | `message` | string | Yes | Personal message included in the invitation email (max 5000 characters). |
 
-> Non-admin users can't assign the `admin` role. The organization must also allow non-admin users to send invites, or the request won't work.
+> You can only invite someone at your own role level or below. A standard member can invite `standard` or `light` members, and a light member can invite `light` members only. The organization must also allow non-admin users to send invites, or the request won't work.
 
 **Example body:**
 
@@ -436,7 +436,14 @@ A successful request returns a `200 OK` status. The response body contains the i
 }
 ```
 
-If the email already belongs to an existing member, you'll get a `422 Unprocessable Entity` error.
+If the email already belongs to a member or has an open invitation, you'll get a `422 Unprocessable Entity` error. An invitation to someone who already has a Tallyfy account expires 30 days after it was last sent, and then you can invite them again.
+
+Other errors you might see:
+
+- `422` with an error on `email` when only admins may invite in this organization, or on `role` when the role is above your own.
+- `403` with `Manual member invites are not allowed for this organization.` when the organization only allows sign-in through SSO.
+- `409` when the organization pays for a fixed number of seats and every seat is taken.
+- `429` with `You've reached the limit for Send Invite. Please try again later.` once you've sent 10 invites in 24 hours from an organization on a limited trial.
 
 ---
 

@@ -30,22 +30,28 @@ Replace `{org_id}` with your Organization ID.
 
 ### Query parameters (optional)
 
--   `q` (string): Search processes by name.
+-   `q` (string): Search processes by name. It matches any part of the name and ignores case. A process ID or process number in `q` also finds that process.
 -   `status` (string): Filter by status - `active`, `complete`, `problem`, `issue`, `improvement`, `archived`, `delayed`, or `starred`. A process gets the `issue` status while someone has an open process-level issue on it, and its tasks can't change until the issue is resolved. The `problem` filter also returns `issue` processes, so dashboards built on it keep showing everything that needs attention. Each process in the response carries a `has_open_issue` boolean.
 -   `owners` (string): Comma-separated User IDs to filter by process owner or task assignee.
--   `checklist_id` (string): Filter by the template ID used to launch the process. Alias: `blueprint_id`.
+-   `checklist_id` (string): Filter by the template ID used to launch the process. Comma-separate several IDs to match any of them. Alias: `blueprint_id`.
 -   `folder` (string): Filter by folder ID.
--   `tag` (string): Filter by a specific Tag ID.
+-   `tag` (string): Filter by a specific Tag ID. With several comma-separated IDs, a process must carry all of them.
 -   `tag_ids` (string): Filter by comma-separated Tag IDs.
 -   `untagged` (boolean): When set, returns only processes with no tags.
--   `starred` (boolean): Filter by starred status.
+-   `starred` (boolean): Returns only the processes you've starred. Any value turns this filter on, `false` included.
 -   `type` (string): Filter by type - `procedure` or `form`.
 -   `groups` (string): Comma-separated Group IDs involved in tasks within the process.
--   `with` (string): Comma-separated related data to include. Options: `checklist`, `tasks`, `tags`, `assets`, `next_task`, `permissions`, `tasks_meta`, `ko_form_fields`, `form_fields`, `stages`, `folders`.
+-   `archived` (string): Archived processes are left out unless you send this. Use `true` to add them to the results, or `only` to get archived processes alone. A `status=archived` filter needs it too.
+-   `filter_type` (string): `all` (default) means a process must match every filter you send. With `any`, a process that matches one of `status`, `owners`, `groups` or `tag` is enough, and several aliases inside `task_status`, `ko_field_value` or `step_field_value` need only one match.
+-   `task_status` (object): Filter by the status of a step, keyed by the step's alias, such as `task_status[review]=completed`. Values are `not-started`, `in-progress`, `completed`, `auto-skipped` and `not-completed` (not started or in progress). Comma-separate several values for one step. Without an alias (`task_status=completed`), any step in that status counts.
+-   `ko_field_value` (object): Filter by a kick-off form answer, keyed by the field's alias, such as `ko_field_value[priority]=High`. Comma-separate several accepted values. It works for short text, long text, email, radio, dropdown and multi-select fields.
+-   `step_field_value` (object): The same filter for form fields on steps, such as `step_field_value[inspection-result]=Pass`.
+-   `with` (string): Comma-separated related data to include. Options: `checklist`, `tasks`, `tags`, `assets`, `next_task`, `permissions`, `tasks_meta`, `ko_form_fields`, `form_fields`, `stages`, `folders`, `member_watchers`, `guest_watchers`, `launcher_task`.
+-   `fields` (string): Comma-separated list of top-level fields to return for each process, such as `id,name,status`.
 -   `page` (integer): Page number to retrieve (default: 1).
 -   `per_page` (integer): Results per page (default: 10).
--   `sort` (string): Field to sort by (e.g., `name`, `created_at`). Prefix with `-` for descending order (e.g., `-created_at`). Alias: `sort_by`.
--   `without_pagination` (boolean): When true, returns all results without pagination.
+-   `sort` (string): Field to sort by (e.g., `name`, `created_at`). Prefix with `-` for descending order (e.g., `-created_at`). Alias: `sort_by`. The default is `created_at`, oldest first. You can also sort by `summary`, `owner_id`, `type`, `is_public` or `parent_id`, and `due_date` puts the soonest next task deadline first. Other field names are ignored.
+-   `without_pagination` (boolean): Ignored on this endpoint. Results are always paginated, so use `page` and `per_page` to read them all.
 
 ### Code samples
 
@@ -418,12 +424,12 @@ You'll get a `200 OK` status and a JSON object with a `data` array. Each element
       "prerun": { ... },
       "prerun_status": "complete",
       "starred": false,
-      "created_at": "2025-01-15T10:00:00.000Z",
-      "started_at": "2025-01-15T10:00:00.000Z",
-      "last_updated": "2025-01-17T15:30:00.000Z",
+      "created_at": "2025-01-15T10:00:00Z",
+      "started_at": "2025-01-15T10:00:00Z",
+      "last_updated": "2025-01-17T15:30:00Z",
       "archived_at": null,
       "completed_at": null,
-      "due_date": "2025-02-15T10:00:00.000Z",
+      "due_date": "2025-02-15T10:00:00Z",
       "due_date_passed": false,
       "due_soon": false,
       "late_tasks": 0,

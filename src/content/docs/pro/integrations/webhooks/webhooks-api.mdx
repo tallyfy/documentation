@@ -175,7 +175,7 @@ A few rules apply:
 
 - **Only `url` is required.** Leave out `events`, or send `null`, and the webhook sends the seven events organization-wide webhooks have always sent. `label` can be up to 255 characters.
 - **It belongs to you.** An organization-wide webhook is owned by the administrator who created it, and the list shows that owner.
-- **The address must be public.** Tallyfy checks the URL when you save it. An address on a private network, such as `localhost` or `10.0.0.5`, gets `422`. So does one whose host can't be found.
+- **The address must be public.** It has to start with `http://` or `https://` and can be up to 2,000 characters. Tallyfy checks the URL when you save it. An address on a private network, such as `localhost` or `10.0.0.5`, gets `422`. So does one whose host can't be found.
 - **One webhook per address.** A URL that another organization-wide webhook already uses gets `422` too.
 - **`["*"]` means every event** that kind of webhook may choose, including any added later. Use it when you'd rather filter on your side.
 
@@ -266,7 +266,7 @@ A watch takes `events` as an organization-wide webhook does, apart from the comm
 
 ## How do I check whether a webhook was delivered?
 
-Read the delivery history. Every attempt is one row, so a delivery that needed a retry shows as two or three rows. Tallyfy keeps rows for 90 days.
+Read the delivery history. Every attempt is one row, so a delivery that needed a retry shows as two or three rows. Tallyfy waits 10 seconds for each answer, then tries again 30 seconds later and once more 5 minutes after that. It keeps rows for 90 days.
 
 ```bash
 curl "https://go.tallyfy.com/api/organizations/{org_id}/webhooks/deliveries?task_id={task_id}" \
@@ -356,7 +356,7 @@ The first takes any public address. One that isn't public, or whose host can't b
 }
 ```
 
-The call itself answers `200` whether the test was `delivered`, `failed` or `refused`, so read `outcome`. A test is one attempt and is never retried. It shows up in the delivery history too. You can send 10 tests a minute, and the next one gets `429`.
+The call itself answers `200` whether the test was `delivered`, `failed` or `refused`, so read `outcome`. A test is one attempt and is never retried. It doesn't follow redirects either, so a receiver that answers `301` or `302` shows as `failed` with that status. It shows up in the delivery history too. You can send 10 tests a minute, and the next one gets `429`.
 
 ## How do I check that a webhook came from Tallyfy?
 

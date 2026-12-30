@@ -18,7 +18,7 @@ import { Tabs, TabItem } from '@astrojs/starlight/components';
 - `GET /organizations/{org_id}/file/{file_id}` - View the file inline (returns the file's actual MIME type).
 - `GET /organizations/{org_id}/file/{file_id}/dl` - Download the file as an attachment (always returns `application/octet-stream`).
 
-Both endpoints return raw file content for an asset that's been uploaded to Tallyfy. Use the `/dl` suffix when you want to force a download with a `Content-Disposition: attachment` header.
+Both endpoints return raw file content for an asset that's been uploaded to Tallyfy. Use the `/dl` suffix when you want to force a download with a `Content-Disposition: attachment` header. A guest downloads with `GET /organizations/{org_id}/guests/{guest_code}/file/{file_id}/dl` instead, which serves only files that guest is allowed to open.
 
 ## Request
 
@@ -365,14 +365,17 @@ A successful request returns `200 OK`. The response body is the raw file content
 
 **Download endpoint** (`/dl`) headers:
 - `Content-Type: application/octet-stream`
-- `Content-Disposition: attachment; filename="<original_name>"`
+- `Content-Disposition: attachment; filename=<original_name>`
 - `Content-Length: <bytes>`
+- `Cache-Control: private, no-store`
+
+The filename is in quotes only when it has a space or another character that needs them. A name with letters outside plain ASCII also gets a `filename*=utf-8''...` copy, and the plain `filename` then holds an ASCII version, such as `resume.pdf` for `résumé.pdf`.
 
 **Inline endpoint** (without `/dl`) headers:
 - `Content-Type: <actual MIME type>` (e.g., `image/png`, `application/pdf`)
 - `Content-Length: <bytes>`
 
-If the file ID doesn't match a file, or the file has been deleted, the API returns `404` with an error message. Archiving a process or template doesn't count as deleting its files: they still download.
+If the file ID doesn't match a file, or the file has been deleted, the API returns `404` with the message `Resource not found`. Archiving a process or template doesn't count as deleting its files: they still download.
 
 ---
 

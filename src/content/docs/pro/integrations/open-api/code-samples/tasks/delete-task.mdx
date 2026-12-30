@@ -16,7 +16,7 @@ import { Tabs, TabItem } from '@astrojs/starlight/components';
 
 `DELETE /organizations/{org_id}/tasks/{task_id}/delete`
 
-This permanently deletes a standalone (one-off) task along with its form fields and captured values. It can't be undone.
+This permanently deletes a standalone (one-off) task along with its form fields and captured values. It can't be undone. An archived one-off task can be deleted the same way, and you don't have to archive a task first.
 
 Only an administrator, or the member who created the task, can delete it this way. A Light member can't, even for a task they created. To archive a one-off task instead, which you can undo, send `DELETE /organizations/{org_id}/tasks/{task_id}`.
 
@@ -25,7 +25,7 @@ Permanent deletion wipes the task, its form fields, and all captured form values
 :::
 
 :::note
-This only works on **one-off tasks**, not tasks created by a process run. To remove process tasks, delete the entire run with `DELETE /organizations/{org_id}/runs/{run_id}/delete`.
+This only works on **one-off tasks**, not tasks created by a process run. To remove process tasks, delete the entire run with `DELETE /organizations/{org_id}/runs/{run_id}/delete`. Only an administrator can do that, and the process has to be [archived first](/products/pro/integrations/open-api/code-samples/processes/delete-process/).
 :::
 
 ## Request
@@ -299,7 +299,9 @@ public class TallyfyTaskDeleter
 
 A successful deletion returns `204 No Content` with no response body.
 
-If the task doesn't exist, you'll get `404`. If you aren't allowed to delete it, you'll get `403` and the task stays as it was. When you're neither an administrator nor the task's creator, or you're a Light member, the message is `Only an administrator or the member who created this task can permanently delete it.`
+If the task doesn't exist, you'll get `404`. You'll also get it for a task that came from a process's template, and for a [top secret task](/products/pro/tracking-and-tasks/tasks/top-secret-tasks/) you can't see. If you aren't allowed to delete it, you'll get `403` and the task stays as it was. When you're neither an administrator nor the task's creator, or you're a Light member, the message is `Only an administrator or the member who created this task can permanently delete it.`
+
+A one-off task that's linked to a process can be deleted without unlinking it. If you can't open that process, you'll get a `403` with the plain text `Access denied for this process.` When you ask for [error codes](/products/pro/integrations/open-api/api-error-codes/), that `403` has the code `PROCESS_ACCESS_DENIED`, and the other one has `NOT_ALLOWED`.
 
 ---
 

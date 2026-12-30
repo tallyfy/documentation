@@ -1,7 +1,7 @@
 ---
 about_tallyfy: true
 description: Retrieve a paginated list of process templates from your Tallyfy organization
-  using the API. Filter by title, status, tags, or owner, with code samples in JavaScript,
+  using the API. Filter by title, status, tags, or member, with code samples in JavaScript,
   Python, Java, Go, C++, and C#.
 id: 90d9d40fd55988876dd6bee569c35630
 lastUpdated: 2026-03-22
@@ -38,18 +38,29 @@ Replace `{org_id}` with your Organization ID.
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `q` | string | Search templates by title (case-insensitive partial match) |
+| `q` | string | Search templates by title (case-insensitive partial match). A template ID, or a template number such as `template-12`, also finds that template |
+| `strict` | string | Set to `1` along with `q` to match the whole title, with the same upper and lower case |
 | `page` | integer | Page number for pagination |
-| `per_page` | integer | Results per page (default: 10) |
-| `sort_by` | string | Field to sort by (prefix with `-` for descending) |
+| `per_page` | integer | Results per page (default: 10, maximum: 100) |
+| `sort_by` | string | `updated` (default, latest change first), `popular` (most processes first) or `title` (A to Z). Prefix with `-` to reverse the order. Any other value is ignored. Alias: `sort` |
 | `with` | string | Comma-separated includes: `steps`, `tags`, `folder`, `permissions`, `stages`, `linked_tasks`, `assets`, `member_watchers`, `guest_watchers` |
-| `status` | string | Filter by template status |
-| `type` | string | Filter by template type |
-| `starred` | string | Filter starred templates |
-| `folder` | string | Filter by folder |
-| `tag` | string | Filter by tag |
-| `owner_id` | string | Filter by owner |
-| `archived` | string | Set to `only` for archived templates, or any truthy value to include them |
+| `fields` | string | Comma-separated list of top-level fields to return for each template, such as `id,title,status` |
+| `status` | string | Filter by template status: `started`, `in_progress`, `almost_completed` or `completed`. Comma-separate several to match any of them |
+| `type` | string | Filter by template type: `procedure`, `form` or `document`. Send one type, because only the first is used |
+| `starred` | string | `true` for the templates you've starred, `false` for the ones you haven't |
+| `folder` | string | Filter by folder ID. Comma-separate several to match any of them. A value with no valid folder ID in it, such as `none`, returns the templates that aren't in a folder |
+| `tag` | string | Filter by tag name, in upper or lower case. Send the whole name. Comma-separate several to match any of them |
+| `tag_ids` | string | Filter by tag ID. Comma-separate several to match any of them |
+| `untagged` | string | Returns only templates with no tags. Any value turns this filter on, `false` included |
+| `members` | string | Comma-separated user IDs. Returns templates that any of these members owns, created or is assigned to |
+| `groups` | string | Comma-separated group IDs. Returns templates that any of these groups is assigned to |
+| `is_public` | string | `true` for public templates, `false` for the ones that aren't |
+| `filter_type` | string | `all` (default) means a template must match every filter. With `any`, one match among `status`, `type`, `folder`, `tag_ids`, `members` and `groups` is enough |
+| `archived` | string | Set to `only` for archived templates, or `true` to include them with the rest. The text `false` includes them too, so leave this out when you don't want them |
+
+There's no filter for the owner alone. An `owner_id` parameter is ignored. Use `members`, then check `owner_id` on each template in the response. To filter by other columns, such as the created date or the number of steps, use the [table query engine](/products/pro/integrations/open-api/table-query-engine/).
+
+Admins get every template in the organization. Other members get the ones they own or created, and the ones that they, one of their groups or everyone may read, edit or launch.
 
 ### Code samples
 
@@ -419,7 +430,7 @@ public class TallyfyTemplateLister
 
 ## Response
 
-You'll get a `200 OK` status and a JSON object with a `data` array. Each item in the array represents a template with fields like `id`, `title`, `summary`, `starred`, `type`, `status`, `owner_id`, `created_by`, `created_at`, `last_updated`, and more.
+You'll get a `200 OK` status and a JSON object with a `data` array. Each item in the array represents a template with fields like `id`, `title`, `summary`, `starred`, `type`, `status`, `owner_id`, `created_by`, `created_at`, `last_updated`, and more. [Get template](/products/pro/integrations/open-api/code-samples/templates/get-template/) describes the other fields.
 
 ```json
 {
@@ -430,13 +441,13 @@ You'll get a `200 OK` status and a JSON object with a `data` array. Each item in
       "summary": "Standard process for onboarding new customers.",
       "starred": false,
       "type": "procedure",
-      "status": "active",
-      "owner_id": "user_abc123",
-      "created_by": "user_abc123",
+      "status": "started",
+      "owner_id": 1001,
+      "created_by": 1001,
       "steps_count": 8,
       "is_pinned": false,
-      "created_at": "2025-01-10T10:00:00.000Z",
-      "last_updated": "2025-05-15T14:30:00.000Z"
+      "created_at": "2025-01-10T10:00:00Z",
+      "last_updated": "2025-05-15T14:30:00Z"
     }
   ],
   "meta": {
@@ -454,7 +465,7 @@ You'll get a `200 OK` status and a JSON object with a `data` array. Each item in
 }
 ```
 
-The `meta.pagination` object tells you the total count, current page, items per page, and provides `links` for navigating between pages. They're sorted by pinned status first, then by your `sort_by` parameter (defaults to `updated`).
+The `meta.pagination` object tells you the total count, current page, items per page, and provides `links` for navigating between pages. The links keep your other query parameters. Templates are sorted by pinned status first, then by your `sort_by` parameter (defaults to `updated`).
 
 ---
 

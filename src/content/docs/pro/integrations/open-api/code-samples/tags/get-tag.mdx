@@ -1,8 +1,8 @@
 ---
 about_tallyfy: true
 description: Retrieve a specific tag by its ID using a GET request to `/organizations/{org_id}/tags/{tag_id}`.
-  Optionally include usage statistics showing how many active or archived templates
-  and processes use that tag.
+  The response holds the tag's title, color, dates and custom field values. For usage
+  counts, list your tags with `with=statistics` instead.
 id: fbd2f6470b62d048712222d38e8dce60
 lastUpdated: 2026-03-22
 sidebar:
@@ -30,7 +30,8 @@ Replace `{org_id}` with your Organization ID and `{tag_id}` with the tag's ID.
 
 ### Query parameters (optional)
 
--   `with` (string): Set to `statistics` to include usage counts (active/archived templates and processes).
+-   `with` (string): Accepts `statistics`, but this endpoint returns every count as `null`. For the real numbers, call [List tags](/products/pro/integrations/open-api/code-samples/tags/list-tags/) with `with=statistics`.
+-   `fields` (string): Comma-separated list of fields to return, such as `id,title,color`. Fields you don't list are left out.
 
 ### Code samples
 
@@ -374,19 +375,24 @@ A successful request returns a `200 OK` status and a JSON object with the tag de
     "auto_generated": false,
     "created_at": "2024-01-15T10:00:00Z",
     "deleted_at": null,
+    "custom_fields": null,
     "statistics": {
       "data": {
-        "active_template": 5,
-        "archived_template": 2,
-        "active_process": 12,
-        "archived_process": 3
+        "active_template": null,
+        "archived_template": null,
+        "active_process": null,
+        "archived_process": null
       }
     }
   }
 }
 ```
 
-The `statistics` object only appears when you pass `with=statistics`. If the tag isn't found or you don't have access, you'll get a `404` or `403` error.
+The `statistics` object only appears when you pass `with=statistics`. Its counts are always `null` here, so don't read them as zero. [List tags](/products/pro/integrations/open-api/code-samples/tags/list-tags/) fills them in, and you can add `q` with the tag's title to shorten the list.
+
+`color` is `null` if the tag has no color. `custom_fields` is `null` when the tag holds no [custom field](/products/pro/integrations/open-api/custom-fields/) values.
+
+Any member of your organization can call this endpoint. A tag ID that doesn't exist, or that belongs to another organization, gets a `404` with the message `Resource not found`. You'll get a `403` if you aren't an active member of the organization in the URL.
 
 ---
 

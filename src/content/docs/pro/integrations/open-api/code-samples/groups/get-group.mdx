@@ -33,6 +33,7 @@ You'll need to replace `{org_id}` with your Organization ID and `{group_id}` wit
 | Parameter | Type   | Description                              |
 |-----------|--------|------------------------------------------|
 | `with`    | string | Include related data. Supported: `assets` (group logo). |
+| `fields`  | string | Comma-separated list of fields to return, such as `id,name,members`. Fields you don't list are left out. |
 
 ### Code samples
 
@@ -130,7 +131,7 @@ public class GetGroup {
         try {
             HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
 
-            if (response.statusCode() == 200) {
+            if (response.statusCode() / 100 == 2) {
                 System.out.println("Successfully retrieved group " + groupId + ":");
                 System.out.println(response.body());
             } else {
@@ -196,7 +197,7 @@ func main() {
 		return
 	}
 
-	if resp.StatusCode != http.StatusOK {
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		fmt.Printf("Failed to get group. Status: %d\nBody: %s\n", resp.StatusCode, string(body))
 		return
 	}
@@ -249,7 +250,7 @@ pplx::task<void> GetTallyfyGroup(const utility::string_t& groupId)
         {
             try {
                 value const & body = task.get();
-                if (response.status_code() == status_codes::OK) {
+                if (response.status_code() / 100 == 2) {
                     std::wcout << L"Successfully retrieved group " << gId << L":\n" << body.serialize() << std::endl;
                 } else {
                     std::wcerr << L"Failed to get group " << gId << L". Status: " << response.status_code() << L"\nResponse: " << body.serialize() << std::endl;
@@ -323,7 +324,9 @@ public class TallyfyGroupGetter
 
 ## Response
 
-You'll get a `200 OK` status with a JSON object containing the group's details in the `data` property.
+You'll get a `201 Created` status with a JSON object containing the group's details in the `data` property. Treat any 2xx status as success, because a check for `200` alone reports this response as a failure.
+
+Any member of your organization can call this endpoint. A group ID that isn't in your organization gets a `404`.
 
 ### Response fields
 
@@ -349,10 +352,10 @@ If you include `with=assets`, there's also an `assets` property with logo file d
     "name": "Engineering Team",
     "description": "Core engineering group",
     "logo": null,
-    "members": ["user_id_1", "user_id_2"],
+    "members": [12345, 12346],
     "guests": ["guest@example.com"],
-    "created_at": "2024-01-15T10:30:00.000Z",
-    "last_updated": "2024-06-20T14:45:00.000Z"
+    "created_at": "2024-01-15T10:30:00Z",
+    "last_updated": "2024-06-20T14:45:00Z"
   }
 }
 ```

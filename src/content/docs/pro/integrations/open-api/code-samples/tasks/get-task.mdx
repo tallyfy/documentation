@@ -30,7 +30,8 @@ Replace `{org_id}` with your Organization ID and `{task_id}` with the task's uni
 
 ### Query parameters (optional)
 
--   `with` (string): Comma-separated list of related data to include. Options: `run`, `step`, `form_fields`, `tags`, `threads`, `issues`, `assets`, `folders`, `roles`, `activities`, `ko-form-fields`, `summary`, `member_watchers`, `guest_watchers`, `threads_count`. Example: `with=run,step,form_fields`.
+-   `with` (string): Comma-separated list of related data to include. Options: `run`, `step`, `form_fields`, `tags`, `threads`, `issues`, `assets`, `folders`, `roles`, `activities`, `ko-form-fields`, `selected_text_comment`, `member_watchers`, `guest_watchers`, `threads_count`. Example: `with=run,step,form_fields`. Use a dot to go one level deeper, such as `run.checklist` for the process's template.
+-   `fields` (string): Comma-separated list of top-level fields to return, such as `id,title,status`. Every other field is dropped from `data`, but anything you ask for in `with` is still there.
 
 ### Code samples
 
@@ -369,12 +370,12 @@ Returns a `200 OK` with a JSON object containing a `data` field that holds the t
     "checklist_id": "checklist_id_123",
     "step_id": "step_id_456",
     "alias": "review-proposal",
-    "status": "active",
-    "status_label": "Active",
+    "status": "not-started",
+    "status_label": "not-started",
     "task_type": "task",
     "is_oneoff_task": false,
     "is_completable": true,
-    "is_approved": false,
+    "is_approved": null,
     "owners": {
       "users": [1234],
       "guests": [],
@@ -400,7 +401,7 @@ Returns a `200 OK` with a JSON object containing a `data` field that holds the t
           "id": "capture_id_abc",
           "label": "Approval Status",
           "field_type": "dropdown",
-          "value": { "id": 1, "text": "Approved" },
+          "field_value": { "id": 1, "text": "Approved" },
           "required": true
         }
       ]
@@ -411,7 +412,17 @@ Returns a `200 OK` with a JSON object containing a `data` field that holds the t
 }
 ```
 
-The `form_fields`, `run`, and `step` objects only appear when you request them via the `with` parameter. If the task isn't found, you'll get a `404`. If the task is in a process you may not open, you get the same `403` as `GET /organizations/{org_id}/runs/{run_id}`: the text `Access denied for this process.`, or a `PROCESS_ACCESS_DENIED` problem document if you ask for `application/problem+json`. That includes a one-off task linked to such a process. Routes that change such a task, such as commenting on it or editing it, refuse with the same `403` before anything is saved. A template's task lists, `GET /organizations/{org_id}/checklists/{checklist_id}/tasks` and `GET /organizations/{org_id}/checklists/{checklist_id}/tasks/completed`, leave those tasks out, and `visible_tasks_total` counts only the tasks you may see.
+The `form_fields`, `run`, and `step` objects only appear when you request them via the `with` parameter. A task that isn't in a process has no `run`, even when you ask for it.
+
+`status` is `not-started`, `in-progress`, `completed` or `auto-skipped`. `status_label` repeats it, except on two kinds of completed task: an approval shows `approved` or `rejected`, and an expiring task or email shows `acknowledged` or `expired`. `is_approved` stays `null` until one of those is completed.
+
+The example shows only some of the fields. You'll also get `summary` (the task's description), `original_title` and `original_summary` (the same text before its variables are filled in), `taskdata` (form field values, keyed by field ID), `shown_at` (when the task became visible), `problem` (`true` while a reported problem is open), `linked_step_id`, `stage_id`, `prevent_guest_comment`, `completion_progress` and `custom_fields`.
+
+When a task has guests, `owners.taskUrls` lists each guest's [task link](/products/pro/documenting/guests/how-to-find-a-guest-task-link-in-tallyfy/), in the same order as `owners.guests`. Keep those links private, because they open the task as that guest.
+
+An archived task is still returned, with `archived_at` set. If the task isn't found, you'll get a `404`. That's also the answer for a [top secret task](/products/pro/tracking-and-tasks/tasks/top-secret-tasks/) you can't see, and for a task that belongs to a different process than the `{run_id}` in the address.
+
+If the task is in a process you may not open, you get the same `403` as `GET /organizations/{org_id}/runs/{run_id}`: the text `Access denied for this process.`, or a `PROCESS_ACCESS_DENIED` problem document if you ask for `application/problem+json`. That includes a one-off task linked to such a process. Routes that change such a task, such as commenting on it or editing it, refuse with the same `403` before anything is saved. A template's task lists, `GET /organizations/{org_id}/checklists/{checklist_id}/tasks` and `GET /organizations/{org_id}/checklists/{checklist_id}/tasks/completed`, leave those tasks out, and `visible_tasks_total` counts only the tasks you may see.
 
 ---
 
