@@ -1,11 +1,10 @@
 ---
 about_tallyfy: true
-description: Tallyfy can send its emails through your own mail server, so they come
-  from your organization's domain. An administrator enters the host, the port, a username
-  and a password, and Tallyfy tests the connection before it saves. Microsoft 365
-  starts to refuse this kind of sign-in in 2027.
+description: Route all Tallyfy notification emails through your own SMTP server so
+  messages come from your organization's domain. You get full control over deliverability
+  and sender reputation, and setup only requires a host, port, and credentials.
 id: a57bef19df234de97d670bda484338e6
-lastUpdated: 2026-12-28
+lastUpdated: 2026-12-29
 sidebar:
   order: 2
 title: Set up custom SMTP sending
@@ -15,10 +14,16 @@ import { Steps } from '@astrojs/starlight/components';
 
 ## Why use custom SMTP?
 
-Custom SMTP sends most of Tallyfy's emails through your own mail server, so they come from your domain. The SPF, DKIM and DMARC setup you already have for that server covers them, and its log shows each one it sends. Without custom SMTP, Tallyfy sends them from no-reply@tallyfy.com.
+Custom SMTP lets every workflow email come from your domain instead of Tallyfy's. Without it, Tallyfy sends from no-reply@tallyfy.com. Your SPF, DKIM, and DMARC records stay intact, deliverability improves, and recipients see your brand - not ours.
+
+Other benefits:
+
+- **Server-level tracking** - your own logs show the Tallyfy emails that your server sends
+- **Security compliance** - email traffic stays within your existing infrastructure
+- **Consistent reputation** - your domain's sender score applies to workflow notifications
 
 :::caution[Email reply limitation]
-Custom SMTP disables reply-to-comment. When someone replies to a task notification, the response goes to your inbox. It won't appear as a comment in Tallyfy.
+Custom SMTP disables reply-to-comment. When someone replies to a task notification, the response goes to your inbox - it won't appear as a comment in Tallyfy.
 :::
 
 :::note[Single account only]
@@ -46,20 +51,20 @@ These emails hold a link or a password that lets someone into an account, so onl
 
 The host must be a public host name, and the port must be 25, 465, 587 or 2525. Tallyfy can't use a mail server that only your own network can reach. If the name stops pointing to a public address later, Tallyfy sends your emails from its own address until you fix it.
 
-Tallyfy uses TLS encryption automatically, so there's no encryption setting to choose.
+Tallyfy uses TLS encryption automatically - there's no encryption dropdown to configure.
 
 ### Configuration steps
 
 <Steps>
 1. Sign in with an administrator account.
-2. Go to **Settings** > **Organization** > **Email settings**.
-3. Under **Mail server**, turn on **Send all emails via your SMTP server**.
-4. Under **Connection**, enter your mail server's host and port number.
-5. Enter your username, which must be an email address, and your **Password**.
-6. Optionally fill in **From name** and **From email address**.
+2. Go to **Settings** > **Email Settings** in the organization settings sidebar.
+3. Toggle on **Send all emails via your SMTP server**.
+4. Enter your **Host** and **Port**.
+5. Enter your **Username** (must be a valid email address) and **Password**.
+6. Optionally fill in **From Name** and **From Email Address**.
 
     ![SMTP configuration screen in Tallyfy settings](https://screenshots.tallyfy.com/smtp-config-screen.png)
-7. Click **Test and save**. Tallyfy tests your connection and saves it in one step.
+7. Click **TEST & CONNECT**. Tallyfy verifies your connection and saves the configuration in one step.
 </Steps>
 
 If the connection test fails, a message says what to check. Fix the issue and try again - nothing gets saved until the test passes.
@@ -67,6 +72,8 @@ If the connection test fails, a message says what to check. Fix the issue and tr
 ### Does custom SMTP work with Microsoft 365?
 
 It works for as long as Microsoft accepts a password from your mailbox. Tallyfy signs in to your mail server with a username and a password, which Microsoft calls Basic authentication. Microsoft starts to turn that off for sending mail [toward the end of January 2027](https://techcommunity.microsoft.com/blog/exchange/reminder-smtp-auth-basic-authentication-will-be-disabled-by-default-soon/4583078)<a href="https://techcommunity.microsoft.com/blog/exchange/reminder-smtp-auth-basic-authentication-will-be-disabled-by-default-soon/4583078" rel="nofollow noopener noreferrer" target="_blank"><sup>[1]</sup></a>, in a slow and gradual rollout. After it reaches your organization, Microsoft refuses Tallyfy's sign-in.
+
+When that happens, the email that Tallyfy was sending is lost, and Tallyfy turns off **Send all emails via your SMTP server**. The emails after it come from Tallyfy's own address.
 
 Your Microsoft 365 administrator can get more time:
 
@@ -77,10 +84,6 @@ Your Microsoft 365 administrator can get more time:
 </Steps>
 
 Turning on SMTP AUTH for the mailbox isn't enough. Microsoft says that `SmtpClientAuthenticationDisabled = $false` doesn't exempt a mailbox from this change.
-
-### What happens if your mail server refuses the sign-in?
-
-The email that Tallyfy was sending is lost, and Tallyfy turns off **Send all emails via your SMTP server**. The emails after it come from Tallyfy's own address. To use your mail server again, turn the setting back on, correct the sign-in details and click **Test and save**.
 
 ### Testing with external tools
 
@@ -132,7 +135,7 @@ These are third-party services. Consider using temporary test credentials if you
 
 **Authentication**: Some mail servers require app-specific passwords when MFA is enabled. Check whether your server accepts the authentication method Tallyfy uses.
 
-**DNS and email security**: Your SPF record must include your SMTP server's IP. DMARC passes when SPF or DKIM passes for the same domain as your "From" address. To check all three, send a test email to a Gmail address, open it in a browser, click **More** and pick **Show original**. The header says whether each one passed.
+**DNS and email security**: Your SPF record must include your SMTP server's IP. If you use DKIM and DMARC, make sure they're configured correctly for the sending domain.
 
 :::tip[Best practice]
 After setup, send test emails to Gmail, Outlook, and Yahoo. You'll catch deliverability issues before your team does.
