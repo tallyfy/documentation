@@ -201,7 +201,7 @@ This answer is shortened to one column. The real one lists every column.
     "group_by_max": 3,
     "relative_days_max": 36500
   },
-  "records": { "with": ["step", "threads"] }
+  "records": { "with": ["step", "threads", "summary", "form_fields", "run", "assets"] }
 }
 ```
 
@@ -348,17 +348,19 @@ You get the same rows with and without `record`. Filters, sorting, search, count
 
 | Endpoint | Names you can add |
 |---|---|
-| `POST tasks/query` | `step` for the template step behind the task, `threads` for the comments |
+| `POST tasks/query` | `step` for the template step behind the task, `threads` for the comments, `summary` for the description, `form_fields` for the form fields with their answers, `run` for the process, `assets` for the files |
 | `POST checklists/query` | `steps`, `folder`, `tags`, `permissions`, `threads` |
 | `POST users/query` | `groups` |
 
-Each one comes inside a `data` key, as in `"steps": {"data": [...]}`. A one-off task has no `step` key, and a template in no folder has no `folder` key.
+Each one comes inside a `data` key, as in `"steps": {"data": [...]}`, except `summary`. That name adds two text keys. The key `summary` has the description with its variables filled in, and `original_summary` has it with the variables as they were written.
 
-Any other name gets a `422` with the code `QUERY_BAD_VALUE`. Its `data.allowed` lists the names you can use there, and so does `records.with` in the catalog.
+Each field in `form_fields` has its answer in `field_value`. A one-off task has no `step` key, and a task outside a process has no `run` key. A template in no folder has no `folder` key.
+
+Any other name gets a `422` with the code `QUERY_BAD_VALUE`. Its `detail` and `data.allowed` list the names you can use there, and so does `records.with` in the catalog. `run.checklist` isn't one of them, but each `run` has the template's `checklist_id` and `checklist_title`.
 
 ### Which queries take `record`?
 
-You can use `record` when you query tasks, processes, templates, members, guests, groups or tags. It also works on a guest's own `POST guests/{guest_code}/tasks/query`. Only the three endpoints in the table above have names for `record_with`.
+You can use `record` when you query tasks, processes, templates, members, guests, groups or tags. It also works on a guest's own `POST guests/{guest_code}/tasks/query`. Only the three endpoints in the table above have names for `record_with`. A guest's query takes none, because each `record` there always has the description, the form fields and the process.
 
 The queries for files, template steps and logs don't take `record`, and exports and value lists don't take it either. They answer with a `422` and the code `QUERY_UNKNOWN_FIELD`.
 
@@ -368,8 +370,8 @@ A page of groups has no items, so `record` gets a `422` there with the code `QUE
 
 The fields have the names the list endpoint uses, which often differ from the column names. A task's process is `run_id` and its assignees are `owners`, for example.
 
-- Form field values are in `taskdata` on a task and in `prerun` on a process. Each value is stored under its field's timeline id.
-- A process or a template has its full description in `summary`, and so does a task in a guest's own query. In a member's query, a task's `record` has no description, so ask for it [one task at a time](#tasks).
+- Form field values are in `taskdata` on a task and in `prerun` on a process. Each value is stored under its field's timeline id. To get a task's field labels too, add `form_fields` to `record_with`.
+- A process or a template has its full description in `summary`, and so does a task in a guest's own query. In a member's query, a task has it when `record_with` has `summary`.
 - For an archived template, `steps` and `tags` hold the ones it had when it was archived. The list endpoint leaves those out.
 - A guest has a `link`, which holds the guest code that opens their tasks. Store it as carefully as a password. The key is missing when you [may not see that guest's link](/products/pro/documenting/guests/how-to-find-a-guest-task-link-in-tallyfy/#what-you-need).
 
@@ -377,7 +379,9 @@ The fields have the names the list endpoint uses, which often differ from the co
 
 ## How do I get a full description or form field values?
 
-The columns leave these out on purpose. Ask for them one item at a time when you need them. Each answer carries `v` and the item's `id`.
+The columns leave these out on purpose. For a page of tasks, set `record` to `true` and [`record_with`](#what-does-record_with-add) to `["summary", "form_fields"]`. The `record` of a process or a template [already has its description](#what-is-in-a-record).
+
+For one item, use the endpoints below. Each answer carries `v` and the item's `id`.
 
 A description is the full rich text, as HTML, the same as the item's own screen shows it. It's `null` when the item has none. A task's description has its variables filled in.
 
