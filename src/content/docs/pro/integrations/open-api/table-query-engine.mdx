@@ -77,9 +77,67 @@ Which operators a column takes usually depends on its type:
 
 A number, date, enum or id column takes `is_empty` and `is_not_empty` too when it can be empty. `between` takes a pair of values, `in` and `not_in` take a list of up to 100, and `is_empty` and `is_not_empty` take none. A text value can be up to 500 characters.
 
-These are the usual sets, and a few columns differ. The task column `mentioned` takes only `eq`. The task columns `step`, `created_by`, `state` and `job_titles` take only `eq` and `in`. The process columns `assignees`, `involves` and `next_step_assignees` take `eq`, `neq`, `in` and `not_in`, with no `is_empty` or `is_not_empty`. A multiselect form field column also takes `in`. The `operators` list for each column in the catalog is the final word, and any other operator gets a `422` with the code `QUERY_UNKNOWN_OPERATOR`.
+These are the usual sets, and a few columns differ. The task column `mentioned` takes only `eq`. The task columns `step`, `created_by`, `state` and `job_titles` take only `eq` and `in`. The task column `involves` and the process columns `assignees`, `involves` and `next_step_assignees` take `eq`, `neq`, `in` and `not_in`, with no `is_empty` or `is_not_empty`. A multiselect form field column also takes `in`. The `operators` list for each column in the catalog is the final word, and any other operator gets a `422` with the code `QUERY_UNKNOWN_OPERATOR`.
 
 Two kinds of value are worked out when the query runs. A column whose catalog entry has `accepts_me` set takes `"me"`, which means you. A date column takes `"now"`, `"today"`, `"today+7"` or `"today-30"`, counted in the request's time zone, up to 36,500 days either way.
+
+### How do I find the tasks a member has to do?
+
+Filter the tasks query on `involves`. It finds the tasks assigned to a member directly and the tasks assigned to a group they're in. `assignees` finds a member's direct tasks only.
+
+This body asks for your own open tasks, soonest deadline first:
+
+```json
+{
+  "v": 1,
+  "columns": ["title", "deadline", "assignees"],
+  "filter": {
+    "logic": "and",
+    "filters": [
+      { "column": "involves", "operator": "eq", "value": "me" },
+      { "column": "status", "operator": "in", "value": ["not-started", "in-progress"] }
+    ]
+  },
+  "sort": [{ "column": "deadline", "dir": "asc" }],
+  "page_size": 100
+}
+```
+
+This answer is shortened to one row. The task is assigned to a group you're in, so your name isn't in `assignees`.
+
+```json
+{
+  "v": 1,
+  "data": [
+    {
+      "id": "5d9e1c7a3f8b42069c4a6e0b7d2f81c3",
+      "title": "Check the renewal terms",
+      "deadline": "2026-12-11T15:00:00Z",
+      "assignees": [
+        { "id": "group:a2d6f9c3e7b14d58b9e0c3f6a2d7b419", "label": "Legal team" }
+      ]
+    }
+  ],
+  "meta": {
+    "pageSize": 100,
+    "hasMore": false,
+    "nextCursor": null,
+    "count": null,
+    "countIsEstimate": null,
+    "countIsAtLeast": null,
+    "sort": [
+      { "column": "deadline", "dir": "asc" },
+      { "column": "id", "dir": "asc" }
+    ]
+  }
+}
+```
+
+For another member, write `user:` and their id, such as `user:12`. You get only the tasks of theirs that you can see yourself. For several members at once, use `in` with a list such as `["user:12", "user:30"]`. The values `group:<id>` and `guest:<id>` find the same tasks as they do on `assignees`.
+
+You can't sort or group by `involves`, or list its values. If you name it in `columns`, it holds the same list as `assignees`. A guest's own tasks query doesn't have it, because every task there is already theirs.
+
+Processes have an `involves` column too. It finds the processes a member owns, and those with a task for them or for a group they're in.
 
 ### What does search match?
 
