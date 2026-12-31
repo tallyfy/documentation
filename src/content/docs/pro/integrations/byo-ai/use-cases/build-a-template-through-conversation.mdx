@@ -18,7 +18,13 @@ import { CardGrid, LinkTitleCard } from "~/components";
 
 You know how your process works. You just don't want to click through template builders to set it up. Describe what happens step by step in plain language, and your AI creates the Tallyfy template for you - adding steps, form fields, assignments, and deadlines as you go.
 
-You can then refine the template in the same conversation.
+No clicking through menus. No hunting for the right settings panel. Just describe, refine, and you're done.
+
+### What you'll accomplish
+
+- Build a complete Tallyfy template by describing your process in conversation
+- Add form fields, assignments, and deadlines through natural language
+- Iterate and refine the template through back-and-forth with your AI
 
 ### Try it now
 
@@ -41,7 +47,7 @@ I need a template for handling customer complaints. There are 5 stages:
 Can you build this as a Tallyfy template? Add the right form fields for each step.
 ```
 
-**What happens**: Claude creates a new template, then works through it step by step. It calls `add_step_to_template` for each stage, `edit_description_on_step` to write clear instructions, `suggest_form_fields_for_step` to recommend what data to capture, and `add_form_field_to_step` to add text fields, dropdowns, and date pickers. Claude takes the field types from your description, so "complaint type (product defect, billing issue...)" becomes a dropdown with those exact options.
+**What happens**: Claude creates a new template, then works through it step by step. It calls `add_step_to_template` for each stage, `edit_description_on_step` to write clear instructions, `suggest_form_fields_for_step` to recommend what data to capture, and `add_form_field_to_step` to add text fields, dropdowns, and date pickers. Claude is good at inferring field types from your description - "complaint type (product defect, billing issue...)" maps directly to a dropdown with those exact options.
 
   </TabItem>
   <TabItem label="ChatGPT">
@@ -61,7 +67,7 @@ Build me a Tallyfy template for an office supply request process. Here's how it 
 Add appropriate form fields to each step.
 ```
 
-**What happens**: ChatGPT builds the template incrementally. You'll see each tool call in the response as it adds steps and form fields. It calls `add_step_to_template` for each stage, then uses `suggest_form_fields_for_step` and `add_form_field_to_step` to populate each step with the right fields. Because this prompt lists the data for each step, ChatGPT can match each item to a field type.
+**What happens**: ChatGPT builds the template incrementally. You'll see each tool call in the response as it adds steps and form fields - useful if you want to track exactly what's being created. It calls `add_step_to_template` for each stage, then uses `suggest_form_fields_for_step` and `add_form_field_to_step` to populate each step with the right fields. The structured format of this prompt makes it easy for ChatGPT to match your data to the correct field types.
 
   </TabItem>
   <TabItem label="Copilot">
@@ -82,7 +88,7 @@ I want to create a Tallyfy template for our content publishing workflow:
 Please build this template with form fields on each step.
 ```
 
-**What happens**: Copilot calls `add_step_to_template` for each step in your workflow, then follows up with `suggest_form_fields_for_step` and `add_form_field_to_step` to wire up the data collection. Because Copilot lives inside Microsoft 365, you can describe workflows directly from documents, emails, or Teams conversations.
+**What happens**: Copilot calls `add_step_to_template` for each step in your workflow, then follows up with `suggest_form_fields_for_step` and `add_form_field_to_step` to wire up the data collection. Because Copilot lives inside Microsoft 365, you can describe workflows directly from documents, emails, or Teams conversations - copy the process outline from wherever it already lives and paste it straight in.
 
   </TabItem>
   <TabItem label="Gemini">
@@ -104,18 +110,24 @@ Create a Tallyfy template for our bug fix workflow:
 Add form fields that make sense for each stage.
 ```
 
-**What happens**: Gemini calls `add_step_to_template` for each stage, then builds out the form fields using `suggest_form_fields_for_step` and `add_form_field_to_step`. Gemini tends to present a summary of the template structure first, and you can change it before the template is created.
+**What happens**: Gemini calls `add_step_to_template` for each stage, then builds out the form fields using `suggest_form_fields_for_step` and `add_form_field_to_step`. Gemini tends to present a summary of the template structure before executing, so you get a preview of what it's about to build. This is useful for catching anything you want to adjust before the template is created.
 
   </TabItem>
 </Tabs>
 
 ### How it works behind the scenes
 
-First, the AI creates an empty Tallyfy template, with a name based on what you described. Your stages become steps through `add_step_to_template`, in the order of your numbered list. If you described branching (like "if rejected, loop back to step 1"), the AI asks how you want to handle conditional logic before it goes on.
+Your AI processes your description and makes multiple tool calls in sequence to build the template from scratch.
 
-Next come the instructions, which `edit_description_on_step` adds to each step. The AI writes them from your description, and whoever completes the task sees them there.
+**Creating the template**: First, the AI calls the tool to create a new empty Tallyfy template, giving it a name based on what you described. This is the container everything else goes into.
 
-For the form fields, the AI starts with `suggest_form_fields_for_step`. A step described as "log the customer name, email, and complaint type" is straightforward. If you say only that "the team documents their findings", the AI asks what specifically should be captured. It then adds each field with `add_form_field_to_step`, and picks the type from your description:
+**Adding steps**: For each stage you described, the AI calls `add_step_to_template`. The AI adds steps in order - it reads your numbered list and preserves the sequence. If you described branching (like "if rejected, loop back to step 1"), it will note that and ask how you want to handle conditional logic before proceeding.
+
+**Writing step instructions**: The AI calls `edit_description_on_step` for each step to add clear instructions. These aren't just the step name - they're the actual guidance that will appear for whoever completes the task. The AI generates these from your description, expanding brief notes into actionable instructions.
+
+**Recommending form fields**: Before adding fields, the AI calls `suggest_form_fields_for_step`. This is where it reasons about what data each step actually needs to collect. A step described as "log the customer name, email, and complaint type" is straightforward. A step described more loosely - "the team documents their findings" - will prompt the AI to ask what specifically should be captured.
+
+**Adding form fields**: The AI calls `add_form_field_to_step` for each field. Field types are inferred from your description:
 - Lists of options ("product defect, billing issue, service problem") → dropdown field
 - Names, free-text descriptions → text field
 - Dates and deadlines → date picker
@@ -123,15 +135,17 @@ For the form fields, the AI starts with `suggest_form_fields_for_step`. A step d
 - Email addresses → text field with email validation
 - Yes/no decisions → radio buttons or a dropdown (Yes/No)
 
-You may have said who handles a step. If that's a group you have in Tallyfy, such as "the support team," the AI can assign it when it adds the step. New team members then pick up the right tasks automatically. `add_assignees_to_step` adds people and guests. The AI can't assign a job title, so set those in the template builder.
+**Setting assignments**: If you mentioned a group you have in Tallyfy, such as "the support team," the AI can assign it when it adds the step. New team members then pick up the right tasks automatically. `add_assignees_to_step` adds people and guests. The AI can't assign a job title, so set those in the template builder.
 
-The AI doesn't set a deadline you didn't mention. If timing matters for a step, ask for a deadline. `suggest_step_deadline` recommends one based on the complexity you described.
+**Suggesting deadlines**: For steps where timing matters, the AI calls `suggest_step_deadline` based on the complexity you described. It won't invent deadlines you didn't mention, but it will recommend reasonable ones if you ask.
 
-You can see the results in your Tallyfy account as the tool calls complete.
+The whole build happens in one conversation. You describe, the AI builds, and you can see the results in your Tallyfy account as the tool calls complete.
 
-### Refine the template after the first build
+### The iterative advantage
 
-The first pass creates a working template. After that, you might say:
+This is where conversational template building really pays off. The first pass creates a working template - but the second and third exchanges refine it into something genuinely useful.
+
+After the initial build, you might say:
 
 - "Actually, add a checkbox on the first step for 'Customer acknowledged receipt of our response'"
 - "Make step 3 an approval step - it needs manager sign-off before moving forward"
@@ -140,13 +154,15 @@ The first pass creates a working template. After that, you might say:
 - "What form fields would you suggest for the investigation step?"
 - "Add a text area on the final step for 'Internal notes - visible to staff only'"
 
+Each instruction triggers the exact right tool calls. You're not learning which menu has which option - you're just saying what you want and watching it happen.
+
 The AI keeps the full context of your template in the conversation. "Make the third step an approval" works because the AI knows what the third step is. "Add a field similar to the one on step 2" works because it remembers what's already there.
 
 A few things the AI will ask rather than assume:
 
-- The exact condition, when a step depends on a previous answer (like "if rejected, go back to draft").
-- Which person or group to assign in Tallyfy, if you only said "the manager approves it".
-- Whether a field is required to complete the step, or optional.
+- **Branching logic**: If you describe a step that should behave differently based on a previous answer (like "if rejected, go back to draft"), the AI will confirm the exact condition before setting it up
+- **Assignment ambiguity**: If you say "the manager approves it" but haven't specified which person or group that maps to in Tallyfy, the AI asks before assigning
+- **Required vs. optional fields**: If it's not clear whether a field should block step completion or just be suggested, the AI will ask
 
 ### Tips for better results
 
@@ -154,15 +170,15 @@ A few things the AI will ask rather than assume:
 
 **Name the groups that should be assigned, not specific people.** "The procurement team" works better than "John" or "Sarah". A group assignment works for everyone in the group, not just current employees.
 
-**Mention step types explicitly when they matter.** "Make this a decision step" or "this should be an email step" tells the AI to use Tallyfy's specialized step types rather than a standard task. Decision steps in Tallyfy have built-in approve and reject buttons, so you don't need a custom form field for that.
+**Mention step types explicitly when they matter.** "Make this an approval step" or "this should be an email step" tells the AI to use Tallyfy's specialized step types rather than a standard task. Approval steps in Tallyfy have built-in approve/reject logic - much better than a custom form field trying to replicate the same thing.
 
 **Ask the AI for suggestions.** If you're not sure what form fields make sense for a step, just ask: "What form fields would make sense on the investigation step?" The AI calls `suggest_form_fields_for_step` and gives you a list based on the step description. You pick what to keep.
 
 **Describe branching in plain language.** "If the complaint type is billing, skip the investigation step and go directly to resolution" is enough for the AI to understand the conditional. It will confirm the details before setting up the automation.
 
-**Reference your existing process documentation.** If you have a process map, a Word document describing the workflow, or even an email chain that explains how something works - paste the relevant section and ask the AI to build a Tallyfy template from it. The source text doesn't need any structure.
+**Reference your existing process documentation.** If you have a process map, a Word document describing the workflow, or even an email chain that explains how something works - paste the relevant section and ask the AI to build a Tallyfy template from it. It handles unstructured source material well.
 
-**Change your mind as you go.** One sentence is enough to change the step order, a field name or an assignment. In a template builder you'd click through to each element.
+**Iterate freely.** Unlike a template builder UI where you'd click through to each element, the AI conversation keeps everything in context. Changing your mind about step order, field names, or assignments is just a sentence away.
 
 ### Take it further
 
@@ -174,6 +190,6 @@ A few things the AI will ask rather than assume:
 <CardGrid>
 <LinkTitleCard header="<b>Use Cases > Import a document as a template</b>" href="/products/pro/integrations/byo-ai/use-cases/import-a-document-as-a-template/" > Paste any messy SOP, checklist, or process document into your AI and it'll build a clean Tallyfy... </LinkTitleCard>
 <LinkTitleCard header="<b>Use Cases > Import forms into kick-off or step fields</b>" href="/products/pro/integrations/byo-ai/use-cases/import-forms-into-kick-off-or-step-fields/" > Paste field names and types from any PDF, Google Form, or spreadsheet into your AI assistant. It... </LinkTitleCard>
-<LinkTitleCard header="<b>Use Cases > Merge and combine templates</b>" href="/products/pro/integrations/byo-ai/use-cases/merge-and-combine-templates/" > Tallyfy's AI integration lets you merge multiple workflow templates into one or split oversized... </LinkTitleCard>
 <LinkTitleCard header="<b>Use Cases > Audit and improve your templates</b>" href="/products/pro/integrations/byo-ai/use-cases/audit-and-improve-your-templates/" > Tallyfy's AI can audit any process template for missing instructions, form fields, assignees... </LinkTitleCard>
+<LinkTitleCard header="<b>Use Cases > Set up automations in plain language</b>" href="/products/pro/integrations/byo-ai/use-cases/set-up-automation-rules-in-plain-language/" > Describe an automation in plain language to your connected AI instead of using the automation... </LinkTitleCard>
 </CardGrid>
