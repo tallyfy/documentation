@@ -4,7 +4,7 @@ description: Tallyfy's table query engine lets you sort, filter, search, group, 
   and page through the tasks, processes and templates you can see, read a full description
   or form field values on demand, and export the same rows to a CSV or XLSX file.
 id: a182306d4441bee1d38e75ec5be0c33a
-lastUpdated: 2026-12-26
+lastUpdated: 2026-12-31
 sidebar:
   order: 8
 title: Table query engine
@@ -14,7 +14,7 @@ title: Table query engine
 
 The table query engine reads tasks, processes and templates the way a table shows them. You send one JSON body that names the columns you want, a filter, a sort and a page size. You get back lean rows that carry only those columns, a cursor for the next page, and a count when you ask for one.
 
-The same body can also group the rows or export them to a CSV or XLSX file. Every answer holds only what you're allowed to see in that organization.
+The same body can also group the rows, add the whole item to each row or export the rows to a CSV or XLSX file. Every answer holds only what you're allowed to see in that organization.
 
 ## Which endpoints are there?
 
@@ -58,6 +58,8 @@ Only `v` is required.
 - `page_size` is 1 to 100. The default is 50.
 - `count` is `none`, `exact` or `estimate`. The default is `none`.
 - `timezone` is an IANA time zone, such as `America/Chicago`. Whole-day date values are read in it, and the default is `UTC`.
+- `record` set to `true` adds [the whole item](#how-do-i-get-the-whole-item-with-each-row) to each row. The default is `false`.
+- `record_with` lists what to add to that item, such as `["steps"]`.
 
 Nothing is ignored. An unknown key at any level, an unknown column or operator, a wrong value, or anything over a limit gets a `422` that names the exact place in your body, such as `filter.filters[2].column`.
 
@@ -140,7 +142,8 @@ This answer is shortened to one column. The real one lists every column.
     "text_value_length_max": 500,
     "group_by_max": 3,
     "relative_days_max": 36500
-  }
+  },
+  "records": { "with": ["step", "threads"] }
 }
 ```
 
@@ -148,7 +151,7 @@ The task and process catalogs also carry `form_fields`. A form field is a column
 
 ## What does a lean row look like?
 
-A row carries its `id` and the columns you asked for, and nothing else. Text such as a description comes as a short plain-text preview of about 140 characters, never HTML. A reference, such as a process, comes as `{"id": ..., "label": ...}`. Assignees come as a list of those, with ids such as `user:12`, `group:<id>` or `guest:7`. Form fields, comments and problems come as counts. Dates are ISO 8601 in UTC.
+A row carries its `id` and the columns you asked for, and nothing else unless you ask for [the whole item](#how-do-i-get-the-whole-item-with-each-row). Text such as a description comes as a short plain-text preview of about 140 characters, never HTML. A reference, such as a process, comes as `{"id": ..., "label": ...}`. Assignees come as a list of those, with ids such as `user:12`, `group:<id>` or `guest:7`. Form fields, comments and problems come as counts. Dates are ISO 8601 in UTC.
 
 This request asks for open tasks due before the day a week from today, overdue ones included, soonest first, one row at a time:
 
@@ -211,9 +214,112 @@ curl -X POST "https://go.tallyfy.com/api/organizations/{org_id}/tasks/query" \
 
 A process row works the same way. Its `template` and `owner` are `{"id": ..., "label": ...}`, and its progress is two numbers, `progress_complete` and `progress_total`. A template row's `id` is the template's timeline id, and its steps, kickoff fields and processes come as counts.
 
+## How do I get the whole item with each row?
+
+Set `record` to `true` in the query body. Each row then has a `record` next to its columns. It's the same item the list endpoint gives you, with the same fields, such as the task from [`GET tasks`](/products/pro/integrations/open-api/code-samples/tasks/list-org-tasks/) or the template from [`GET checklists`](/products/pro/integrations/open-api/code-samples/templates/list-templates/). Use it when your code needs a field that no column holds, or when it hands whole items to another system.
+
+This body for `POST tasks/query` asks for every task of one process as a whole item, in the order of the steps:
+
+```json
+{
+  "v": 1,
+  "columns": ["process"],
+  "filter": { "column": "process", "operator": "eq", "value": "9b41d7c2a6e84f1db3c05e7a2f9d6c18" },
+  "sort": [{ "column": "position", "dir": "asc" }],
+  "page_size": 100,
+  "record": true
+}
+```
+
+This answer is shortened to one row and some of the fields in its `record`.
+
+```json
+{
+  "v": 1,
+  "data": [
+    {
+      "id": "d3b7a1f8c5e24069b8f1c4a7e2d6095b",
+      "process": { "id": "9b41d7c2a6e84f1db3c05e7a2f9d6c18", "label": "Onboarding Acme" },
+      "record": {
+        "id": "d3b7a1f8c5e24069b8f1c4a7e2d6095b",
+        "title": "Client shares company and billing details",
+        "run_id": "9b41d7c2a6e84f1db3c05e7a2f9d6c18",
+        "status": "completed",
+        "position": 2,
+        "owners": { "users": [12], "guests": [], "groups": [] },
+        "taskdata": {
+          "b6d0f3a8c1e54b79a2c6d9f1b4e7a058": "Acme",
+          "a4f7c2e9d1b34c86950e3b8d7f2a6c14": { "id": 2, "text": "11 to 50" }
+        },
+        "started_at": "2026-12-08T15:00:00Z",
+        "completed_at": "2026-12-09T10:24:31Z"
+      }
+    }
+  ],
+  "meta": {
+    "pageSize": 100,
+    "hasMore": false,
+    "nextCursor": null,
+    "count": null,
+    "countIsEstimate": null,
+    "countIsAtLeast": null,
+    "sort": [
+      { "column": "position", "dir": "asc" },
+      { "column": "id", "dir": "asc" }
+    ]
+  }
+}
+```
+
+Send `"columns": []` when you want only the `id` and the `record`. If you leave `columns` out, each row has the default columns too.
+
+You get the same rows with and without `record`. Filters, sorting, search, counts and cursors work the same way, and a page still holds up to 100 rows. Whole items make a page slower and often several times larger, so leave `record` out when the columns have what you need.
+
+### What does `record_with` add?
+
+`record_with` adds related data to each `record`, such as a template's steps. It needs `record` to be `true`, and it takes fewer names than `with` does on the list endpoint. This body for `POST checklists/query` asks for templates with their steps and tags:
+
+```json
+{
+  "v": 1,
+  "columns": [],
+  "record": true,
+  "record_with": ["steps", "tags"]
+}
+```
+
+| Endpoint | Names you can add |
+|---|---|
+| `POST tasks/query` | `step` for the template step behind the task, `threads` for the comments |
+| `POST checklists/query` | `steps`, `folder`, `tags`, `permissions`, `threads` |
+| `POST users/query` | `groups` |
+
+Each one comes inside a `data` key, as in `"steps": {"data": [...]}`. A one-off task has no `step` key, and a template in no folder has no `folder` key.
+
+Any other name gets a `422` with the code `QUERY_BAD_VALUE`. Its `data.allowed` lists the names you can use there, and so does `records.with` in the catalog.
+
+### Which queries take `record`?
+
+You can use `record` when you query tasks, processes, templates, members, guests, groups or tags. It also works on a guest's own `POST guests/{guest_code}/tasks/query`. Only the three endpoints in the table above have names for `record_with`.
+
+The queries for files, template steps and logs don't take `record`, and exports and value lists don't take it either. They answer with a `422` and the code `QUERY_UNKNOWN_FIELD`.
+
+A page of groups has no items, so `record` gets a `422` there with the code `QUERY_BAD_VALUE`. It works once `group_keys` opens a group down to its rows.
+
+### What is in a `record`?
+
+The fields have the names the list endpoint uses, which often differ from the column names. A task's process is `run_id` and its assignees are `owners`, for example.
+
+- Form field values are in `taskdata` on a task and in `prerun` on a process. Each value is stored under its field's timeline id.
+- A process or a template has its full description in `summary`, and so does a task in a guest's own query. In a member's query, a task's `record` has no description, so ask for it [one task at a time](#tasks).
+- For an archived template, `steps` and `tags` hold the ones it had when it was archived. The list endpoint leaves those out.
+- A guest has a `link`, which holds the guest code that opens their tasks. Store it as carefully as a password. The key is missing when you [may not see that guest's link](/products/pro/documenting/guests/how-to-find-a-guest-task-link-in-tallyfy/#what-you-need).
+
+`record` is `null` when the item was deleted while Tallyfy was reading the page.
+
 ## How do I get a full description or form field values?
 
-Rows leave these out on purpose. Ask for them one item at a time when you need them. Each answer carries `v` and the item's `id`.
+The columns leave these out on purpose. Ask for them one item at a time when you need them. Each answer carries `v` and the item's `id`.
 
 A description is the full rich text, as HTML, the same as the item's own screen shows it. It's `null` when the item has none. A task's description has its variables filled in.
 
@@ -447,7 +553,7 @@ A task with several assignees, tags or folders sits in the group of each one, so
 
 ## How do I export rows to a file?
 
-Send an export body to `POST tasks/query/export`, `POST runs/query/export` or `POST checklists/query/export`. It's the query body without `cursor`, `page_size`, `count`, `group_by` or `group_keys`, because an export always holds every matching row in one flat list. It adds these keys:
+Send an export body to `POST tasks/query/export`, `POST runs/query/export` or `POST checklists/query/export`. It's the query body without `cursor`, `page_size`, `count`, `group_by` or `group_keys`, because an export always holds every matching row in one flat list. It doesn't take `record` or `record_with` either. It adds these keys:
 
 - `format` is `csv` or `xlsx`, and it's required.
 - `all_columns` set to `true` exports every column in catalog order.
