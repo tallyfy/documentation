@@ -49,20 +49,28 @@ A key holds one of eleven field types:
 
 `text`, `textarea`, `number`, `boolean`, `date`, `email`, `url`, `radio`, `dropdown`, `multiselect`, `table`.
 
-The type decides how Tallyfy validates and stores the value. Choice types (`radio`, `dropdown`, `multiselect`) and `table` need their options or columns defined on the key. The schema for those lives in the live [API reference](https://go.tallyfy.com/api/).
+The type decides how Tallyfy validates and stores the value. Choice types (`radio`, `dropdown`, `multiselect`) and `table` need their options or columns defined on the key, in `options`.
+
+- A choice type takes a list of options, each with an `id` and a `text`, such as `[{"id": "1", "text": "High"}]`.
+- A table takes `{"columns": [{"id": "qty", "label": "Quantity", "type": "number"}]}`, with up to 20 columns. A column's `type` is `text`, `number`, `date`, `boolean`, `email` or `url`, and `text` if you leave it out.
+
+The other types refuse `options`. The full schema is in the live [API reference](https://go.tallyfy.com/api/).
 
 ## Keys and values
 
 There are two layers, and they carry different permissions.
 
-- **Keys** are the definitions: the name, the field type, which record type they apply to, and whether they're required. Only organization admins (and support staff masquerading as an admin) can create, edit, or delete keys.
+- **Keys** are the definitions: the name, the field type, which record type they apply to, and whether they're required. Only organization admins (and support staff masquerading as an admin) can create, edit, or delete keys. Any member can list them.
 - **Values** are what each record holds for a given key. Who can set a value depends on the record:
+  - **Process**: anyone who can open the process.
   - **Task**: an org admin or the task's assignee. Value changes are also written to the task's history.
-  - **Member**: the member themselves, or an admin.
+  - **Member**: the member themselves, or an admin. Nobody else can read these values either.
   - **Guest**: any member can read guest values; only an admin can write them.
-  - **Folder** and **tag**: any member can edit.
+  - **Folder**: any member except a light member, who gets a `403`. Light members can still read the values.
+  - **Tag**: any member can edit.
+  - **Template**, **step**, **form field** and **kick-off field**: anyone with edit access to the template, except light members.
 
-Most record payloads already carry their values, as long as you're signed in as a member. When you fetch a task, process, template, step, form field, kick-off field, folder, or tag, the response includes a `custom_fields` object, so you don't need a separate call to read them. Values are visible only to members: a guest session, or a public (signed-out) view of a shared template or process, always sees `custom_fields` as `null`. Member and guest records are a further exception: their payloads don't embed the object at all, so read those values with the dedicated `GET .../custom-fields` call for the record.
+Most record payloads already carry their values, as long as you're signed in as a member. When you fetch a task, process, template, step, form field, kick-off field, folder, or tag, the response includes `custom_fields`, so you don't need a separate call to read them. It's an object once the record has a value, and `null` until then. Values are visible only to members: a guest session, or a public (signed-out) view of a shared template or process, always sees `custom_fields` as `null`. Member and guest records are a further exception: their payloads don't embed the object at all, so read those values with the dedicated `GET .../custom-fields` call for the record.
 
 ### Required headers
 
@@ -98,7 +106,14 @@ curl -X POST "https://go.tallyfy.com/api/organizations/{org_id}/custom-field-key
 
 Every new key needs a `key`, a `label`, an `applies_to` and a `field_type`, and a call that leaves one out fails with `422`. The `label` is the name people read, up to 255 characters. The `key` is up to 100 characters of lowercase letters, digits and underscores, and it can't start with a digit.
 
-Set `applies_to` to the record type the key belongs to. The accepted values, plus the schema for choice types and table columns, are in the live [API reference](https://go.tallyfy.com/api/). The `key`, `applies_to`, `field_type`, and `key_type` of a key can't change after creation. An update changes the rest, such as `label`, `is_required` and `is_active`.
+Set `applies_to` to the record type the key belongs to: `process`, `task`, `member`, `guest`, `folder`, `tag`, `template`, `step`, `form_field` or `kickoff_field`. Two record types can each have a key with the same name, but a second one for the same type fails with `422`. The `key`, `applies_to`, `field_type`, and `key_type` of a key can't change after creation. An update changes the rest, such as `label`, `is_required` and `is_active`.
+
+## Change or delete a key
+
+Both calls are for admins and take the key's `id`, which the create and list calls return.
+
+- `PUT /organizations/{org_id}/custom-field-keys/{id}` changes the fields you send and leaves the rest alone. Set `is_active` to `false` to retire a key and keep its values. A required key stops being required then, but the API still accepts values for it.
+- `DELETE /organizations/{org_id}/custom-field-keys/{id}` deletes the key and its values, including the ones that processes and tasks inherited. The exception is a process or task value that another key with the same name still covers. The call returns `204`.
 
 ## List keys
 
@@ -109,7 +124,12 @@ curl "https://go.tallyfy.com/api/organizations/{org_id}/custom-field-keys?applie
   -H "X-Tallyfy-Client: APIClient"
 ```
 
-Filter and sort the list with these query parameters: `applies_to`, `key_type`, `field_type`, `is_required`, `is_active`, `q` (text search), `sort_by`, `sort_direction`, and `per_page`.
+Filter and sort the list with these query parameters: `applies_to`, `key_type`, `field_type`, `is_required`, `is_active`, `q` (text search), `sort_by`, `sort_direction`, `page`, and `per_page`.
+
+- `q` looks in the key, the label and the description.
+- `sort_by` takes `key`, `label`, `field_type`, `display_order`, `created_at` or `updated_at`. The default is `display_order`, and any other name falls back to it.
+- `sort_direction` is `asc` unless you send `desc`.
+- `per_page` is 10 by default and 100 at most.
 
 ## Set values
 
@@ -129,17 +149,37 @@ curl -X PUT "https://go.tallyfy.com/api/organizations/{org_id}/runs/{run_id}/cus
   }'
 ```
 
-A few rules apply to PUT:
+The response holds the record's full set of values in `data`. A few rules apply to PUT:
 
 - It's a full replace. Any org key you leave out is cleared.
-- Required org keys must be present, or the call fails with `422`.
+- Required org keys must be present with a value, or the call fails with `422`. Inactive keys are never required.
+- On a process, the keys for templates count too. On a task, the keys for steps do. So a required template key must also be in the PUT for a process.
 - System key values are left untouched (see [System keys](#system-keys) below).
 - An unknown key, or an attempt to write a system key, is rejected with `422`.
 - Sending `{"custom_fields": {}}` clears every optional org value on the record. If the record type has a required key, you have to include it, so a bare `{}` fails with `422`.
+- All the values on one record can take up to 100,000 characters as JSON. A PUT or PATCH that goes over fails with `422`.
+
+### What to send for each field type
+
+A value in the wrong shape fails with `422`.
+
+| Field type | Value to send |
+|---|---|
+| `text` | Text, up to 200 characters unless the key sets `settings.max_length` |
+| `textarea` | Text, up to 30,000 characters unless the key sets `settings.max_length` |
+| `number` | A number, within `settings.min` and `settings.max` if the key has them |
+| `boolean` | `true` or `false` |
+| `date` | A date as `YYYY-MM-DD`, with no time |
+| `email` | An email address |
+| `url` | A full URL, such as `https://example.com` |
+| `radio` | The text of one option, such as `"High"` |
+| `dropdown` | An object with the option's `id` and `text`, such as `{"id": "1", "text": "High"}` |
+| `multiselect` | A list of option texts, such as `["Sales", "Finance"]` |
+| `table` | `{"rows": [{"qty": 5}]}`, where each row uses the column IDs. Up to 500 rows, and 1,000 characters in a cell |
 
 ## Merge one value
 
-A PATCH sets a single value and leaves the rest alone. The key goes in the URL, and the body carries just its value. There's no required-key check, so it's the call to reach for when you want to change one value without re-sending everything.
+A PATCH sets a single value and leaves the rest alone. The key goes in the URL, and the body carries just its value. There's no required-key check, so it's the call to reach for when you want to change one value without re-sending everything. A `null` or empty value for a required key still fails with `422`.
 
 ```bash
 curl -X PATCH "https://go.tallyfy.com/api/organizations/{org_id}/runs/{run_id}/tasks/{task_id}/custom-fields/priority" \
@@ -154,7 +194,7 @@ Template, step, form field, and kick-off field endpoints don't accept PATCH. Use
 
 ## Remove one value
 
-A DELETE removes a single value from a record. The key goes in the URL, and the request has no body.
+A DELETE removes a single value from a record. The key goes in the URL, and the request has no body. It works on all ten kinds of record and returns `204`. There's no required-key check here either, so you can remove a value that a PUT would ask for.
 
 ```bash
 curl -X DELETE "https://go.tallyfy.com/api/organizations/{org_id}/runs/{run_id}/custom-fields/priority" \
@@ -172,7 +212,9 @@ When a record is created, it can pick up values from its parent:
 - A new process inherits its template's custom field values.
 - A new task inherits its step's custom field values.
 
-Inheritance runs once, at creation time, and only forward. Changing a template's custom fields later does not reach back into processes that are already running. If a process or task already has its own value for a key, that value wins over the inherited one.
+Inheritance runs once, at creation time, and only forward. Changing a template's custom fields later does not reach back into processes that are already running. If you change an inherited value on a process or task, your value stays.
+
+A process key can have the same name as a template key, and a task key the same name as a step key. The process or task key then decides which values are valid, and Tallyfy leaves out an inherited value that it doesn't accept.
 
 ## System keys
 
@@ -180,7 +222,9 @@ Some keys have a `key_type` of `system`. Tallyfy manages these itself for platfo
 
 ## Filter tasks by a custom field
 
-The organization task list accepts two custom field filters, `custom_field_key` and `custom_field_value`. Pass both to return only tasks whose value for that key matches.
+The organization task list accepts two custom field filters, `custom_field_key` and `custom_field_value`. Pass both to return only tasks whose value for that key matches. Pass only `custom_field_key` to return every task that holds a value for the key.
+
+The value has to match in full, including upper and lower case. For a `dropdown` or `multiselect` key, send the text of one option. Table values can't be matched this way.
 
 ```bash
 curl "https://go.tallyfy.com/api/organizations/{org_id}/tasks?custom_field_key=priority&custom_field_value=High" \
