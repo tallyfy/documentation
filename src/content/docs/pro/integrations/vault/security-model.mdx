@@ -5,7 +5,7 @@ description: The AI model never receives your access to another app. Tallyfy Vau
   makes each call as you. Covers what's recorded, what is encrypted today, and what
   happens when something is wrong.
 id: 5160e210d1d56cfa9883f7ba8e059edb
-lastUpdated: 2026-12-27
+lastUpdated: 2026-12-31
 sidebar:
   order: 4
 title: How your access is protected
@@ -55,9 +55,23 @@ Neither the key nor that part reaches the AI. Neither turns up in a log, an erro
 
 A connection belongs to one person in your organization. Tallyfy AI uses it only in a chat that person opened. Steps that Tallyfy AI runs by itself in a process don't use connected apps yet.
 
-When a person is removed from your organization, Tallyfy stops handing out the keys to their connections. The connections stay until an admin deletes them.
+When a member is [deactivated](/products/pro/documenting/members/how-can-i-remove-a-member-from-my-tallyfy-organization/) or converted to a guest, Tallyfy closes every connection they own in your organization, Shared ones included. Each one closes the way deleting a connection does. Tallyfy stops handing out its key. For a Slack connection made by signing in, it also asks Slack to withdraw the key. It doesn't ask while another open connection in your organization uses the same key.
 
-An admin can hand a connection to another member with **Change owner**. The sign-in behind it stays the same, so the other app still shows the original person doing the work.
+Tallyfy starts right away. A few minutes later it looks again, and closes any connection the person made in the meantime.
+
+If Vault can't be reached, Tallyfy keeps trying for a day. After that it stops. The connections then stay open until an admin deletes them.
+
+If Slack can't be reached, Tallyfy asks it again at its regular checks for up to seven days. After seven days, Tallyfy stops trying and clears the key from its store, as it does for a [deleted connection](/products/pro/integrations/vault/connect-an-app/#managing-a-connection). The key may then still work at Slack until someone removes Tallyfy from that Slack account.
+
+Activating a member again doesn't reopen a connection Tallyfy closed, so they connect that app again. A connection Tallyfy hadn't closed yet works again once they're active.
+
+A connection that an admin handed to someone else with **Change owner** stays open once it has moved, because it then belongs to its new owner. While it still waits for the new owner to sign in, it's the member's own, so it closes with the others.
+
+An admin can ask another member to take a connection over with **Change owner**. Only a Slack connection made by signing in can be handed over, and not to someone who already has their own open connection to Slack.
+
+The connection moves only once the new owner signs in to Slack from that request, with their own account. Until then, it stays with the first person and keeps working. If the new owner connects Slack by themselves instead, the handover can't finish while that separate connection is open. After seven days, a waiting request ends by itself and nothing moves. The admin then starts **Change owner** again.
+
+Once the connection has moved, a chat the new owner opens works in Slack as the new owner. Tallyfy also asks Slack to withdraw the first person's key, with the same steps and retries as deleting a connection. Until Slack confirms, a chat that the first person already had open can keep working in Slack.
 
 Personal is the default. An admin can mark a connection as **Shared**, after an explicit acknowledgment. Today that changes only its label, and Tallyfy AI still uses it only for its owner. Letting colleagues use a Shared connection is planned.
 
@@ -68,14 +82,18 @@ Vault checks who is asking before it touches a connection. A request from the Ta
 Any of these stops Tallyfy from handing out the key:
 
 - The connection is missing, or was deleted in Tallyfy.
-- The access has expired.
+- The app turned down Tallyfy's request for a fresh key, or was down or busy when Tallyfy asked.
 - Someone revoked it at the other app, and Tallyfy's regular check has noticed.
 - Tallyfy has switched the app off.
 - Your organization is no longer on the Pro or Enterprise plan or in a trial, or Tallyfy AI is switched off for it.
-- The connection's owner has been removed from your organization or disabled.
+- The connection's owner has been deactivated or converted to a guest.
 - Your organization's encryption key is locked, or has been destroyed.
 
-A chat that's already open keeps the key it has until Tallyfy's server ends that chat or the app refuses the key.
+Tallyfy doesn't refuse a key because its end date has passed. For an app whose keys expire, Tallyfy gets a fresh key from the app by itself as the old one runs out. If the app says no, Tallyfy stops handing out the key. If the app is down or busy, Tallyfy hands out no key for that request. It tries the app again the next time the key is asked for.
+
+Some keys have an end date but come with no way to get a fresh one. Tallyfy hands out such a key until its regular check finds that the app refuses it. Slack's key doesn't expire, so Tallyfy doesn't ask Slack for a fresh one.
+
+A chat that's already open keeps the key it has until Tallyfy's server ends that chat or the app refuses the key. When a key has an end date, Tallyfy's server looks at that date each time Tallyfy AI uses the app. Once the date is less than a minute away or has passed, the server asks Vault again. If Vault has no key to give, Tallyfy AI's request to the app fails.
 
 Vault won't reach for a different connection, and it won't use somebody else's. Tallyfy AI stops for that app instead. When the app itself has refused the key, the connection shows **Needs attention** after Tallyfy's next regular check.
 
