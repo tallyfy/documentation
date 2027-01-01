@@ -45,6 +45,22 @@ A typical setup looks like this:
 - Human operators complete tasks that need judgment or decisions
 - API calls keep everything in sync between all systems
 
+### API calls for a bot
+
+To start a bot, [add a webhook to the step](/products/pro/integrations/webhooks/how-to-set-up-webhooks-in-tallyfy/#setting-up-step-level-webhooks) before the bot's own. Tallyfy sends it when that step's task is completed. The bot then reports back with these calls:
+
+| What the bot does | Call | Body |
+|---|---|---|
+| Completes its task | `POST /organizations/{org_id}/runs/{run_id}/completed-tasks` | `task_id` |
+| Reports an issue on its task | `POST /organizations/{org_id}/tasks/{task_id}/problem` | `content` |
+| Resolves that issue | `POST /organizations/{org_id}/tasks/{task_id}/resolved-threads` | `thread_id` and `content` |
+
+`content` is the text people read in the task's comments. The `thread_id` is the `id` that Tallyfy returned when the issue was reported. A person can also [resolve the issue](/products/pro/tracking-and-tasks/tasks/how-to-report-and-resolve-issues-in-tallyfy/#resolve-an-issue) in Tallyfy. Until then, the call to [complete the task](/products/pro/integrations/open-api/code-samples/tasks/complete-task/) fails with a `422`.
+
+Tallyfy doesn't notify the account that reports the issue. If the bot's account is the only one on the task, no person gets that notice. Assign a person to the task as well, or mention one in `content` as `@[user_id]`.
+
+Reporting an issue doesn't run an [automation](/products/pro/documenting/templates/automations/when-automations-run/). To send the work to a different step, have the bot save its result in a form field and complete the task. An automation that reads that field can then show a step to a person.
+
 ### RPA and human task flow
 
 This diagram shows how RPA systems, Tallyfy's API, and human operators interact during process execution.
@@ -69,7 +85,7 @@ Problem: "Did it hit\na problem?" {
   style.stroke: "#225930"
 }
 
-Person: "Tallyfy routes it\nto a person" {
+Person: "Tallyfy notifies the\ntask's assignees" {
   style.fill: "#fff3cd"
   style.stroke: "#225930"
 }
@@ -100,7 +116,7 @@ Person -> Next: "Fixed" {
 
 **What to notice:**
 - **Automatic handoffs** - work transitions between RPA bots and human operators through Tallyfy's API
-- **Exception handling** - when RPA hits issues, Tallyfy escalates to human operators for resolution before resuming automation
+- **Exception handling** - when a bot hits a problem, it reports an issue on its task. Tallyfy notifies the members assigned to that task, and nobody can complete it until the issue is resolved
 - **Shared activity log** - it shows when a task was completed and by which account, whether an RPA bot or a human operator did the work
 
 ### Example: employee onboarding
