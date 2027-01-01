@@ -62,9 +62,9 @@ Without this header, a call to a wrong path gets a `404` saying `Not found. Erro
 
 In the **Headers** tab, you'll find:
 
-- **General info**: The full request URL, HTTP method (GET, POST, PUT, DELETE), and status code (200 for success, 400 for client errors, etc.)
+- **General info**: The full request URL, HTTP method (GET, POST, PUT, DELETE), and status code (200 for success, 422 when the API refuses the data you sent, etc.)
 
-- **Request headers**: Look for `Authorization: Bearer <token>`, `X-Tallyfy-Client: APIClient`, and `Content-Type: application/json`
+- **Request headers**: Look for `Authorization: Bearer <token>`, `X-Tallyfy-Client: ClientUI`, and `Content-Type: application/json`. `ClientUI` is the web app's own value, so send `APIClient` in your calls
 
 - **Response headers**: Server metadata, rate limiting info, and caching directives
 
@@ -103,6 +103,8 @@ Look at the data structure, success/error messages, pagination info, and timesta
 | `Content-Type` | `application/json` | Request format |
 | `Accept` | `application/json` | Response format |
 
+The web app also sends `X-Tallyfy-UserID` and `X-Tallyfy-OrgID`. You can leave both out, because the API reads the user from your token and the organization from the URL.
+
 ### Testing your captured calls
 
 To verify you've correctly captured a Tallyfy API call:
@@ -138,6 +140,7 @@ curl -X POST "https://go.tallyfy.com/api/organizations/{org_id}/runs" \
 1. Right-click on any API request in the Network panel.
 2. Select **Copy** > **Copy as cURL**.
 3. Paste it into a terminal or text file - it'll include all headers and auth tokens automatically.
+4. Change `X-Tallyfy-Client: ClientUI` to `X-Tallyfy-Client: APIClient`.
 </Steps>
 
 #### Throttling network speed
@@ -163,20 +166,26 @@ You can simulate slow connections to test how your integration handles latency. 
 
 - Check that your Tallyfy session is still active
 - Verify the Bearer token hasn't expired
-- Make sure all required headers are included
-- Confirm your account has permission for the action
+- Make sure the `Authorization` header is there, with `Bearer` and a space before the token
+
+A missing, wrong or expired token gets `Permission denied. Error Code: apsh213.`
+
+#### Getting 403 errors
+
+Your token works, but your account can't do this. Confirm that it has permission for the action and that it's an active member of the organization in the URL.
 
 #### CORS or preflight issues
 
 If you're making cross-origin requests from your own app:
 - Watch for `OPTIONS` preflight requests in DevTools
 - Check the response headers for allowed origins and methods
+- Don't add custom headers of your own. The API accepts calls from any origin, but the browser blocks a call with a header that `access-control-allow-headers` doesn't list
 
 ### Security reminders
 
 - **Never share your auth tokens** publicly or in screenshots
 - **Mask sensitive data** before sharing request details
-- **Tallyfy logs all API actions** in its audit trail
+- **Changes you make through the API** to templates, processes and tasks show in [Tallyfy's activity feed](/products/pro/integrations/open-api/code-samples/processes/get-process-activity/) under the account that owns the token. Calls that only read data don't show there
 
 import { CardGrid, LinkTitleCard } from "~/components";
 

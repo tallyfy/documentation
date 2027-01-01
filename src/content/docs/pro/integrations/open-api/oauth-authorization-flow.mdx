@@ -62,6 +62,18 @@ https://account.tallyfy.com/oauth/authorize?client_id=YOUR_CLIENT_ID&response_ty
 
 Replace `YOUR_CLIENT_ID` with your application's client ID and `YOUR_REDIRECT_URL` with your registered redirect URI. Users need a verified email to proceed - they'll see Tallyfy's login page where they authenticate with their own credentials. Tallyfy then asks them to approve your app's access, unless they already hold a valid token from it.
 
+You can add these parameters to the URL:
+
+| Parameter | What it does |
+|-----------|--------------|
+| `state` | Any text you choose. Tallyfy sends it back unchanged on the redirect, so you can check that the answer belongs to a login your app started |
+| `prompt=login` | Makes the user sign in again, even if they're already signed in to Tallyfy |
+| `prompt=consent` | Asks the user to approve your app again, even if they hold a valid token from it |
+
+Leave out `scope`. Tallyfy has no named scopes, and a name it doesn't know sends the user back with `error=invalid_scope`.
+
+A user who isn't in any organization yet gets a page for creating one instead of the approval page.
+
 #### Step 2 - handle the redirect with the access token
 
 After successful authentication, Tallyfy redirects back to your redirect URI with the access token in the **query string** (after `?`, not `#`):
@@ -70,14 +82,18 @@ After successful authentication, Tallyfy redirects back to your redirect URI wit
 YOUR_REDIRECT_URL?access_token=ACCESS_TOKEN&token_type=Bearer&expires_in=EXPIRES_IN_SECONDS
 ```
 
+If you sent `state`, it's there too.
+
 Your application should:
 1. Read `access_token` from the query string: on your server from the request, or in the browser from `location.search` (not `location.hash`)
 2. Take it out of the address bar, for example with `history.replaceState`, and keep it out of your logs
 3. Store it securely
 4. Use it for subsequent API requests
 
+If the user refuses, there's no token. The query string holds `error=access_denied` and an `error_description` instead.
+
 :::note[Token lifetime]
-Implicit grant tokens are valid for 6 months. Plan your token refresh strategy accordingly.
+Implicit grant tokens are valid for 6 months. This flow has no refresh token, so send the user through step 1 again before the token expires. While the old token is still valid, Tallyfy doesn't ask them to approve your app again.
 :::
 
 #### Step 3 - make API requests with the access token
@@ -105,16 +121,18 @@ https://account.tallyfy.com/oauth/authorize?client_id=9999&response_type=token&r
 #### Example redirect with access token
 
 ```
-https://yourapp.com/auth/callback?access_token=eyJhbGciOiJSUzI1NiIs...&token_type=Bearer&expires_in=15778800
+https://yourapp.com/auth/callback?access_token=eyJhbGciOiJSUzI1NiIs...&token_type=Bearer&expires_in=15724800
 ```
 
 #### Handling multi-organization users
 
-A Tallyfy user can belong to multiple organizations. After authentication, the access token is tied to whichever organization the user is logged into. If your app needs to work across multiple Tallyfy organizations:
+A Tallyfy user can belong to multiple organizations. The access token belongs to the user, so it works in every organization where they're an active member. The organization ID in the URL of each API call decides which one you're working in. If your app needs to work across multiple Tallyfy organizations:
 
-1. Store the organization context alongside the access token
-2. Consider adding organization selection in your application
-3. You may need separate authentication flows per organization
+1. Call `GET https://go.tallyfy.com/api/me/organizations` with the token to list the user's organizations
+2. Let the user pick one in your application
+3. Store that organization's ID alongside the access token, and use it in the URL of your calls
+
+One token is enough for all of them. A call to an organization where the user isn't an active member gets a `403`.
 
 ### Security best practices
 
@@ -122,15 +140,18 @@ A Tallyfy user can belong to multiple organizations. After authentication, the a
 - Store access tokens securely and encrypted at rest
 - Monitor token expiration and prompt re-authentication before tokens expire
 - Validate all redirect URIs against expected patterns
+- Send a random `state` value, and refuse a redirect that doesn't bring the same one back
+- End a token you no longer need with `DELETE https://go.tallyfy.com/api/me/token`, called with that token
 
 ### Troubleshooting
 
 | Issue | Possible cause | Solution |
 |-------|----------------|----------|
-| Authorization fails | Invalid client ID | Verify your client ID with Tallyfy Support |
-| Redirect fails | Mismatched redirect URI | The redirect URI must match exactly what's registered |
-| Token doesn't work | Token expired or user email unverified | Check expiration and ensure the user has verified their email |
-| Organization context issues | User belongs to multiple organizations | Clarify organization context during authentication |
+| `invalid_client` instead of a redirect | Invalid client ID, or a redirect URI that isn't registered. Both give the same `401` | Verify your client ID and redirect URI with Tallyfy Support |
+| Redirect fails | Mismatched redirect URI | The redirect URI must match exactly what's registered, including any slash at the end |
+| User never comes back to your app | Their email is unverified, or they aren't in an organization | Ask them to verify their email, or to create or join an organization, and then start again |
+| Token gets a `401` | Token expired or was ended | Send the user through step 1 again |
+| Call gets a `403`, or shows the wrong organization's data | The URL has the ID of a different organization | Use an ID from `GET /me/organizations` |
 
 If you run into issues with your OAuth implementation, contact Tallyfy Support with details about the error and your setup.
 
