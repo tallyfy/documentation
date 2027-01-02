@@ -4,7 +4,7 @@ description: Tallyfy's API lets you list, complete, and update tasks through Pos
   Filter by status or assignee, save form field data, handle file uploads, and manage
   assignments and comments.
 id: bbebfb77c6c0358d081f21928871f61f
-lastUpdated: 2026-12-31
+lastUpdated: 2027-01-02
 sidebar:
   order: 4
 title: Task operations and automation
@@ -43,28 +43,32 @@ Query parameters:
 ### Get all tasks in a process
 
 ```
-GET {{TALLYFY_BASE_URL}}/organizations/{{TALLYFY_ORG_ID}}/runs/{{RUN_ID}}/tasks
+POST {{TALLYFY_BASE_URL}}/organizations/{{TALLYFY_ORG_ID}}/tasks/query
 
-Query parameters:
-- status: active, complete, overdue, not-started, auto-skipped
-- sort: position, deadline, -position, -deadline
-- with: step,form_fields,threads,assets,summary
+Body:
+{
+  "v": 1,
+  "columns": ["title", "status", "deadline", "overdue", "assignees"],
+  "filter": { "column": "process", "operator": "eq", "value": "{{RUN_ID}}" },
+  "sort": [{ "column": "position", "dir": "asc" }],
+  "page_size": 100
+}
 ```
+
+To get each whole task with its form fields and comments as well, add `"record": true` and `"record_with": ["form_fields", "threads"]`. The page on the [table query engine](/products/pro/integrations/open-api/table-query-engine/) shows the other columns and filters, and how to get the next page.
 
 ### Filter tasks by various criteria
 
 ```javascript
-// Advanced filtering in Tests tab
+// In Tests tab after "Get all tasks in a process"
 const tasks = pm.response.json().data;
 
 // Overdue tasks
-const overdueTasks = tasks.filter(t =>
-    t.deadline && new Date(t.deadline) < new Date() && t.status === 'active'
-);
+const overdueTasks = tasks.filter(t => t.overdue);
 
 // Tasks by specific assignee
 const userTasks = tasks.filter(t =>
-    t.owners && t.owners.users && t.owners.users.includes(10001)
+    t.assignees.some(a => a.id === 'user:10001')
 );
 
 console.log(`Found ${overdueTasks.length} overdue tasks`);
@@ -337,8 +341,10 @@ Find and escalate overdue tasks:
 const tasks = pm.response.json().data;
 const now = new Date();
 
+const openStatuses = ['not-started', 'in-progress'];
+
 const overdueTasks = tasks.filter(t => {
-    if (!t.deadline || t.status !== 'active') return false;
+    if (!t.deadline || !openStatuses.includes(t.status)) return false;
     return new Date(t.deadline) < now;
 });
 
@@ -382,13 +388,15 @@ Common causes:
 
 ### Pagination
 
-Task list endpoints use `page` and `per_page` (default 10), not `limit`/`offset`:
+The list of your assigned tasks uses `page` and `per_page` (default 10), not `limit`/`offset`:
 
 ```
 GET .../me/tasks?status=active&per_page=50&page=1
 ```
 
 Set `without_pagination=true` to get all results in one response.
+
+A request to `/tasks/query` uses `page_size` (up to 100) and [a cursor for the next page](/products/pro/integrations/open-api/table-query-engine/#how-do-i-page-through-results).
 
 ## Next steps
 
