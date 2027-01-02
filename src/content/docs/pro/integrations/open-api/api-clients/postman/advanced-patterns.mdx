@@ -4,7 +4,7 @@ description: Use Postman's collection runners, Newman CLI, and monitors to autom
   Tallyfy API testing across multiple organizations. Covers CI/CD integration, performance
   monitoring, mock servers, and data-driven testing.
 id: ea649e7c022319196d639ba604646383
-lastUpdated: 2026-03-22
+lastUpdated: 2027-01-02
 sidebar:
   order: 5
 title: Advanced patterns and testing
@@ -481,25 +481,31 @@ Fire multiple requests at once to compare response times:
 ```javascript
 async function parallelOperations() {
     const operations = [
-        { name: "List Templates", endpoint: "/checklists" },
-        { name: "List Processes", endpoint: "/runs" },
-        { name: "List Tasks", endpoint: "/me/tasks" },
-        { name: "List Users", endpoint: "/users" }
+        { name: "List Templates", endpoint: "/checklists/query" },
+        { name: "List Processes", endpoint: "/runs/query" },
+        { name: "List Tasks", endpoint: "/tasks/query" },
+        { name: "List Users", endpoint: "/users/query" }
     ];
 
     const results = await Promise.all(
         operations.map(op =>
             pm.sendRequest({
                 url: `${pm.environment.get("TALLYFY_BASE_URL")}/organizations/${pm.environment.get("TALLYFY_ORG_ID")}${op.endpoint}`,
-                method: 'GET',
+                method: 'POST',
                 header: {
                     'Authorization': `Bearer ${pm.environment.get("TALLYFY_ACCESS_TOKEN")}`,
-                    'X-Tallyfy-Client': 'APIClient'
+                    'X-Tallyfy-Client': 'APIClient',
+                    'Accept': 'application/json',
+                    'Content-Type': 'application/json'
+                },
+                body: {
+                    mode: 'raw',
+                    raw: JSON.stringify({ v: 1, count: 'exact' })
                 }
             }).then(response => ({
                 name: op.name,
                 status: response.code,
-                count: response.json().data?.length || 0,
+                count: response.json().meta?.count ?? 'unknown',
                 time: response.responseTime
             }))
         )
@@ -524,7 +530,7 @@ Postman monitors run collections on a schedule. Two things worth monitoring:
 pm.test("No stuck processes", function() {
     const processes = pm.response.json().data;
     const stuckCount = processes.filter(p => {
-        const hoursSinceUpdate = (Date.now() - new Date(p.updated_at)) / 3600000;
+        const hoursSinceUpdate = (Date.now() - new Date(p.last_updated)) / 3600000;
         return hoursSinceUpdate > 24 && p.status === 'active';
     }).length;
 

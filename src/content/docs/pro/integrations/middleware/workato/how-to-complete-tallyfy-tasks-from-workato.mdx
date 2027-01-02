@@ -4,7 +4,7 @@ description: Workato recipes can automatically complete Tallyfy tasks when exter
   events happen. Send HTTP POST requests to the completed-tasks API endpoint with
   form field data, error handling for missing fields, and rate limit retries.
 id: 72410da23464b75fcf1fc40b66f38514
-lastUpdated: 2026-12-03
+lastUpdated: 2027-01-02
 sidebar:
   order: 2
 snippet: Learn how to automatically complete Tallyfy tasks from Workato based on external
@@ -53,10 +53,20 @@ run_id = trigger["task"]["run_id"]
 
 #### Option B: List tasks for a process
 
-Use an HTTP GET to retrieve tasks within a specific process:
+Use an HTTP POST to retrieve tasks within a specific process:
 ```
-GET https://go.tallyfy.com/api/organizations/{org_id}/runs/{run_id}/tasks
+POST https://go.tallyfy.com/api/organizations/{org_id}/tasks/query
 ```
+```json
+{
+  "v": 1,
+  "columns": ["title", "status"],
+  "filter": { "column": "process", "operator": "eq", "value": "{run_id}" },
+  "page_size": 100
+}
+```
+
+Each row under `data` has the ID, title and status of one task. If `meta.hasMore` is `true`, there are more tasks to [get on the next page](/products/pro/integrations/open-api/table-query-engine/#how-do-i-page-through-results).
 
 #### Option C: Store task IDs when launching
 
@@ -130,9 +140,9 @@ Only complete tasks when certain conditions are met:
 Need to complete several tasks in a process? Here's the pattern:
 
 <Steps>
-1. Get all tasks for the process:
+1. Get all tasks for the process, with the request body from [Option B](#option-b-list-tasks-for-a-process):
    ```
-   GET https://go.tallyfy.com/api/organizations/{org_id}/runs/{run_id}/tasks
+   POST https://go.tallyfy.com/api/organizations/{org_id}/tasks/query
    ```
 2. Use a **For each** loop in Workato
 3. Inside the loop, POST to `completed-tasks` for each matching task
@@ -188,9 +198,9 @@ A real-world pattern - completing a Tallyfy task when someone signs a document:
 
 <Steps>
 1. **Trigger**: DocuSign - Document completed
-2. **Action 1**: List tasks in the Tallyfy process to find the right task
+2. **Action 1**: List tasks in the Tallyfy process to find the right task, with the request body from [Option B](#option-b-list-tasks-for-a-process)
    ```
-   GET https://go.tallyfy.com/api/organizations/{org_id}/runs/{run_id}/tasks
+   POST https://go.tallyfy.com/api/organizations/{org_id}/tasks/query
    ```
 3. **Action 2**: Save signature details to form fields
    ```

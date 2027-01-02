@@ -4,7 +4,7 @@ description: Ready-to-use n8n workflow patterns for automating Tallyfy processes
   Covers CRM-triggered onboarding, multi-system form routing, AI-powered task assignment,
   and scheduled data collection with error handling.
 id: ff15ac785a81f6cf9e624c81f786ab0e
-lastUpdated: 2026-12-03
+lastUpdated: 2027-01-02
 sidebar:
   order: 2
 title: Common n8n workflow examples
@@ -172,19 +172,32 @@ Generate PDF reports automatically when Tallyfy processes finish.
    - URL: `https://go.tallyfy.com/api/organizations/{org_id}/runs/{{$json.run_id}}`
 
 3. **HTTP Request node** - Get all task data
-   - Method: GET
-   - URL: `https://go.tallyfy.com/api/organizations/{org_id}/runs/{{$json.run_id}}/tasks`
+   - Method: POST
+   - URL: `https://go.tallyfy.com/api/organizations/{org_id}/tasks/query`
+   - Body, with the process ID from step 1:
+   ```json
+   {
+     "v": 1,
+     "columns": [],
+     "record": true,
+     "record_with": ["form_fields", "run"],
+     "filter": { "column": "process", "operator": "eq", "value": "{process_id}" },
+     "sort": [{ "column": "position", "dir": "asc" }],
+     "page_size": 100
+   }
+   ```
+   - One answer holds up to 100 tasks. If `meta.hasMore` is `true`, [get the next page](/products/pro/integrations/open-api/table-query-engine/#how-do-i-page-through-results) as well. The Code node puts the tasks of all pages together.
 
 4. **Code node** - Format report data
    ```javascript
-   const tasks = $input.all();
+   const tasks = $input.all().flatMap(page => page.json.data).map(row => row.record);
    const reportData = {
-     process_name: tasks[0].json.run.name,
+     process_name: tasks[0].run.data.name,
      completed_date: new Date().toISOString(),
-     task_summary: tasks[1].json.map(task => ({
-       name: task.name,
-       completed_by: task.completed_by_name,
-       form_data: task.form_fields
+     task_summary: tasks.map(task => ({
+       name: task.title,
+       completed_at: task.completed_at,
+       form_data: task.form_fields.data
      }))
    };
    return [{json: reportData}];
