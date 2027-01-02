@@ -34,14 +34,20 @@ So the braces make it render. The `span` makes it survive editing. You want both
 | Parameter | Where it appears | Takes markup? |
 |---|---|---|
 | `summary` | The description on a step or a task. | Yes. |
-| `guidance` | The help text on a form field. | Yes. |
-| `default_value` | The pre-filled answer on a text or large text form field. | Yes. |
+| `guidance` on a template | The template's special instructions. | Yes. |
+| `guidance` on a form field | The help text on a form field. | Yes, but variables aren't filled in. |
+| `default_value` | The pre-filled answer on a text or large text form field. | Only on a large text field with `use_wysiwyg_editor` on. Plain text on the others. |
 | `kickoff_description` | The instructions shown above a kick-off form. | Yes. |
+| `default_process_name_format` | The pattern that names a template's processes. | Yes. Tallyfy turns it into plain text. |
 | `title` | The name of a step or a task. | No. Plain text. |
-| `name` | The name of a process. | No. Plain text. |
+| `name` | The name of a process. | No. Plain text, and nothing resolves. |
 | `content` | The body of a comment. | Yes, but nothing resolves. See below. |
 
-`title` and `name` hold text, not markup. Use the braces on their own there and leave the `span` out.
+A `title` holds text, not markup. Use the braces on their own there and leave the `span` out. Do the same in a `default_value` that holds plain text.
+
+A `default_value` is filled in on a step's form field. On a kick-off field, `{{alias}}` stays as literal text.
+
+A process keeps the `name` you send, braces and all. To put answers in the name, set `auto_naming` to true on the template and write the references in `default_process_name_format`. Tallyfy uses that pattern when the launch sends no `name`, or when `allow_launcher_change_name` is off. Only kick-off answers, `DATE` and `TEMPLATE_NAME` resolve there.
 
 A process is named with `name`. It isn't `title`, and sending `title` on a process does nothing at all.
 
@@ -88,7 +94,7 @@ Whitespace inside the braces is tolerated, so `{{ alias }}` resolves the same as
 Both kinds of form field carry an `alias`, and both are read from the template.
 
 - **Kick-off fields** come back in the template payload, under `prerun`. You get these by default.
-- **Step form fields** come back on each step, under `captures`. You only get these if you ask for the steps.
+- **Step form fields** come back on each step in `steps.data`, under `captures`. You only get these if you ask for the steps.
 
 Ask for the steps with `?with=steps`:
 
@@ -99,7 +105,7 @@ curl "https://go.tallyfy.com/api/organizations/{org_id}/checklists/{checklist_id
   -H "X-Tallyfy-Client: APIClient"
 ```
 
-Leave `?with=steps` off and there is no `steps` array in the response, so there are no `captures` either. The reply still looks complete. You get the template, its `prerun` array and all its settings, and nothing in it says the steps were left out. If you're hunting for a step field's alias and can't find one, check the query string before you check anything else.
+Leave `?with=steps` off and there is no `steps` in the response, so there are no `captures` either. The reply still looks complete. You get the template, its `prerun` array and all its settings, and nothing in it says the steps were left out. If you're hunting for a step field's alias and can't find one, check the query string before you check anything else.
 
 Each field object carries both identifiers you might need: `alias`, for the variable markup on this page, and `id`, for the inline document field further down. They are not interchangeable.
 
@@ -109,7 +115,7 @@ Four names are reserved. They use the same `span` as a form field variable, with
 
 | Name | What it resolves to |
 |---|---|
-| `DATE` | The date and time the process started. |
+| `DATE` | The date and time the process started, such as `Oct 03, 6:13pm`. There's no year in it. |
 | `TEMPLATE_NAME` | The title of the template the process came from. |
 | `current-process-id` | The id of the process the task belongs to. |
 | `current-task-id` | The id of the task itself. |
@@ -118,9 +124,11 @@ Four names are reserved. They use the same `span` as a form field variable, with
 <span class="insert-variable-tag fr-deletable" contenteditable="false">{{TEMPLATE_NAME}}</span>&nbsp;
 ```
 
-`DATE` and `TEMPLATE_NAME` are the broad pair. They work in task titles, task descriptions and process names, and in `kickoff_description`, `guidance` and `default_value` too.
+`DATE` and `TEMPLATE_NAME` are the broad pair. They work in task titles, task descriptions and process naming patterns. They also work in a template's `kickoff_description` and `guidance`, and in the `default_value` of a step's form field.
 
-`current-process-id` and `current-task-id` are narrower. They only work in task titles and descriptions. Anywhere else they stay on the page as literal text.
+`current-process-id` and `current-task-id` are narrower. They only work in task titles and descriptions. In a template's text or a `default_value` they stay on the page as literal text, and in a naming pattern they're left out.
+
+A one-off task that isn't in a process has no answers to read. Only `current-task-id` resolves there, and only in the description. Every other variable stays as literal text.
 
 The names are matched exactly, so the capitalisation above is part of the contract.
 
@@ -142,7 +150,7 @@ Read that step back through the API and you get the markup exactly as you stored
 
 That changes what the label is for. Write it so it makes sense to somebody who will only ever see the label. "[[Refund policy]]" does that. "[[snippet 1042]]" doesn't.
 
-Snippet ids are numeric. List them from the text templates endpoint:
+Snippet ids are numeric. List them from the text templates endpoint, which returns 10 per page unless you set `per_page`. Add `q` to search by title:
 
 ```bash
 curl "https://go.tallyfy.com/api/organizations/{org_id}/text-templates" \
@@ -207,7 +215,7 @@ When somebody copies a document template, Tallyfy rewrites the field ids inside 
 
 That rewrite only recognises the single-quoted form. Markup written without the quotes sails through the copy untouched and then points at the **original** template's fields. The copy looks fine. It fills in the wrong document.
 
-This is also the one reference type that fails loudly rather than quietly. See the next section.
+This reference type also fails loudly when its field is gone. See the next section.
 
 ## Person, group and guest mentions
 
@@ -219,6 +227,8 @@ A mention is not HTML. It is written directly into the text.
 
 The same form works for a group id. Use the ids returned by the members and groups endpoints.
 
+In a comment, `@[id]` also notifies the member, or each member of the group. On a task whose process has its own permissions, it assigns a mentioned Standard member who isn't on that process yet.
+
 The other form is a plus sign immediately followed by an email address:
 
 ```text
@@ -227,9 +237,11 @@ The other form is a plus sign immediately followed by an email address:
 
 Two things about `+email` surprise people, and both matter more than the syntax does.
 
-**It only works in a comment.** Put `+someone@example.com` in a step description, a task title or a kick-off description and nothing happens. It just sits there as ordinary text. Tallyfy reads this form when a comment is posted, and at no other moment.
+**It only works in a comment.** Put `+someone@example.com` in a step description, a task title or a kick-off description and nothing happens. It just sits there as ordinary text. Tallyfy reads this form when a comment is posted or a task comment is edited, and at no other moment.
 
-**It assigns somebody. It doesn't just name them.** The person becomes an assignee of the task or step that the comment is on. If the address belongs to a member of your organization, that member gets assigned. If it doesn't belong to anyone yet, Tallyfy **creates a guest**, assigns them, and emails them an invitation.
+**It assigns somebody. It doesn't just name them.** The person becomes an assignee of the task or step that the comment is on. In a comment on a whole process or template, `+email` assigns no member or guest. If the address belongs to a member of your organization, that member gets assigned. If it doesn't belong to anyone yet, Tallyfy **creates a guest**, assigns them, and emails them an invitation.
+
+Tallyfy checks each address first. If one isn't valid, or its domain can't receive email, the comment isn't posted and you get a `422`.
 
 So treat `+email` as a write, not a formatting choice. Guest invites are rate limited per organization, and a burst of them starts returning HTTP 429 with a `Retry-After` header.
 
@@ -237,28 +249,28 @@ So treat `+email` as a write, not a formatting choice. Guest invites are rate li
 
 Most of this is silent, which is what makes it worth knowing.
 
-A reference can stop resolving for ordinary reasons. Someone deletes the form field, deletes the snippet, or removes the template. Nothing checks your markup at the moment you send it, and nothing warns anybody later.
+A reference can stop resolving for ordinary reasons. Someone deletes the form field, deletes the snippet, or removes the template. Nothing checks your markup at the moment you send it.
 
 | Reference | When it no longer resolves |
 |---|---|
-| Form field variable | Either blanked, or left on the page as `{{alias}}`. Depends where you're reading it. |
+| Form field variable | Deleting the field takes the reference out of its own template. Any other dead alias is blanked or left as `{{alias}}`, depending on where you're reading it. |
 | System variable | A name outside the four above counts as an unknown alias, so it behaves like the row above. |
-| Snippet | The markup is stripped out of your stored text when the snippet is deleted. |
+| Snippet | The markup is stripped out of step and template descriptions when the snippet is deleted. |
 | Embedded template | Archiving the template takes the reference out of your stored text, and restoring it puts it back. A reference to a template that isn't there shows its label, with a line that says the template can't be found. |
-| Inline document field | Shows the visible text **Error - Reference does not exist**. |
-| Person or group mention | Falls back to showing the raw id. |
+| Inline document field | Shows the visible text **Error - reference does not exist**. |
+| Person or group mention | The app shows **Former member** or **Group**. An email shows the raw `@[id]`. |
 
-Only the embedded template and the inline document field tell anyone something is wrong.
+In the app, the embedded template, the inline document field and a variable chip in a task description tell the reader something is wrong. The API and emails don't.
 
 ### A dead variable blanks in some places and stays visible in others
 
 Two pieces of code sit behind this and they don't agree. Which one runs depends on what you're reading, not on what you wrote.
 
-**It blanks** in a task's `title` and `summary`. The sentence closes up. `Please call {{customer-name}} before Friday` becomes `Please call before Friday`, reads as though it was always written that way, and gives readers no reason to look. This is the common case, and it's the one that hurts.
+**It blanks** in a task's `title` and `summary`. The sentence closes up. `Please call {{customer-name}} before Friday` becomes `Please call before Friday`, reads as though it was always written that way, and gives readers no reason to look. That's what the API returns and what an email shows. In the app, a chip in the description shows `{{customer-name}}` in red instead, with **Error - reference does not exist** when you point at it. Braces without the `span` still leave a gap.
 
-**It stays visible**, as the literal text `{{customer-name}}`, in a form field's `default_value` and in a template's `guidance`, `summary` and `kickoff_description`. That's ugly on the page, but it's honest, and you'll spot it in a second.
+**It stays visible**, as the literal text `{{customer-name}}`, in a step field's `default_value` and in a template's `guidance`, `summary` and `kickoff_description`. That's ugly on the page, but it's honest, and you'll spot it in a second.
 
-A process name is the third case. An unresolved variable blanks there, same as a task.
+A process naming pattern is the third case. An unresolved variable blanks there, same as a task. If it stood alone between separators, as in `{{client}} - {{project}}`, one separator goes with it.
 
 One more split worth knowing: `current-task-id` and `current-process-id` only resolve in a task's title or description. Put either one in a `kickoff_description`, a `guidance` or a `default_value` and it stays on the page as literal text, because the code serving those columns only knows `DATE` and `TEMPLATE_NAME`.
 
@@ -268,17 +280,23 @@ A member who can't open an embedded template sees its label without the brackets
 
 A guest reads the permission line in both cases. So before you change any permissions for a guest, open the template yourself and check that it's still there.
 
+### Deleting a form field rewrites its template
+
+When you delete a form field, Tallyfy takes its variable out of that template. This covers step titles and descriptions, the template's own texts, its naming pattern, and the `guidance` and `default_value` of its other fields. The delete returns an empty `204`, so read the template again if you keep a copy of its text.
+
+Processes that are already running keep the reference and the answer. Another template that borrows this kick-off form keeps its references too, and those no longer resolve.
+
 ### Deleting a snippet rewrites your stored text
 
 A snippet can't be archived. There's no archived state for one to sit in, and no way to bring a deleted one back.
 
-Deleting one also reaches into every template and step that referenced it and strips the markup out of the stored content. The delete response lists what it changed, so read it. That edit is permanent, and recreating the snippet does not undo it.
+Only an administrator can delete one. It also reaches into every template and step description that referenced it and strips the markup out of the stored content. The delete response lists what it changed in `deleted_references`, so read it. That edit is permanent, and recreating the snippet does not undo it.
 
 Two consequences for anything you build.
 
-Check the identifier exists before you write markup that carries it, because afterwards nothing tells you. If you're copying a description from one template to another, remember that aliases and ids belong to the template they came from, so a copied reference will resolve in the original and blank out in the copy.
+Check the identifier exists before you write markup that carries it, because the API won't tell you afterwards. If you're copying a description from one template to another, remember that aliases and ids belong to the template they came from, so a copied reference will resolve in the original and blank out in the copy.
 
-An empty render does not always mean the reference is broken. A form field that exists but has not been answered yet also renders as nothing, and the two cases look identical on the page.
+An empty render does not always mean the reference is broken. A form field that exists but has not been answered yet also renders as nothing. Through the API and in an email, the two cases look identical. Answers are also blank on a public link when the process hides its form fields there.
 
 ## A worked example
 
