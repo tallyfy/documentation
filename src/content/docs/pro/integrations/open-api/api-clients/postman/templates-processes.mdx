@@ -4,7 +4,7 @@ description: Tallyfy's API lets you launch processes from templates by posting t
   the runs endpoint with a checklist ID and optional kick-off form data. It also supports
   dynamic template selection and bulk launching through Postman scripts.
 id: 495f20325d8943c1a756b4f52f5c4119
-lastUpdated: 2026-11-08
+lastUpdated: 2027-01-02
 sidebar:
   order: 3
 title: Working with templates and processes
@@ -31,7 +31,7 @@ This diagram shows the API flow from listing templates to launching and managing
 # Launching a process from a template with the API
 direction: down
 
-List: "1. GET /checklists\nlists templates" {
+List: "1. POST /checklists/query\nlists templates" {
   style.fill: "#f2faf4"
   style.stroke: "#225930"
 }
@@ -80,12 +80,20 @@ Check -> Done: {
 First, see what templates you can launch:
 
 ```
-GET {{TALLYFY_BASE_URL}}/organizations/{{TALLYFY_ORG_ID}}/checklists
+POST {{TALLYFY_BASE_URL}}/organizations/{{TALLYFY_ORG_ID}}/checklists/query
 
 Headers:
 Authorization: Bearer {{TALLYFY_ACCESS_TOKEN}}
 X-Tallyfy-Client: APIClient
+Content-Type: application/json
 Accept: application/json
+
+Body:
+{
+  "v": 1,
+  "columns": ["title", "steps_count", "can_launch"],
+  "page_size": 100
+}
 ```
 
 Response includes:
@@ -93,21 +101,20 @@ Response includes:
 {
   "data": [
     {
-      "id": "checklist_abc123",
-      "name": "Employee Onboarding",
-      "guidance": "Standard process for new hires",
-      "prerun": [
-        {
-          "id": "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6",
-          "alias": "employee_name",
-          "label": "Employee Name",
-          "field_type": "text"
-        }
-      ]
+      "id": "7c1e5a9d3b8f4206a9d4c6e0b2f7a835",
+      "title": "Employee Onboarding",
+      "steps_count": 8,
+      "can_launch": true
     }
-  ]
+  ],
+  "meta": {
+    "hasMore": false,
+    "nextCursor": null
+  }
 }
 ```
+
+You can launch the templates that have `can_launch` set to `true`. If `hasMore` is `true`, there are more templates to [get on the next page](/products/pro/integrations/open-api/table-query-engine/#how-do-i-page-through-results).
 
 **Pro tip**: Save template IDs as Postman environment variables for easy reuse.
 
@@ -287,18 +294,25 @@ employees.forEach((emp, index) => {
 ### List active processes
 
 ```
-GET {{TALLYFY_BASE_URL}}/organizations/{{TALLYFY_ORG_ID}}/runs?status=active
+POST {{TALLYFY_BASE_URL}}/organizations/{{TALLYFY_ORG_ID}}/runs/query
 
 Headers:
 Authorization: Bearer {{TALLYFY_ACCESS_TOKEN}}
 X-Tallyfy-Client: APIClient
+Content-Type: application/json
 Accept: application/json
 
-Query parameters:
-- status: active, complete, problem, archived, delayed
-- per_page: 10 (default)
-- with: checklist,tasks_meta
+Body:
+{
+  "v": 1,
+  "columns": ["name", "status", "template", "last_updated"],
+  "filter": { "column": "status", "operator": "eq", "value": "active" },
+  "sort": [{ "column": "last_updated", "dir": "asc" }],
+  "page_size": 100
+}
 ```
+
+The processes that have waited longest come first. The page on the [table query engine](/products/pro/integrations/open-api/table-query-engine/) shows the other columns and filters, and how to get the next page.
 
 ### Get process details
 
@@ -355,12 +369,12 @@ PUT {{TALLYFY_BASE_URL}}/organizations/{{TALLYFY_ORG_ID}}/runs/{{RUN_ID}}/activa
 Identify processes that haven't moved in X days:
 
 ```javascript
-// In Tests tab after listing processes
+// In Tests tab after "List active processes"
 const processes = pm.response.json().data;
 const stuckThreshold = 3; // days
 
 const stuckProcesses = processes.filter(p => {
-    const lastUpdate = new Date(p.last_updated_at);
+    const lastUpdate = new Date(p.last_updated);
     const daysSinceUpdate = (Date.now() - lastUpdate) / (1000 * 60 * 60 * 24);
     return daysSinceUpdate > stuckThreshold && p.status === 'active';
 });
@@ -377,13 +391,15 @@ if (stuckProcesses.length > 0) {
 
 ### Track completion rates by template
 
+Send the same list request without its `filter` first, so that finished processes are in the answer too. Archived and cancelled processes aren't in the answer, so these rates leave them out. The script counts one page, which holds up to 100 processes.
+
 ```javascript
-// After getting all processes
+// In Tests tab after the same list request without its filter
 const processes = pm.response.json().data;
 const stats = {};
 
 processes.forEach(p => {
-    const checklistId = p.checklist_id;
+    const checklistId = p.template ? p.template.id : 'none';
     if (!stats[checklistId]) {
         stats[checklistId] = { total: 0, completed: 0 };
     }
